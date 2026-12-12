@@ -29,7 +29,7 @@ Several shapes that merge and split as one surface, with ids that morph between 
 - [x] Content that moves with its glass and fades with glass that forms, fades, splits off or flows back
 - [ ] Toolbar groups: several items on one piece of glass, built on `GlassContainer::union`
 - [ ] Glass that merges and splits, as in the Photos search circle and the Safari bar
-- [ ] Search tab that splits off the tab bar
+- [x] Search tab that splits off the tab bar: `TabBar::search_tab`
 
 #### 3. Layout constraints and concentric corners
 - [x] Flexible spacers, minimum and maximum sizes, items that share what is left of a row (`Fill`, `Ui::spacer`)
@@ -38,7 +38,7 @@ Several shapes that merge and split as one surface, with ids that morph between 
 - [ ] Use `Ui::concentric` in sheets, alerts and windows once their insets are measured
 - [x] Widgets take at most the width offered, rows wrap, text truncates, settings rows stack, containers clip
 - [x] Overflow menu in the navigation bar and toolbar, toolbar search that becomes a button
-- [ ] Toolbar spacers
+- [x] Toolbar spacers: `BarItem::Spacer`, as in the Select mode of iOS 27 Mail
 - [x] Window minimum size taken from the minimum size of the content: `Ui::minimum`, `Context::min_window_size`, and `Options::min_size` as an option
 - [ ] Sidebar that hides itself when the window gets narrow, with a button to show it
 - [ ] Sidebar that runs edge to edge in the window, with a floating style as an option
@@ -47,8 +47,8 @@ Several shapes that merge and split as one surface, with ids that morph between 
 
 #### 4. Presentations that grow out of their control
 Menus already flow out of their control through `popup_from`; the rest moves onto it.
-- [ ] Sheets that grow out of their button
-- [ ] Confirmation dialog that grows out of its button
+- [x] Sheets that grow out of their button: `Sheet::from` with `BarResponse::source`, measured on the New Message sheet of iOS 27 Mail
+- [x] Confirmation dialog that grows out of its button: `confirmation`, measured on the delete confirmation of iOS 27 Photos
 - [ ] Popover
 - [ ] Context menu with a preview of its target
 - [ ] Menu sections, inline pickers, a palette row and nested submenus
@@ -56,7 +56,7 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 #### 5. Bars driven by scrolling
 `ScrollArea` publishes its offset and speed, and bars read them.
 - [ ] Large title stretch when the list is pulled down past the top
-- [ ] Tab bar that minimizes on scroll, with the mini player as bottom accessory
+- [x] Tab bar that minimizes on scroll, with the mini player as bottom accessory: `TabBar::accessory` and `TabBar::minimize_on_scroll`, measured on iOS 27 Music at 240 fps
 - [ ] Desktop toolbar over scrolling content
 
 #### Components on the primitives
@@ -82,7 +82,6 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] Touch gestures with momentum
 - [ ] The first frames of a full page blur cost about 24 ms on Intel UHD while the GPU clocks up from idle (album view). The sharp copy is gone and the inside is drawn at half resolution; what is left is the clock
 - [ ] At 4K on Intel UHD a render pass over the scene costs about 7 ms even when it draws nothing (Vulkan and DirectX 12 alike), likely the driver resolving a compressed target at the low clock of the bench. Try fewer scene passes, or a scene texture without compression
-- [ ] Partial frames differ from full redraws by 1 or 2 steps of 8 bit color along the edge of the redrawn area, on the Segments & Tabs and Windows & Sheets pages. Blurred glass that filters its first blur level straight from the scene reads one pixel past its capture, and where the capture meets the edge of the redrawn area that pixel still holds the last frame. Redrawing a 32 pixel ring more makes the frames exact but costs 6 to 12 percent on small interactions: find a cheaper way, such as clamping that first filter to the redrawn area
 - [ ] Check after a few pushes that the frame budget on the macOS runner stays steady now that times compare against the slowest run of the commit before
 
 ### Glass Studio: export settings as Rust
@@ -102,7 +101,7 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] The album and `Context::morph` could squeeze and stretch with their change of speed like thumbs
 
 ### Speed
-- [ ] Several damage rectangles instead of one, for two things that animate far apart, once partial frames match full redraws: every edge of a redrawn area can show the 1 step mismatch
+- [ ] Several damage rectangles instead of one, for two things that animate far apart. Partial frames now match full redraws, so each area can be checked with `--exact`
 
 ## Backlog
 - [ ] Drag and drop between windows and to other apps

@@ -300,6 +300,30 @@ fn add_capture(list: &mut Vec<Capture>, c: Capture) {
     list.push(c);
 }
 
+/// The texels of blur level `lod` that a capture from `lo` to `hi` (full size
+/// pixels, end excluded) along an axis of `size` pixels fills, end excluded.
+///
+/// The tent filter of a level reads one texel of the level before past each
+/// side of its 2 by 2 block. A texel whose filter reaches past the capture
+/// would take in what lies there: in a frame drawn in part, the finished
+/// picture of the last frame, glass and all. Such texels are left as they
+/// are, so every texel a capture writes depends only on what it captured and
+/// comes out the same in a frame drawn in part as in one drawn in full. The
+/// glass of the capture never reads them, since its reads reach four texels
+/// further than it samples. At the edge of the texture the sampler clamps,
+/// which is the same in both, so the level runs up to the edge there.
+fn level_span(lo: u32, hi: u32, size: u32, lod: u32) -> (u32, u32) {
+    let (mut lo, mut hi, mut size) = (lo, hi.min(size), size);
+    for _ in 0..lod {
+        let next = (size / 2).max(1);
+        // Texel x reads texels 2x - 1 to 2x + 2 of the level before.
+        lo = if lo == 0 { 0 } else { (lo + 1).div_ceil(2) };
+        hi = if hi >= size { next } else { hi.saturating_sub(1) / 2 };
+        size = next;
+    }
+    (lo, hi.max(lo))
+}
+
 /// The first level of the blur chain a glass element reads: 1 for glass
 /// blurred by enough that the shader never reads the sharp backdrop, and 0
 /// for clear glass. `probe` is the rectangle its backdrop is measured in, if
@@ -321,7 +345,16 @@ fn first_level(g: &GlassInst, probe: Option<[f32; 4]>) -> u32 {
 /// body it reads the backdrop.
 fn glass_reach(g: &GlassInst, b: &Px, probe: bool, ppp: f32) -> (u32, f32) {
     let half = (b.x1 - b.x0).min(b.y1 - b.y0) * 0.5;
+    // How far the lens moves a sample away from the pixel: the outward bend,
+    // the inner bend where its side flips, and the pinch, all spread by the
+    // rainbow of dispersion.
+    let bend = (g.outer_amount + g.inner_amount + 1.6 * g.pinch) * (1.0 + g.dispersion.abs());
     let mut r = g.blur;
+    if bend > 0.0 {
+        // Where the lens bends steeply the shader blurs by up to 6 pixels
+        // more, so the rim of clear glass does not alias.
+        r = r.max(6.0);
+    }
     if g.light_spill > 0.0 {
         r = r.max(14.0 * ppp);
     }
@@ -336,13 +369,11 @@ fn glass_reach(g: &GlassInst, b: &Px, probe: bool, ppp: f32) -> (u32, f32) {
         lod = lod.max(((b.x1 - b.x0).max(b.y1 - b.y0) / 8.0).log2().ceil().min(4.0));
     }
     let lod = lod.clamp(0.0, (MIPS - 1) as f32) as u32;
-    // How far the lens moves a sample away from the pixel: the outward bend,
-    // the inner bend where its side flips, and the pinch, all spread by the
-    // rainbow of dispersion.
-    let bend = (g.outer_amount + g.inner_amount + 1.6 * g.pinch) * (1.0 + g.dispersion.abs());
     // Four texels of the blur level: the blur chain reads a little past the
     // edge of a capture, and glass must not see what lies beyond it.
-    let reach = 4.0 * (1u32 << lod) as f32 + g.inner_height * 0.8 + bend + 6.0 * ppp;
+    // Glass that shrinks what it shows reads further out than its body.
+    let shrink = (b.x1 - b.x0).max(b.y1 - b.y0) * 0.5 * (1.0 / g.magnify.max(0.05) - 1.0).max(0.0);
+    let reach = 4.0 * (1u32 << lod) as f32 + g.inner_height * 0.8 + bend + shrink + 6.0 * ppp;
     (lod, reach)
 }
 
@@ -1946,13 +1977,12 @@ impl Renderer {
                                     if scene { &t.present_group } else { &lv.mip_groups[lod as usize - 1] };
                                 rp.set_bind_group(0, src, &[]);
                             }
-                            rp.set_scissor_rect(
-                                x0 >> lod,
-                                y0 >> lod,
-                                ((x1 - x0) >> lod).max(1),
-                                ((y1 - y0) >> lod).max(1),
-                            );
-                            rp.draw(0..3, 0..1);
+                            let (sx0, sx1) = level_span(x0, x1, t.tex.0, lod);
+                            let (sy0, sy1) = level_span(y0, y1, t.tex.1, lod);
+                            if sx1 > sx0 && sy1 > sy0 {
+                                rp.set_scissor_rect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+                                rp.draw(0..3, 0..1);
+                            }
                         }
                     }
                     let probes = probe_ranges[pi].clone();
@@ -2166,6 +2196,7 @@ mod tests {
     fn glass_at(data: &mut DrawData, x: f32, probe: bool) {
         let mut g: GlassInst = Zeroable::zeroed();
         g.clip = [-1e6, -1e6, 1e6, 1e6];
+        g.magnify = 1.0;
         g.shape_start = data.gshapes.len() as u32;
         g.shape_count = 1;
         let mut s: GShapeInst = Zeroable::zeroed();
@@ -2400,6 +2431,23 @@ mod tests {
         find(&frame(0.0));
         let changed = find(&frame(1.0)).unwrap();
         assert_eq!(changed.dirty, [false]);
+    }
+
+    #[test]
+    fn blur_levels_fill_only_what_the_capture_decides() {
+        // One texel in from each side inside the texture, per level.
+        assert_eq!(level_span(32, 96, 320, 1), (17, 47));
+        assert_eq!(level_span(32, 96, 320, 2), (9, 23));
+        // Every texel of a level reads only texels of the level before that
+        // were filled from the capture.
+        for lod in 1..MIPS {
+            let (lo, hi) = level_span(64, 256, 320, lod);
+            let (plo, phi) = level_span(64, 256, 320, lod - 1);
+            assert!(2 * lo > plo && 2 * (hi - 1) + 2 < phi, "level {lod}: {lo}..{hi} in {plo}..{phi}");
+        }
+        // The sampler clamps at the edges of the texture, so levels run up to them.
+        assert_eq!(level_span(0, 320, 320, 3), (0, 40));
+        assert_eq!(level_span(0, 64, 320, 1), (0, 31));
     }
 
     #[test]

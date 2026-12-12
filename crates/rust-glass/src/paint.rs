@@ -281,6 +281,108 @@ impl Paint {
     }
 }
 
+/// Where the paint of one layer stood at a moment, for
+/// [`Paint::transform_since`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PaintMark {
+    layer: usize,
+    order: usize,
+    masks: usize,
+}
+
+impl Paint {
+    /// Marks how far `layer` is painted now.
+    pub(crate) fn mark(&mut self, layer: usize) -> PaintMark {
+        self.ensure_layer(layer);
+        PaintMark { layer, order: self.layers[layer].order.len(), masks: self.data.masks.len() }
+    }
+
+    /// Scales everything painted into the layer of `mark` since then by
+    /// `scale` around `from`, and moves `from` to `to`, all in pixels:
+    /// shapes, text, images and glass, with their clips and the masks made
+    /// for them. Glass that a container has not filled in yet is left as it
+    /// is.
+    pub(crate) fn transform_since(&mut self, mark: PaintMark, from: Vec2, to: Vec2, scale: f32) {
+        let s = scale;
+        let at = |x: f32, y: f32| [to.x + (x - from.x) * s, to.y + (y - from.y) * s];
+        let rect = |r: [f32; 4]| {
+            let (a, b) = (at(r[0], r[1]), at(r[2], r[3]));
+            [a[0], a[1], b[0], b[1]]
+        };
+        let first_mask = mark.masks as u32;
+        let mut masks: Vec<u32> = Vec::new();
+        let keep = |masks: &mut Vec<u32>, m: u32| {
+            if m > first_mask && !masks.contains(&m) {
+                masks.push(m);
+            }
+        };
+        let Paint { layers, data, .. } = self;
+        let l = &mut layers[mark.layer];
+        for &(is_glass, idx, _) in &l.order[mark.order.min(l.order.len())..] {
+            if is_glass {
+                let (g, _) = &mut l.glasses[idx as usize];
+                if g.shape_count == 0 {
+                    continue;
+                }
+                g.bounds = rect(g.bounds);
+                g.clip = rect(g.clip);
+                let o = at(g.origin[0], g.origin[1]);
+                g.origin = o;
+                let p = at(g.glow_pos[0], g.glow_pos[1]);
+                g.glow_pos = p;
+                for v in [
+                    &mut g.fuse,
+                    &mut g.inner_amount,
+                    &mut g.inner_height,
+                    &mut g.outer_amount,
+                    &mut g.outer_height,
+                    &mut g.blur,
+                    &mut g.rim_width,
+                    &mut g.pinch,
+                    &mut g.pinch_width,
+                    &mut g.shadow_radius,
+                    &mut g.shadow_y,
+                    &mut g.glow_radius,
+                ] {
+                    *v *= s;
+                }
+                let shapes = g.shape_start as usize..(g.shape_start + g.shape_count) as usize;
+                for sh in &mut data.gshapes[shapes] {
+                    sh.center = at(sh.center[0], sh.center[1]);
+                    sh.half = [sh.half[0] * s, sh.half[1] * s];
+                    sh.radius = [sh.radius[0] * s, sh.radius[1] * s];
+                }
+                keep(&mut masks, g.mask);
+            } else {
+                let sh = &mut l.shapes[idx as usize];
+                sh.rect = rect(sh.rect);
+                sh.clip = rect(sh.clip);
+                // The radius of an arc holds its angles.
+                if sh.kind != ARC {
+                    sh.radius = [sh.radius[0] * s, sh.radius[1] * s];
+                }
+                sh.stroke *= s;
+                sh.soft *= s;
+                keep(&mut masks, sh.mask);
+            }
+        }
+        // Masks made for the content, and the masks they are combined with
+        // that were made for it too.
+        let mut i = 0;
+        while i < masks.len() {
+            let parent = data.masks[masks[i] as usize - 1].parent;
+            keep(&mut masks, parent);
+            i += 1;
+        }
+        for m in masks {
+            let k = &mut data.masks[m as usize - 1];
+            k.rect = rect(k.rect);
+            k.radius = [k.radius[0] * s, k.radius[1] * s];
+            k.feather = k.feather.map(|f| f * s);
+        }
+    }
+}
+
 /// Marks a shape that does not care which image is bound.
 const ANY_IMAGE: ImageId = ImageId(u32::MAX);
 
@@ -752,5 +854,51 @@ impl Painter<'_> {
             interior: [0.0; 4],
         };
         Some(inst)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text::TextEngine;
+
+    #[test]
+    fn content_painted_after_a_mark_is_scaled_with_its_clip_and_masks() {
+        let mut paint = Paint::default();
+        paint.begin(2.0);
+        paint.ensure_layer(0);
+        let mut text = TextEngine::new();
+        let before = Rect::from_min_size(vec2(0.0, 0.0), vec2(10.0, 10.0));
+        let after = Rect::from_min_size(vec2(100.0, 100.0), vec2(40.0, 20.0));
+        fn painter<'a>(paint: &'a mut Paint, text: &'a mut TextEngine) -> Painter<'a> {
+            Painter {
+                paint,
+                text,
+                layer: 0,
+                clip: Rect::from_min_size(vec2(0.0, 0.0), vec2(400.0, 400.0)),
+                mask: 0,
+                opacity: 1.0,
+                hidden: false,
+                text_soft: 0.0,
+            }
+        }
+        painter(&mut paint, &mut text).fill(before, 2.0, Color::WHITE);
+        let mark = paint.mark(0);
+        let mut p = painter(&mut paint, &mut text);
+        let mask = p.add_mask(after, 4.0, false, Feather::default());
+        p.mask = mask;
+        p.fill(after, 4.0, Color::WHITE);
+        let radius = paint.layers[0].shapes[1].radius;
+        let mask_radius = paint.data.masks[mask as usize - 1].radius;
+        // Half the size around (100, 100) points, which lands on (20, 30).
+        paint.transform_since(mark, vec2(200.0, 200.0), vec2(40.0, 60.0), 0.5);
+        let shapes = &paint.layers[0].shapes;
+        assert_eq!(shapes[0].rect, [0.0, 0.0, 20.0, 20.0], "paint before the mark stays");
+        assert_eq!(shapes[1].rect, [40.0, 60.0, 80.0, 80.0]);
+        assert_eq!(shapes[1].radius, radius.map(|r| r * 0.5));
+        assert_eq!(shapes[1].clip, [-60.0, -40.0, 340.0, 360.0]);
+        let m = &paint.data.masks[mask as usize - 1];
+        assert_eq!(m.rect, [40.0, 60.0, 80.0, 80.0]);
+        assert_eq!(m.radius, mask_radius.map(|r| r * 0.5));
     }
 }

@@ -51,6 +51,7 @@ fn cover_view(detail: bool) -> Id {
 pub fn show(state: &mut State, marks: &mut Marks, covers: &[ImageId], ctx: &mut Context, area: Rect) {
     let cover = |i: usize| covers.get(i % covers.len().max(1)).copied().unwrap_or_default();
     let sheet = Rect { min: vec2(area.min.x, 14.0), max: vec2(area.max.x - 14.0, area.max.y - 14.0) };
+    let mut scrolled = 0.0;
     region(ctx, "player", area, |ui| {
         let background = ui.ctx.theme.background_color();
         ui.painter().fill(sheet, 26.0, background);
@@ -62,19 +63,18 @@ pub fn show(state: &mut State, marks: &mut Marks, covers: &[ImageId], ctx: &mut 
         }
         let appear = state.appear.value;
         let before = state.album;
+        let list = if before.is_some() { "album" } else { "songs" };
         ui.in_rect("content", sheet, |ui| {
             // The bottom inset keeps the last rows clear of the floating bars.
             let (_, rect) = ui.scope(|ui| {
-                ScrollArea::new()
-                    .id(if before.is_some() { "album" } else { "songs" })
-                    .insets(24.0, 170.0)
-                    .show(ui, |ui| {
-                        ui.spacing = 14.0;
-                        ui.padded(vec2(26.0, 0.0), |ui| match before {
-                            Some(album) => album_detail(ui, &mut state.album, album, &cover, marks, appear),
-                            None => songs(ui, &mut state.album, &cover, marks, appear),
-                        });
+                scrolled = rust_glass::widgets::scroll::scroll_offset(ui, list).y;
+                ScrollArea::new().id(list).insets(24.0, 170.0).show(ui, |ui| {
+                    ui.spacing = 14.0;
+                    ui.padded(vec2(26.0, 0.0), |ui| match before {
+                        Some(album) => album_detail(ui, &mut state.album, album, &cover, marks, appear),
+                        None => songs(ui, &mut state.album, &cover, marks, appear),
                     });
+                });
             });
             marks.set("player content", rect);
         });
@@ -94,21 +94,18 @@ pub fn show(state: &mut State, marks: &mut Marks, covers: &[ImageId], ctx: &mut 
     }
     let center_x = sheet.center().x;
     let bottom = area.max.y - 30.0;
-    mini_player(
-        state,
-        ctx,
-        &cover,
-        Rect::from_center_size(
-            vec2(center_x, bottom - 104.0),
-            vec2(452.0f32.min(sheet.width() - 28.0), 60.0),
-        ),
-    );
+    // The mini player rides above the tab bar, and drops into its row when
+    // the bar minimizes as the list scrolls down, as in Music.
     let tab_center = vec2(center_x, bottom - 31.0);
-    TabBar::new(&mut state.tab, &super::MUSIC_TABS).max_width(sheet.width() - 28.0).show_at(
-        ctx,
-        Id::new("player tabs"),
-        tab_center,
-    );
+    let tabs = TabBar::new(&mut state.tab, &super::MUSIC_TABS)
+        .max_width(sheet.width() - 28.0)
+        .search_tab()
+        .accessory(60.0)
+        .minimize_on_scroll(scrolled)
+        .show(ctx, Id::new("player tabs"), tab_center);
+    if let Some(bar) = tabs.accessory {
+        mini_player(state, ctx, &cover, bar, tabs.minimized > 0.5);
+    }
     marks.set("player tab bar", Rect::from_center_size(tab_center, vec2(400.0, 62.0)));
 }
 
@@ -222,17 +219,28 @@ fn album_detail(
     }
 }
 
-fn mini_player(state: &mut State, ctx: &mut Context, cover: &dyn Fn(usize) -> ImageId, bar: Rect) {
+/// The mini player in `bar`. Compact, in the row of a minimized tab bar, it
+/// keeps the cover, the title and play.
+fn mini_player(
+    state: &mut State,
+    ctx: &mut Context,
+    cover: &dyn Fn(usize) -> ImageId,
+    bar: Rect,
+    compact: bool,
+) {
     let material = ctx.theme.regular;
     Panel::new("mini player", bar).corner(Corner::Capsule).material(material).padding(0.0).adaptive().show(
         ctx,
         |ui| {
             let art = Rect::from_min_size(bar.min + vec2(14.0, 11.0), vec2(38.0, 38.0));
             ui.painter().image(art, 9.0, cover(NOW_PLAYING), rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
-            let controls = Rect { min: vec2(bar.max.x - 148.0, bar.min.y), max: bar.max };
+            let controls =
+                Rect { min: vec2(bar.max.x - if compact { 56.0 } else { 148.0 }, bar.min.y), max: bar.max };
             // The song takes one line each, up to the controls.
-            let text =
-                Rect { min: vec2(art.max.x + 12.0, bar.min.y + 12.0), max: vec2(controls.min.x, bar.max.y) };
+            let text = Rect {
+                min: vec2(art.max.x + 12.0, bar.min.y + if compact { 19.0 } else { 12.0 }),
+                max: vec2(controls.min.x, bar.max.y),
+            };
             ui.in_rect("song", text, |ui| {
                 ui.spacing = 0.0;
                 let room = ui.available_width();
@@ -243,13 +251,17 @@ fn mini_player(state: &mut State, ctx: &mut Context, cover: &dyn Fn(usize) -> Im
                     TextStyle::new(size).weight(Weight::Semibold).truncate(room),
                     title,
                 );
-                let caption = ui.ctx.theme.caption_size;
-                ui.styled_text(SONGS[NOW_PLAYING].1, TextStyle::new(caption).truncate(room), artist);
+                if !compact {
+                    let caption = ui.ctx.theme.caption_size;
+                    ui.styled_text(SONGS[NOW_PLAYING].1, TextStyle::new(caption).truncate(room), artist);
+                }
             });
             ui.row_in_rect("controls", controls, |ui| {
                 ui.spacing = 4.0;
                 let play_pause = if state.playing { Icon::Pause } else { Icon::Play };
-                for icon in [Icon::Backward, play_pause, Icon::Forward] {
+                let all = [Icon::Backward, play_pause, Icon::Forward];
+                let icons = if compact { &all[1..2] } else { &all[..] };
+                for &icon in icons {
                     let response = ui.allocate_response(vec2(42.0, 42.0), Sense::Click);
                     let press = PressEffect::update(ui.ctx, &response, 1.0);
                     let (fill, color) = (ui.surface.fill_color(), ui.surface.text_color());

@@ -100,3 +100,64 @@ fn each_corner_takes_its_own_radius() {
         assert!(tr > 120.0 && bl > 120.0, "square corners should be filled (glass {glass}): {tr} {bl}");
     }
 }
+
+/// Two blurred glass panels side by side over stripes, and a square under the
+/// left one that changes color every frame while the right one stays the same.
+struct Neighbors {
+    frame: u32,
+}
+
+impl App for Neighbors {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        let screen = ctx.screen;
+        ctx.background().fill(screen.expand(64.0), 0.0, Color::BLACK);
+        let frame = self.frame;
+        region(ctx, "page", screen, |ui| {
+            for i in 0..40 {
+                let r = Rect::from_min_size(vec2(i as f32 * 8.0, 0.0), vec2(4.0, 240.0));
+                ui.painter().fill(r, Corner::Radius(0.0), Color::rgb(1.0, 0.3 + i as f32 * 0.015, 0.15));
+            }
+            let shade = (frame % 6) as f32 / 5.0;
+            ui.painter().fill(
+                Rect::from_min_size(vec2(30.0, 100.0), vec2(30.0, 30.0)),
+                Corner::Radius(0.0),
+                Color::rgb(shade, 1.0 - shade, 0.5),
+            );
+            // Plain blur: no lens, edge light or shadow to widen what it reads.
+            let m = Material {
+                refraction: 0.0,
+                outer_refraction: 0.0,
+                dispersion: 0.0,
+                blur: 8.0,
+                light_spill: 0.0,
+                dark_edge: 0.0,
+                shadow: 0.0,
+                shadow_tint: 0.0,
+                ..Material::REGULAR
+            };
+            for x in [20.0, 170.0] {
+                let r = Rect::from_min_size(vec2(x, 20.0), vec2(130.0, 180.0));
+                ui.painter().glass(&Glass::new(r, Corner::Radius(20.0), m));
+            }
+        });
+        self.frame += 1;
+    }
+}
+
+#[test]
+fn frames_drawn_in_part_match_frames_drawn_in_full() {
+    let Some(mut host) = host() else { return };
+    let mut app = Neighbors { frame: 0 };
+    for _ in 0..6 {
+        host.step(&mut app, 1.0 / 60.0, &[]);
+    }
+    assert!(host.last_frame_partial(), "the change should be drawn in part");
+    let partial = host.pixels();
+    // The same frame again, drawn in full.
+    app.frame -= 1;
+    host.set_full_redraw(true);
+    host.step(&mut app, 0.0, &[]);
+    let full = host.pixels();
+    let differ = partial.chunks(4).zip(full.chunks(4)).filter(|(a, b)| a[..3] != b[..3]).count();
+    assert_eq!(differ, 0, "{differ} pixels differ between the frame drawn in part and in full");
+}

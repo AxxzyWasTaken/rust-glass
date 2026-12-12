@@ -82,17 +82,20 @@ pub mod prelude {
     pub use crate::widgets::collapsing::Collapsing;
     pub use crate::widgets::color_picker::ColorPicker;
     pub use crate::widgets::container::GlassContainer;
-    pub use crate::widgets::dialog::{alert, modal, sheet};
+    pub use crate::widgets::dialog::{Action, alert, confirmation, modal};
     pub use crate::widgets::image::Image;
     pub use crate::widgets::list::{SettingsRow, nav_list, section, table};
     pub use crate::widgets::menu::{ComboBox, MenuButton, MenuItem, context_menu};
     pub use crate::widgets::panel::{Panel, region};
-    pub use crate::widgets::popup::{PopupFrom, popup, popup_cover, popup_from, popup_shown, tooltip};
+    pub use crate::widgets::popup::{
+        GlassSource, PopupFrom, popup, popup_cover, popup_from, popup_shown, tooltip,
+    };
     pub use crate::widgets::progress::{Gauge, ProgressBar, Spinner};
     pub use crate::widgets::scroll::ScrollArea;
     pub use crate::widgets::segmented::Segmented;
+    pub use crate::widgets::sheet::{Sheet, sheet};
     pub use crate::widgets::slider::{DragValue, Slider, Stepper};
-    pub use crate::widgets::tab_bar::TabBar;
+    pub use crate::widgets::tab_bar::{TabBar, TabBarResponse};
     pub use crate::widgets::text_edit::TextEdit;
     pub use crate::widgets::toggle::Toggle;
     pub use crate::widgets::window::Window;

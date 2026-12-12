@@ -176,6 +176,27 @@ pub fn pages(dir: &str) -> Result<(), String> {
         shot(&mut rig, &format!("wallpaper_{}", w.name.to_lowercase()))?;
     }
 
+    // The tab bar minimizes as the songs scroll down, and the mini player
+    // drops into its row; it expands again when they scroll back up.
+    rig.open(Page::Player, DUNES);
+    rig.move_to(rig.mark("player content"));
+    rig.step(&[Event::Scroll(vec2(0.0, -300.0))]);
+    for i in 0..30 {
+        rig.step(&[]);
+        if i % 3 == 2 {
+            shot(&mut rig, &format!("tabs_minimize_{i:02}"))?;
+        }
+    }
+    rig.settle(2.0);
+    rig.step(&[Event::Scroll(vec2(0.0, 300.0))]);
+    for i in 0..30 {
+        rig.step(&[]);
+        if i % 3 == 2 {
+            shot(&mut rig, &format!("tabs_expand_{i:02}"))?;
+        }
+    }
+    rig.settle(2.0);
+
     // A page coming into focus right after switching to it.
     rig.open(Page::Buttons, PETALS);
     rig.app.page = Page::Feedback;
@@ -695,6 +716,56 @@ pub fn phone(dir: &str) -> Result<(), String> {
             rig.save(&format!("{dir}/inbox-{name}-{offset:03}.png"))?;
         }
     }
+    // New Message grows out of the compose button and flows back into it,
+    // frame by frame, to lay over the recording of Mail.
+    let folder = format!("{dir}/compose-light");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    rig.app.appearance = 1;
+    rig.open(Page::Inbox, DUNES);
+    rig.app.pages.inbox.jump = Some(0.0);
+    rig.settle(1.0);
+    rig.press(rig.mark("inbox compose"));
+    rig.wait(5);
+    rig.step(&[Event::PointerUp]);
+    for i in 0..36 {
+        rig.save(&format!("{folder}/open-{i:02}.png"))?;
+        rig.step(&[]);
+    }
+    rig.step(&[Event::Key(Key::Escape)]);
+    for i in 0..30 {
+        rig.save(&format!("{folder}/close-{i:02}.png"))?;
+        rig.step(&[]);
+    }
+    rig.app.pages.inbox.composing = false;
+    rig.settle(1.0);
+
+    // Select mode, three messages checked, and the Trash asks first in a
+    // panel that grows out of its button.
+    let folder = format!("{dir}/delete-light");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    rig.click(rig.mark("inbox select"));
+    rig.settle(1.0);
+    let title = rig.rect("inbox large title");
+    for k in 0..3 {
+        rig.click(vec2(200.0, title.max.y + 52.0 + 104.0 * k as f32));
+    }
+    rig.settle(1.0);
+    rig.save(&format!("{folder}/selected.png"))?;
+    rig.press(rig.mark("inbox trash"));
+    rig.wait(5);
+    rig.step(&[Event::PointerUp]);
+    for i in 0..36 {
+        rig.save(&format!("{folder}/open-{i:02}.png"))?;
+        rig.step(&[]);
+    }
+    rig.step(&[Event::Key(Key::Escape)]);
+    for i in 0..30 {
+        rig.save(&format!("{folder}/close-{i:02}.png"))?;
+        rig.step(&[]);
+    }
+    rig.app.pages.inbox.selecting = false;
+    rig.settle(1.0);
+
     // The same page across a desktop window, at rest, while the bar title
     // comes in, and scrolled.
     let mut window = Rig::new(1770, 1170, 1.5)?;
@@ -723,6 +794,16 @@ pub fn phone(dir: &str) -> Result<(), String> {
     window.step(&[Event::Key(Key::Escape)]);
     window.settle(1.0);
     window.save(&format!("{dir}/window-search-closed.png"))?;
+    // Filters grows out of the filter button as a floating sheet.
+    window.click(window.mark("inbox filter"));
+    for i in 0..24 {
+        window.step(&[]);
+        if i % 4 == 3 {
+            window.save(&format!("{dir}/window-filters-{i:02}.png"))?;
+        }
+    }
+    window.step(&[Event::Key(Key::Escape)]);
+    window.settle(1.0);
 
     let args: Vec<String> = std::env::args().collect();
     let Some(file) = args.iter().position(|a| a == "--offsets").and_then(|i| args.get(i + 1)) else {
@@ -740,6 +821,59 @@ pub fn phone(dir: &str) -> Result<(), String> {
         rig.save(&format!("{folder}/{i:04}.png"))?;
     }
     Ok(())
+}
+
+/// Checks that frames drawn in part match frames drawn in full: on every page,
+/// clicks a few spots, lets the page settle, and compares the picture the
+/// partial frames left with a full redraw of the same frame. Writes the
+/// difference of each page that differs to `dir` and fails if any does.
+pub fn exact(dir: &str) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    crate::pages::studio::STILL_STATS.store(true, std::sync::atomic::Ordering::Relaxed);
+    let mut rig = Rig::new(1770, 1170, 1.5)?;
+    let screen = rig.host.ctx.screen;
+    let spots = [vec2(0.42, 0.3), vec2(0.7, 0.55), vec2(0.5, 0.8)];
+    let mut failed = Vec::new();
+    for (i, page) in Page::ALL.iter().enumerate() {
+        rig.open(*page, wallpaper_for(*page));
+        for s in spots {
+            rig.click(screen.min + vec2(screen.width() * s.x, screen.height() * s.y));
+            rig.settle(1.5);
+        }
+        // Both frames at the same time, so content that moves with the
+        // clock, such as a spinner, is the same in both.
+        rig.host.step(&mut rig.app, 0.0, &[]);
+        let partial = rig.host.pixels();
+        rig.host.set_full_redraw(true);
+        rig.host.step(&mut rig.app, 0.0, &[]);
+        let full = rig.host.pixels();
+        rig.host.set_full_redraw(false);
+        let (mut count, mut worst) = (0u64, 0u8);
+        let mut diff = vec![0u8; full.len()];
+        for (k, (a, b)) in partial.chunks(4).zip(full.chunks(4)).enumerate() {
+            let d = (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0);
+            if d > 0 {
+                count += 1;
+                worst = worst.max(d);
+                diff[k * 4..k * 4 + 3].fill(255);
+            }
+            diff[k * 4 + 3] = 255;
+        }
+        println!("{:<20} {count:7} px differ, worst {worst}", page.title());
+        if count > 0 {
+            let (width, height) = rig.size();
+            image::save_buffer(
+                format!("{dir}/exact_{i:02}.png"),
+                &diff,
+                width,
+                height,
+                image::ColorType::Rgba8,
+            )
+            .map_err(|e| e.to_string())?;
+            failed.push(page.title());
+        }
+    }
+    if failed.is_empty() { Ok(()) } else { Err(format!("partial frames differ on {}", failed.join(", "))) }
 }
 
 /// Renders every page at small window sizes, to check that content stays

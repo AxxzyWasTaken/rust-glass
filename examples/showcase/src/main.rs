@@ -241,6 +241,7 @@ fn main() {
         _ if folder("--phone").is_some() => capture::phone(&folder("--phone").unwrap_or_default()),
         _ if folder("--bench").is_some() => bench::run(&folder("--bench").unwrap_or_default()),
         _ if folder("--sizes").is_some() => capture::sizes(&folder("--sizes").unwrap_or_default()),
+        _ if folder("--exact").is_some() => capture::exact(&folder("--exact").unwrap_or_default()),
         (Some(dir), _, _) => capture::pages(&dir),
         (_, Some(dir), _) => capture::preview(&dir),
         (_, _, Some(dir)) => capture::motion(&dir),

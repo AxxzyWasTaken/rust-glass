@@ -18,6 +18,7 @@ pub mod press;
 pub mod progress;
 pub mod scroll;
 pub mod segmented;
+pub mod sheet;
 pub mod slider;
 pub mod tab_bar;
 pub mod text_edit;

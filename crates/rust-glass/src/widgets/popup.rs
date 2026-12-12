@@ -3,6 +3,7 @@
 use crate::animation::{Flow, Liquid, POINTS, Spring, Tuning};
 use crate::context::{Context, Id, Order, Response, Sense};
 use crate::geometry::{Rect, Vec2, lerp, smoothstep, vec2};
+use crate::icon::Icon;
 use crate::input::Key;
 use crate::material::{Corner, Glass, Material};
 use crate::paint::{Feather, Painter};
@@ -67,18 +68,62 @@ pub enum PopupFrom {
     /// A point, such as where a context menu was asked for. The popup grows
     /// out of nothing there and shrinks back into it.
     Point(Vec2),
+    /// The glass of another control, such as a toolbar button, given by
+    /// [`BarResponse::source`](crate::widgets::bars::BarResponse::source).
+    /// Like [`PopupFrom::Glass`], with the control's icon shown as the glass
+    /// sets off and lands. The popup takes the glass with
+    /// [`Context::take_glass`], so the control leaves it out on its own.
+    Source(GlassSource),
+}
+
+/// The glass of a control, for an overlay that grows out of it and takes it
+/// over, such as a [`Sheet`](crate::widgets::sheet::Sheet) from a toolbar
+/// button. The overlay starts with the shape, corners, material and press
+/// glow of the control and its icon, and flows back into them as it closes.
+/// While the overlay holds the glass, the control leaves its glass and icon
+/// out, see [`Context::glass_taken`].
+///
+/// [`BarResponse::source`](crate::widgets::bars::BarResponse::source) gives
+/// the source of a toolbar or navigation bar button.
+#[derive(Clone, Copy, Debug)]
+pub struct GlassSource {
+    /// The control, which hides its glass while the overlay holds it.
+    pub id: Id,
+    /// Shape of the control in this frame.
+    pub rect: Rect,
+    /// Corners of the control.
+    pub corner: Corner,
+    /// Material of the control's glass.
+    pub material: Material,
+    /// Darkness of the control's glass, from its
+    /// [`Backdrop`](crate::context::Backdrop).
+    pub darkness: f32,
+    /// Press glow of the control, see
+    /// [`PressEffect::glow`](crate::widgets::press::PressEffect::glow).
+    pub glow: Option<(Vec2, f32)>,
+    /// The icon on the control, its size in points and the width of its
+    /// lines. The overlay shows it as it sets off and as it lands.
+    pub icon: Option<(Icon, f32, f32)>,
+}
+
+impl From<GlassSource> for PopupFrom {
+    fn from(s: GlassSource) -> Self {
+        PopupFrom::Source(s)
+    }
 }
 
 impl PopupFrom {
     fn rect(&self) -> Rect {
         match *self {
             PopupFrom::Glass { rect, .. } | PopupFrom::Fill { rect, .. } => rect,
+            PopupFrom::Source(s) => s.rect,
             PopupFrom::Point(p) => Rect::from_center_size(p, Vec2::ZERO),
         }
     }
     fn corner(&self) -> Corner {
         match *self {
             PopupFrom::Glass { corner, .. } | PopupFrom::Fill { corner, .. } => corner,
+            PopupFrom::Source(s) => s.corner,
             PopupFrom::Point(_) => Corner::Capsule,
         }
     }
@@ -276,6 +321,15 @@ fn flow(
     if moving {
         ctx.request_repaint();
     }
+    // Glass of another control is taken over from the frame after the
+    // popup opens, since the control drew it already in that frame, and
+    // handed back in the frame the popup lands.
+    if let PopupFrom::Source(source) = from {
+        let landed = !open && !s.live;
+        if !landed {
+            ctx.take_glass(source.id);
+        }
+    }
     let t = s.t.value.clamp(0.0, 1.0);
     let layer = ctx.layer(key, Order::Popup);
     if id.is_some() {
@@ -293,7 +347,7 @@ fn flow(
     // so control and popup never show as two pieces. A fill is lifted into
     // glass in the first frames, and comes back over the last points.
     s.cover = match from {
-        PopupFrom::Glass { .. } => 1.0,
+        PopupFrom::Glass { .. } | PopupFrom::Source(_) => 1.0,
         PopupFrom::Fill { .. } if open => s.cover.max(smoothstep(0.0, 0.12, t)),
         PopupFrom::Fill { .. } => s.cover.min(smoothstep(1.0, 8.0, home)),
         PopupFrom::Point(_) => popup_presence(t),
@@ -303,6 +357,7 @@ fn flow(
         PopupFrom::Glass { material, darkness, glow, .. } => {
             (material.lerp(&ctx.theme.thick, k), Some(darkness), glow)
         }
+        PopupFrom::Source(src) => (src.material.lerp(&ctx.theme.thick, k), Some(src.darkness), src.glow),
         _ => (ctx.theme.regular.lerp(&ctx.theme.thick, k), None, None),
     };
     let mut g = Glass::new(shape, corner, m).presence(presence);
@@ -312,7 +367,11 @@ fn flow(
         g.darkness = a.darkness;
         g.glow = glow;
     }
-    ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+    // In its first frame the popup only measures its content: a control
+    // that lends its glass drew it already.
+    if !(measuring && matches!(from, PopupFrom::Source(_))) {
+        ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+    }
 
     // Content is laid out at full size and revealed as the bubble opens,
     // inside the rounded shape of the bubble.
@@ -346,6 +405,20 @@ fn flow(
     // the frame the control takes its glass back.
     let blur = BLUR_WHILE_FORMING * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.30, 0.95, t));
     forming_blur(&mut ctx.painter(layer, Rect::EVERYTHING), shape.shrink(1.0), inside, blur, presence);
+    // The icon of the control stays on its glass while the glass pinches
+    // into the drop, and fades as the popup forms. It is drawn over the
+    // blur, so it is sharp as it comes back.
+    if let PopupFrom::Source(GlassSource { icon: Some((icon, size, stroke)), rect, .. }) = from {
+        let fade = 1.0 - popup_presence(t);
+        if fade > 0.002 && !measuring {
+            let short = |r: Rect| r.width().min(r.height());
+            let grow = (short(shape) / short(rect).max(1.0)).min(1.0);
+            let color = a.surface().text_color().fade(fade);
+            let mut p = ctx.painter(layer, Rect::EVERYTHING);
+            p.mask = p.add_mask(shape, inside, false, Feather::default());
+            p.icon_with_stroke(shape.center(), size * grow, icon, color, stroke);
+        }
+    }
     if id.is_some() && (used - s.size).length() > 0.5 {
         s.size = used;
         ctx.request_repaint();

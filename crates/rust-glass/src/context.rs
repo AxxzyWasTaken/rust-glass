@@ -333,6 +333,8 @@ pub struct Context {
     /// The smallest window that keeps every container at its minimum, as
     /// found at the end of the last frame.
     min_window: Option<Vec2>,
+    /// Controls whose glass an overlay took over, with the last frame it did.
+    taken: Vec<(Id, u64)>,
 }
 
 /// A widget's state, with the frame and time it was last used.
@@ -420,6 +422,7 @@ impl Context {
             flex_used: 0,
             roots: Vec::new(),
             min_window: None,
+            taken: Vec::new(),
         }
     }
 
@@ -584,6 +587,8 @@ impl Context {
         if self.focus.is_some() && !self.focus_seen {
             self.focus = None;
         }
+        let frame = self.frame;
+        self.taken.retain(|t| t.1 + 1 >= frame);
         // Forget the state of widgets that have not been drawn for a while.
         // Both the frames and the time must have passed, so a window that
         // draws all the time, such as one with a level meter, keeps the state
@@ -1333,6 +1338,48 @@ impl Context {
             self.screen,
             title,
         )
+    }
+
+    // ----- glass taken over by an overlay -----
+
+    /// Takes over the glass of the control `id` for this frame, for an
+    /// overlay that grows out of the control and flows back into it, such as
+    /// a [`Sheet`](crate::widgets::sheet::Sheet) opened from a toolbar
+    /// button. Call it every frame the overlay draws the glass. The control
+    /// leaves its glass and content out while [`Self::glass_taken`] is `true`.
+    pub fn take_glass(&mut self, id: Id) {
+        let frame = self.frame;
+        match self.taken.iter_mut().find(|t| t.0 == id) {
+            Some(t) => t.1 = frame,
+            None => self.taken.push((id, frame)),
+        }
+    }
+
+    /// Returns `true` while an overlay holds the glass of the control `id`,
+    /// see [`Self::take_glass`]. A control draws before the overlay in a
+    /// frame, so it goes by what the overlay did in the frame before as well.
+    pub fn glass_taken(&self, id: Id) -> bool {
+        let frame = self.frame;
+        self.taken.iter().any(|t| t.0 == id && t.1 + 1 >= frame)
+    }
+
+    /// Paints what `f` paints into `layer` scaled by `scale` around `from`,
+    /// which lands on `to`, all in points. Input is not moved with it, so
+    /// content painted this way should take no input until the scale is 1.
+    pub(crate) fn paint_scaled(
+        &mut self,
+        layer: usize,
+        from: Vec2,
+        to: Vec2,
+        scale: f32,
+        f: impl FnOnce(&mut Context),
+    ) {
+        let mark = self.paint.mark(layer);
+        f(self);
+        if (scale - 1.0).abs() > 1e-4 || (to - from).length() > 1e-3 {
+            let ppp = self.pixels_per_point;
+            self.paint.transform_since(mark, from * ppp, to * ppp, scale);
+        }
     }
 
     // ----- morphing between views -----

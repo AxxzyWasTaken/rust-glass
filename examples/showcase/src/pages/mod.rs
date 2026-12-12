@@ -9,7 +9,7 @@ mod menus;
 mod player;
 mod selection;
 mod settings;
-mod studio;
+pub(crate) mod studio;
 mod text;
 mod windows;
 

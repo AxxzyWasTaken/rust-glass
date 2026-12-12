@@ -1250,3 +1250,140 @@ fn content_reports_the_smallest_size_it_takes() {
     // The scroll area needs room for a row, not for its forty rows.
     assert!(least.y < 200.0, "{least:?}");
 }
+
+#[test]
+fn sheet_takes_the_glass_of_its_button_and_hands_it_back() {
+    let mut rig = Rig::new();
+    let open = Cell::new(false);
+    let source = Cell::new(None::<GlassSource>);
+    let items = [BarItem::Search("Search"), BarItem::Icon(Icon::Compose)];
+    let mut draw = |ctx: &mut Context| {
+        let screen = ctx.screen;
+        let bar = Toolbar::new("tools", &items).show(ctx, screen);
+        if bar.clicked == Some(1) {
+            open.set(true);
+        }
+        source.set(bar.source(1));
+        let mut shown = open.get();
+        let mut sheet = Sheet::new("compose").size(400.0, 500.0);
+        if let Some(s) = bar.source(1) {
+            sheet = sheet.from(s);
+        }
+        sheet.show(ctx, &mut shown, |ui| {
+            ui.label("New Message");
+        });
+        open.set(shown);
+    };
+    rig.idle(2, &mut draw);
+    let button = source.get().expect("the compose button has glass").rect.center();
+    let id = source.get().unwrap().id;
+    assert!(!rig.ctx.glass_taken(id));
+    rig.click(button, &mut draw);
+    assert!(open.get(), "the click opens the sheet");
+    rig.idle(4, &mut draw);
+    assert!(rig.ctx.glass_taken(id), "the sheet holds the glass of the button while it is shown");
+    rig.idle(60, &mut draw);
+    assert!(rig.ctx.glass_taken(id));
+    rig.frame(&[Event::Key(Key::Escape)], &mut draw);
+    assert!(!open.get(), "Escape closes the sheet");
+    rig.idle(90, &mut draw);
+    assert!(!rig.ctx.glass_taken(id), "the button has its glass back once the sheet has landed");
+    assert!(!rig.ctx.wants_repaint(), "nothing moves once the sheet is back");
+}
+
+#[test]
+fn toolbar_spacers_spread_the_buttons() {
+    let mut rig = Rig::new();
+    let items = [
+        BarItem::Icon(Icon::Mail),
+        BarItem::Spacer,
+        BarItem::Icon(Icon::Folder),
+        BarItem::Spacer,
+        BarItem::Icon(Icon::Trash),
+    ];
+    let rects = Cell::new([Rect::NOTHING; 3]);
+    rig.idle(2, &mut |ctx: &mut Context| {
+        let screen = ctx.screen;
+        let bar = Toolbar::new("tools", &items).show(ctx, screen);
+        rects.set([bar.item(0).unwrap(), bar.item(2).unwrap(), bar.item(4).unwrap()]);
+    });
+    let [first, middle, last] = rects.get();
+    assert!((first.min.x - 28.0).abs() < 0.5, "the first button sits at the start: {first:?}");
+    assert!((last.max.x - (800.0 - 28.0)).abs() < 0.5, "the last button sits at the end: {last:?}");
+    assert!((middle.center().x - 400.0).abs() < 0.5, "the middle button sits in the middle: {middle:?}");
+}
+
+#[test]
+fn confirmation_grows_out_of_a_toolbar_button_and_reports_the_action() {
+    let mut rig = Rig::new();
+    let items = [BarItem::Icon(Icon::Share), BarItem::Icon(Icon::Trash)];
+    let id = Id::new("delete");
+    let picked = Cell::new(None);
+    let trash = Cell::new(None::<GlassSource>);
+    let mut draw = |ctx: &mut Context| {
+        let screen = ctx.screen;
+        let bar = Toolbar::new("photo", &items).show(ctx, screen);
+        if bar.clicked == Some(1) {
+            ctx.set_popup(id, true);
+        }
+        trash.set(bar.source(1));
+        if let Some(source) = bar.source(1)
+            && let Some(i) =
+                confirmation(ctx, id, source, "Delete this photo?", &[Action::destructive("Delete Photo")])
+        {
+            picked.set(Some(i));
+        }
+    };
+    rig.idle(2, &mut draw);
+    let button = trash.get().unwrap();
+    rig.click(button.rect.center(), &mut draw);
+    rig.idle(40, &mut draw);
+    assert!(rig.ctx.glass_taken(button.id), "the panel holds the glass of the trash button");
+    // The action button is the lowest part of the panel, which ends at the
+    // bottom of the trash button and runs from its left edge, since the
+    // button is on the left half of the window.
+    rig.click(vec2(button.rect.min.x + 100.0, button.rect.max.y - 30.0), &mut draw);
+    assert_eq!(picked.get(), Some(0), "clicking the action reports it");
+    rig.idle(90, &mut draw);
+    assert!(!rig.ctx.glass_taken(button.id), "the trash button has its glass back");
+}
+
+#[test]
+fn tab_bar_minimizes_on_scroll_and_brings_its_accessory_into_the_row() {
+    let mut rig = Rig::new();
+    let tabs = [(Icon::Home, "Home"), (Icon::Music, "Library"), (Icon::Search, "Search")];
+    let mut selected = 0;
+    let offset = Cell::new(0.0f32);
+    let out = Cell::new(None::<TabBarResponse>);
+    let mut draw = |ctx: &mut Context| {
+        let r = TabBar::new(&mut selected, &tabs)
+            .search_tab()
+            .accessory(48.0)
+            .minimize_on_scroll(offset.get())
+            .show(ctx, Id::new("tabs"), vec2(400.0, 540.0));
+        out.set(Some(r));
+    };
+    rig.idle(3, &mut draw);
+    let open = out.get().unwrap();
+    assert_eq!(open.minimized, 0.0);
+    let above = open.accessory.unwrap();
+    assert!(above.max.y < 540.0 - 25.0, "the accessory rides above the bar: {above:?}");
+    // Scrolling down a little does nothing, further minimizes.
+    for y in [20.0, 40.0] {
+        offset.set(y);
+        rig.idle(20, &mut draw);
+        assert_eq!(out.get().unwrap().minimized, 0.0, "a short scroll leaves the bar open");
+    }
+    offset.set(200.0);
+    rig.idle(60, &mut draw);
+    let min = out.get().unwrap();
+    assert!(min.minimized > 0.99, "a long scroll down minimizes the bar");
+    let row = min.accessory.unwrap();
+    assert!((row.center().y - 540.0).abs() < 0.5, "the accessory sits in the row of the bar: {row:?}");
+    assert!(row.width() < above.width(), "and is narrower there");
+    // Scrolling back up expands it again.
+    offset.set(100.0);
+    rig.idle(60, &mut draw);
+    assert_eq!(out.get().unwrap().minimized, 0.0, "scrolling up expands the bar");
+    assert!(!rig.ctx.wants_repaint(), "nothing moves once it is open");
+}

@@ -447,6 +447,35 @@ A `Response` tells what happened: `clicked()`, `changed()`, `hovered()`, and fie
 
 ## Bars
 
+`TabBar` can keep an accessory, such as a mini player, and minimize while content scrolls down, as tab bars do on iOS 27. `accessory(height)` keeps room above the bar, and `TabBarResponse::accessory` says where to draw it this frame. `minimize_on_scroll(offset)` shrinks the bar into a round button with the icon of the current tab once the content has scrolled down a little over 70 points, drops the accessory into the row beside it, and expands it again when the content scrolls back up or reaches the top. `search_tab()` makes the last tab a search tab that splits off into a round button at the other end. Draw a compact form of the accessory once `TabBarResponse::minimized` is past one half.
+
+```rust
+use rust_glass::prelude::*;
+use rust_glass::widgets::scroll::scroll_offset;
+
+const TABS: [(Icon, &str); 3] = [(Icon::Home, "Home"), (Icon::Music, "Library"), (Icon::Search, "Search")];
+
+fn music(ctx: &mut Context, screen: Rect, tab: &mut usize) {
+    let mut offset = 0.0;
+    region(ctx, "music", screen, |ui| {
+        offset = scroll_offset(ui, "songs").y;
+        ScrollArea::new().id("songs").show(ui, |ui| {
+            ui.label("Songs");
+        });
+    });
+    let bar = TabBar::new(tab, &TABS)
+        .search_tab()
+        .accessory(60.0)
+        .minimize_on_scroll(offset)
+        .show(ctx, Id::new("tabs"), vec2(screen.center().x, screen.max.y - 60.0));
+    if let Some(rect) = bar.accessory {
+        let compact = bar.minimized > 0.5;
+        // Draw the mini player in `rect`, without the skip buttons when compact.
+        let _ = (rect, compact);
+    }
+}
+```
+
 `NavigationBar` sits at the top of a screen with a round back button, buttons at the trailing edge and a title. Put a `LargeTitle` first in the scroll area below it and pass its rectangle on: the bar shows its own title once the large title has scrolled under the bar buttons, and a frosted scroll edge in the color of your content covers what scrolls beneath it. `Toolbar` puts round buttons, capsules and a search field along the bottom, each its own piece of glass. Both are measured on iOS 27 Mail. Draw them after the content. In a wide window, `Toolbar::max_width` keeps the row centered at the width you give. `Toolbar::search(&mut query)` turns the search item into a field that opens across the bar with a close button, as in iOS 27 Mail; while `BarResponse::searching` is true, show results instead of your content.
 
 The fonts of large titles and bars come from `ctx.theme.typography`. Sizes follow iOS; choose the weights for your app, for example `ctx.theme.typography.large_title = TextStyle::new(34.0).weight(Weight::Bold)`. The defaults are a step heavier, as measured on a phone with Bold Text on.
@@ -537,9 +566,57 @@ fn overlays(ctx: &mut Context, o: &mut Overlays) {
 
 `modal` is an `alert` with your own content. Escape closes menus, alerts, modals and sheets.
 
+`Sheet` is the builder behind `sheet`, with more options: `within(rect)` puts it at the bottom of an area such as a phone sized screen, `gap(0.0)` attaches it to the edge, `opaque()` fills it with a solid color as iOS does at full height, and `from(source)` grows it out of the button that opened it. A toolbar or navigation bar gives the glass of each button with `BarResponse::source`. The glass of the button swells into a card that shows the content of the sheet at a small scale, grows into the sheet, and flows back into the button when the sheet closes, as the New Message sheet does in iOS 27 Mail. The button leaves out its glass and icon while the sheet holds them, and the content takes input once the sheet is in place.
+
+```rust
+use rust_glass::prelude::*;
+
+const TOOLS: [BarItem<'static>; 2] = [BarItem::Search("Search"), BarItem::Icon(Icon::Compose)];
+
+fn compose(ctx: &mut Context, screen: Rect, open: &mut bool) {
+    let tools = Toolbar::new("inbox", &TOOLS).show(ctx, screen);
+    if tools.clicked == Some(1) {
+        *open = true;
+    }
+    let mut sheet = Sheet::new("compose").size(screen.width(), screen.height() - 60.0).within(screen).gap(0.0).opaque();
+    if let Some(source) = tools.source(1) {
+        sheet = sheet.from(source);
+    }
+    sheet.show(ctx, open, |ui| {
+        ui.heading("New Message");
+    });
+}
+```
+
+`confirmation` asks before an action, in a glass panel that grows out of the button that asked, as the delete button of iOS 27 Photos does: the glass of the button pinches into a drop that swells into the panel, with a message above a button for each action, and it flows back into the button when it closes. Open it with `ctx.set_popup(id, true)` and call it every frame. It returns the index of the chosen action; a press outside or Escape closes it without one. `Action::destructive` shows the label in red.
+
+```rust
+use rust_glass::prelude::*;
+
+const TOOLS: [BarItem<'static>; 3] = [BarItem::Icon(Icon::Share), BarItem::Spacer, BarItem::Icon(Icon::Trash)];
+
+fn photo_tools(ctx: &mut Context, screen: Rect) {
+    let bar = Toolbar::new("photo", &TOOLS).show(ctx, screen);
+    let id = Id::new("delete photo");
+    if bar.clicked == Some(2) {
+        ctx.set_popup(id, true);
+    }
+    if let Some(trash) = bar.source(2) {
+        let message = "This photo will be deleted from the library.";
+        if confirmation(ctx, id, trash, message, &[Action::destructive("Delete Photo")]) == Some(0) {
+            // Delete it.
+        }
+    }
+}
+```
+
+`BarItem::Spacer` pushes the items around it apart, so a toolbar can have a button at each end and one in the middle.
+
+A control of your own can lend its glass to such an overlay: describe it in a `GlassSource` and leave out its glass and content while `ctx.glass_taken(id)` is true. An overlay of your own takes the glass with `ctx.take_glass(id)` in every frame it draws it.
+
 `context_menu(ui.ctx, &response, width, |ui| ...)` opens a menu on a right click on the widget that returned `response`. It grows at the pointer out of a small drop and shrinks back into it. A right click elsewhere on the widget while it is open closes it where it is and opens a new one at the new place, so the content closure is an `FnMut` that may run twice in a frame while the old menu leaves. `response.on_hover_text(ui, "text")` shows a tooltip.
 
-A control of your own can open a menu that grows out of its glass with `popup_from`. Pass `PopupFrom::Glass` with the shape, corners, material, darkness and press glow of the control: the glass first pinches into a small round drop, the drop swells round and stretches into the menu, and the menu flows back into the control when it closes, and its content stays inside its rounded shape. Skip painting the control's glass while `popup_shown(ctx, id)` is true, so there is only ever one piece of glass. `PopupFrom::Fill` lifts a control drawn as a fill, such as a button on a glass card, into the glass of the menu: fade the fill by `1.0 - popup_cover(ctx, id)`. `PopupFrom::Point` grows from a point.
+A control of your own can open a menu that grows out of its glass with `popup_from`. Pass `PopupFrom::Glass` with the shape, corners, material, darkness and press glow of the control: the glass first pinches into a small round drop, the drop swells round and stretches into the menu, and the menu flows back into the control when it closes, and its content stays inside its rounded shape. Skip painting the control's glass while `popup_shown(ctx, id)` is true, so there is only ever one piece of glass. `PopupFrom::Fill` lifts a control drawn as a fill, such as a button on a glass card, into the glass of the menu: fade the fill by `1.0 - popup_cover(ctx, id)`. `PopupFrom::Point` grows from a point. `PopupFrom::Source` grows out of the glass of another control, such as a toolbar button from `BarResponse::source`, and takes the glass over through `ctx.take_glass`.
 
 Popups flow like a drop of liquid, fitted frame by frame to the menus of iOS 27. The press throws the glass out of the control, the volume pours in ahead of the outline so the drop first swells round, and it then stretches into the menu and pulls its short side back. On the way home the outline pulls in first, the side bulges, and the drop drains into the control and lands with a small give. The motion is `animation::Liquid`, with `Flow::GROW` and `Flow::SHRINK`; use it for glass of your own that changes shape. With `Theme::reduce_motion` it moves without bulges or overshoot.
 

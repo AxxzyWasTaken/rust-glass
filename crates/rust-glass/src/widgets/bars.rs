@@ -14,7 +14,7 @@ use crate::paint::Feather;
 use crate::theme::Surface;
 use crate::ui::{Ui, Widget};
 use crate::widgets::menu::MenuItem;
-use crate::widgets::popup::popup;
+use crate::widgets::popup::{GlassSource, popup};
 use crate::widgets::press::PressEffect;
 use crate::widgets::text_edit::TextEdit;
 
@@ -45,6 +45,11 @@ pub enum BarItem<'a> {
     /// A search field that takes the room the other items leave. It reports a
     /// click like a button; open your search when it does.
     Search(&'a str),
+    /// Room that pushes the items around it apart, as in the Select mode of
+    /// iOS 27 Mail, where the toolbar has a button at each end and one in
+    /// the middle. Spacers share the room a search field leaves. They draw
+    /// nothing, and a navigation bar ignores them.
+    Spacer,
 }
 
 /// What happened in a bar this frame.
@@ -60,6 +65,7 @@ pub struct BarResponse {
     /// The toolbar's search is open: show results in place of the content.
     pub searching: bool,
     rects: [Rect; MAX_ITEMS],
+    sources: [Option<GlassSource>; MAX_ITEMS],
     count: usize,
 }
 
@@ -71,12 +77,14 @@ impl BarResponse {
             edge,
             searching: false,
             rects: [Rect::NOTHING; MAX_ITEMS],
+            sources: [None; MAX_ITEMS],
             count: 0,
         }
     }
-    fn push(&mut self, rect: Rect) {
+    fn push(&mut self, rect: Rect, source: Option<GlassSource>) {
         if self.count < MAX_ITEMS {
             self.rects[self.count] = rect;
+            self.sources[self.count] = source;
             self.count += 1;
         }
     }
@@ -84,6 +92,12 @@ impl BarResponse {
     /// button is not counted.
     pub fn item(&self, index: usize) -> Option<Rect> {
         (index < self.count).then(|| self.rects[index])
+    }
+    /// The glass of item `index`, for a [`Sheet`](crate::widgets::sheet::Sheet)
+    /// or another overlay that grows out of the button and takes over its
+    /// glass. `None` for an item in the overflow menu or one that is hidden.
+    pub fn source(&self, index: usize) -> Option<GlassSource> {
+        self.sources.get(index).copied().flatten().filter(|_| index < self.count)
     }
 }
 
@@ -295,7 +309,7 @@ impl<'a> NavigationBar<'a> {
         let mut x = screen.min.x + NAV_MARGIN;
         if self.back {
             let rect = Rect::from_min_size(vec2(x, top), Vec2::splat(NAV_ITEM));
-            let (r, _) = bar_button(
+            let (r, _, _) = bar_button(
                 ctx,
                 layer,
                 id.with("back"),
@@ -319,6 +333,7 @@ impl<'a> NavigationBar<'a> {
             widths[i] = match item {
                 BarItem::Icon(_) => NAV_ITEM,
                 BarItem::Text(t) | BarItem::Search(t) => ctx.text.layout(t, &label).size.x + 36.0,
+                BarItem::Spacer => 0.0,
             };
         }
         let edge_x = screen.max.x - NAV_MARGIN;
@@ -335,8 +350,14 @@ impl<'a> NavigationBar<'a> {
             right -= NAV_ITEM + GAP;
             rect
         });
+        let mut sources = [None; MAX_ITEMS];
         for (i, item) in self.trailing.iter().enumerate().take(n).skip(n - shown) {
-            let (r, _) = bar_button(ctx, layer, id.with(("item", i)), rects[i], *item, 1.0, 1.0, true);
+            if *item == BarItem::Spacer {
+                continue;
+            }
+            let (r, _, source) =
+                bar_button(ctx, layer, id.with(("item", i)), rects[i], *item, 1.0, 1.0, true);
+            sources[i] = Some(source);
             if r.clicked() {
                 response.clicked = Some(i);
             }
@@ -351,8 +372,8 @@ impl<'a> NavigationBar<'a> {
                 *r = rect;
             }
         }
-        for r in rects.iter().take(n) {
-            response.push(*r);
+        for (r, source) in rects.iter().zip(sources).take(n) {
+            response.push(*r, source);
         }
 
         // The title, 17 point bold with its baseline a little above the
@@ -452,9 +473,13 @@ impl<'a> Toolbar<'a> {
                     flexible += 1;
                     0.0
                 }
+                BarItem::Spacer => 0.0,
             };
         }
-        let fixed = widths[..n].iter().sum::<f32>() + GAP * n.saturating_sub(1) as f32;
+        // Spacers take no gap of their own.
+        let spacers = self.items.iter().take(n).filter(|i| **i == BarItem::Spacer).count();
+        let gaps = |n: usize| GAP * n.saturating_sub(1 + spacers) as f32;
+        let fixed = widths[..n].iter().sum::<f32>() + gaps(n);
         // A search field without room for its hint becomes a round search
         // button, as a toolbar search minimizes on iOS. Items that still do
         // not fit go into an overflow menu at the end, from the last one.
@@ -466,7 +491,7 @@ impl<'a> Toolbar<'a> {
                 }
             }
         }
-        let fixed = widths[..n].iter().sum::<f32>() + GAP * n.saturating_sub(1) as f32;
+        let fixed = widths[..n].iter().sum::<f32>() + gaps(n);
         let room = (span - fixed).max(0.0);
         let mut first: Vec<f32> = widths[..n].to_vec();
         first.reverse();
@@ -495,17 +520,23 @@ impl<'a> Toolbar<'a> {
             let search = searchable && matches!(item, BarItem::Search(_));
             let width = match item {
                 BarItem::Search(_) if !minimized => room / flexible as f32,
+                BarItem::Spacer if flexible == 0 || minimized => room / spacers as f32,
                 _ => widths[i],
             };
             let rest = Rect::from_min_size(vec2(x, top), vec2(width, TOOL_ITEM));
+            if *item == BarItem::Spacer {
+                x += width;
+                response.push(rest, None);
+                continue;
+            }
             x += width + GAP;
-            response.push(rest);
             let (rect, alpha) = match (search, moving) {
                 (true, true) => (lerp_rect(rest, wide, open), 1.0),
                 (false, true) => (rest, 1.0 - fade),
                 _ => (rest, 1.0),
             };
             if alpha <= 0.001 {
+                response.push(rest, None);
                 continue;
             }
             let hint = !(search && state.open);
@@ -514,7 +545,9 @@ impl<'a> Toolbar<'a> {
                 BarItem::Search(_) if minimized && !(search && moving) => BarItem::Icon(Icon::Search),
                 other => *other,
             };
-            let (r, surface) = bar_button(ctx, layer, id.with(("item", i)), rect, look, scale, alpha, hint);
+            let (r, surface, source) =
+                bar_button(ctx, layer, id.with(("item", i)), rect, look, scale, alpha, hint);
+            response.push(rest, Some(source));
             if search && state.open {
                 field = Some((rect, surface));
             }
@@ -536,7 +569,7 @@ impl<'a> Toolbar<'a> {
                 response.clicked = Some(i);
             }
             for _ in shown..n {
-                response.push(rect);
+                response.push(rect, None);
             }
         }
 
@@ -571,7 +604,7 @@ impl<'a> Toolbar<'a> {
                 let rect = Rect::from_min_size(vec2(left + span - TOOL_ITEM, top), Vec2::splat(TOOL_ITEM));
                 let rect = Rect::from_center_size(rect.center(), rect.size() * (0.7 + 0.3 * open.min(1.0)));
                 let close = BarItem::Icon(Icon::Close);
-                let (r, _) =
+                let (r, _, _) =
                     bar_button(ctx, layer, id.with("close"), rect, close, TOOL_ITEM / NAV_ITEM, fade, true);
                 if r.clicked() && state.open {
                     state.open = false;
@@ -617,7 +650,7 @@ fn overflow(
     scale: f32,
     hidden: &[(usize, BarItem)],
 ) -> Option<usize> {
-    let (r, _) = bar_button(ctx, layer, id, rect, BarItem::Icon(Icon::ChevronsRight), scale, 1.0, true);
+    let (r, _, _) = bar_button(ctx, layer, id, rect, BarItem::Icon(Icon::ChevronsRight), scale, 1.0, true);
     if r.clicked() && !ctx.popup_open(id) {
         ctx.set_popup(id, true);
     }
@@ -628,6 +661,7 @@ fn overflow(
                 BarItem::Icon(icon) => MenuItem::new(icon.name()).icon(icon),
                 BarItem::Text(t) => MenuItem::new(t),
                 BarItem::Search(t) => MenuItem::new(t).icon(Icon::Search),
+                BarItem::Spacer => continue,
             };
             if ui.add(entry).clicked {
                 picked = Some(i);
@@ -646,7 +680,9 @@ fn lerp_rect(a: Rect, b: Rect, t: f32) -> Rect {
 
 /// One piece of glass in a bar. `scale` grows the icons with the item,
 /// `alpha` fades it, and `hint` draws the hint of a search field; leave it
-/// out when a text field draws the text.
+/// out when a text field draws the text. Returns the glass as a source for
+/// an overlay that grows out of it; while one holds it, the button draws
+/// neither glass nor content.
 #[allow(clippy::too_many_arguments)]
 fn bar_button(
     ctx: &mut Context,
@@ -657,13 +693,14 @@ fn bar_button(
     scale: f32,
     alpha: f32,
     hint: bool,
-) -> (Response, Surface) {
+) -> (Response, Surface, GlassSource) {
     let rect = rect.snap(ctx.pixels_per_point);
     let sense = if alpha > 0.5 { Sense::Click } else { Sense::Hover };
     let r = ctx.interact(id, rect, Rect::EVERYTHING, layer, sense);
     let name = match item {
         BarItem::Icon(icon) => icon.name(),
         BarItem::Text(t) | BarItem::Search(t) => t,
+        BarItem::Spacer => "",
     };
     let role = if matches!(item, BarItem::Search(_)) { Role::TextInput } else { Role::Button };
     if let Some(n) = ctx.access_node(id, role, rect, layer) {
@@ -678,6 +715,25 @@ fn bar_button(
     let backdrop = ctx.prepare_glass(id, &mut glass, true);
     press.apply(&mut glass);
     let surface = backdrop.surface();
+    let icon = match item {
+        BarItem::Icon(icon) => {
+            let (size, stroke) = glyph(icon);
+            Some((icon, size * scale.min(1.0) * press.scale, stroke))
+        }
+        _ => None,
+    };
+    let source = GlassSource {
+        id,
+        rect: press.rect,
+        corner: Corner::Capsule,
+        material: glass.material,
+        darkness: glass.darkness,
+        glow: glass.glow,
+        icon,
+    };
+    if ctx.glass_taken(id) {
+        return (r, surface, source);
+    }
     let (color, faint) = (surface.text_color(), surface.secondary_color());
     let c = press.rect.center();
     let k = press.scale;
@@ -711,12 +767,13 @@ fn bar_button(
                 p.text(at, &text, faint);
             }
         }
+        BarItem::Spacer => {}
     }
     if ctx.shows_focus(id) {
         let ring = ctx.theme.accent.alpha(0.85 * alpha);
         ctx.painter(layer, Rect::EVERYTHING).stroke(rect.expand(3.5), Corner::Capsule, 2.5, ring);
     }
-    (r, surface)
+    (r, surface, source)
 }
 
 /// Size and line width of an icon in a bar. Bar icons are bold: lines about

@@ -25,6 +25,31 @@ pub struct State {
     /// The search was open in the last frame. The toolbar is drawn after
     /// the list, so the list follows it a frame later.
     searching: bool,
+    /// The New Message sheet is open.
+    pub composing: bool,
+    draft: Draft,
+    /// Select mode: rows show check circles and the toolbar acts on them.
+    pub selecting: bool,
+    /// Messages checked in Select mode, one bit each.
+    picked: u16,
+    /// Messages moved to the Trash or an archive.
+    removed: u16,
+    /// Messages marked as read.
+    read: u16,
+    /// The Filters sheet is open.
+    pub filtering: bool,
+    /// Only unread messages are listed.
+    only_unread: bool,
+    /// Only messages from today are listed.
+    only_today: bool,
+}
+
+/// A message being written in the New Message sheet.
+#[derive(Default)]
+struct Draft {
+    to: String,
+    subject: String,
+    body: String,
 }
 
 const MESSAGES: [(&str, &str, &str, &str); 12] = [
@@ -111,6 +136,17 @@ const TO_WINDOW: [BarItem<'static>; 3] =
     [BarItem::Text("Window"), BarItem::Text("Select"), BarItem::Icon(Icon::Ellipsis)];
 const TOOLS: [BarItem<'static>; 3] =
     [BarItem::Icon(Icon::Filter), BarItem::Search("Search"), BarItem::Icon(Icon::Compose)];
+/// The toolbar of Select mode: mark, move and delete, spread across the bar
+/// as in Mail.
+const SELECT_TOOLS: [BarItem<'static>; 5] = [
+    BarItem::Icon(Icon::Mail),
+    BarItem::Spacer,
+    BarItem::Icon(Icon::Folder),
+    BarItem::Spacer,
+    BarItem::Icon(Icon::Trash),
+];
+/// Every message, one bit each.
+const ALL: u16 = (1 << MESSAGES.len()) - 1;
 
 /// Draws the inbox in `area`. With `phone`, a phone screen fills `area`
 /// with a status bar inset, as in the recordings.
@@ -129,6 +165,10 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
         (false, false) => &TO_PHONE,
         (false, true) => &TO_WINDOW,
     };
+    let shown = ALL & !state.removed;
+    let all = state.picked == shown && shown != 0;
+    let choose = [BarItem::Text(if all { "Deselect All" } else { "Select All" }), BarItem::Icon(Icon::Close)];
+    let trailing: &[BarItem] = if state.selecting { &choose } else { trailing };
     let dark = ctx.theme.dark;
     let background = if dark { Color::BLACK } else { Color::WHITE };
     let mut large_title = Rect::NOTHING;
@@ -153,9 +193,21 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
                     let (sender, _, subject, preview) = *message;
                     let matches =
                         [sender, subject, preview].iter().any(|t| t.to_lowercase().contains(&query));
-                    if !state.searching || (!query.is_empty() && matches) {
+                    let removed = state.removed & (1 << i) != 0;
+                    let unread = i < 4 && state.read & (1 << i) == 0;
+                    let today = message.1.contains(':');
+                    let kept = (!state.only_unread || unread) && (!state.only_today || today);
+                    if !removed && kept && (!state.searching || (!query.is_empty() && matches)) {
                         row(ui, state, i, *message);
                     }
+                }
+                if state.removed == ALL {
+                    ui.space(40.0);
+                    ui.horizontal_centered(|ui| {
+                        if ui.button("Restore Messages").clicked {
+                            state.removed = 0;
+                        }
+                    });
                 }
             });
         });
@@ -163,7 +215,7 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
     marks.set("inbox large title", large_title);
 
     let bar = NavigationBar::new("inbox")
-        .back(true)
+        .back(!state.selecting)
         .title("Inbox")
         .subtitle("4 Unread")
         .trailing(trailing)
@@ -172,11 +224,24 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
         .edge_color(background)
         .screen_corner(corner)
         .show(ctx, screen);
-    if !phone && bar.clicked == Some(0) {
-        state.phone_frame = !state.phone_frame;
-    }
-    if let Some(rect) = bar.item(trailing.len() - 2) {
+    let select = trailing.len() - 2;
+    if let Some(rect) = bar.item(select) {
         marks.set("inbox select", rect);
+    }
+    match (state.selecting, bar.clicked) {
+        (false, Some(0)) if !phone && trailing.len() == 3 => state.phone_frame = !state.phone_frame,
+        (false, Some(i)) if i == select => {
+            state.selecting = true;
+            state.picked = 0;
+        }
+        (true, Some(0)) => state.picked = if all { 0 } else { shown },
+        (true, Some(1)) => state.selecting = false,
+        _ => {}
+    }
+
+    if state.selecting {
+        select_tools(state, marks, ctx, screen);
+        return;
     }
     // On a wide screen the toolbar stays the width of a phone's.
     let tools = Toolbar::new("inbox", &TOOLS).max_width(560.0).search(&mut state.query).show(ctx, screen);
@@ -184,6 +249,166 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
     if let Some(rect) = tools.item(1) {
         marks.set("inbox search", rect);
     }
+    if let Some(rect) = tools.item(0) {
+        marks.set("inbox filter", rect);
+    }
+    if let Some(rect) = tools.item(2) {
+        marks.set("inbox compose", rect);
+    }
+    if tools.clicked == Some(2) {
+        state.composing = true;
+    }
+    if tools.clicked == Some(0) {
+        state.filtering = true;
+    }
+
+    // New Message grows out of the compose button. On a phone it covers the
+    // screen below the status bar, as in Mail; in a window it floats.
+    let attached = phone || state.phone_frame;
+    let (size, gap) = if attached {
+        (vec2(screen.width(), screen.height() - top_inset + 2.0), 0.0)
+    } else {
+        (vec2(screen.width().min(560.0), (screen.height() - 60.0).min(640.0)), 14.0)
+    };
+    let mut sheet = Sheet::new("compose").size(size.x, size.y).within(screen).gap(gap);
+    if attached {
+        sheet = sheet.opaque();
+    }
+    if let Some(source) = tools.source(2) {
+        sheet = sheet.from(source);
+    }
+    let mut close = false;
+    let draft = &mut state.draft;
+    sheet.show(ctx, &mut state.composing, |ui| close = compose(ui, draft));
+    if close {
+        state.composing = false;
+    }
+
+    // Filters grows out of the filter button the same way.
+    let mut sheet = Sheet::new("filters").size(size.x, size.y).within(screen).gap(gap);
+    if attached {
+        sheet = sheet.opaque();
+    }
+    if let Some(source) = tools.source(0) {
+        sheet = sheet.from(source);
+    }
+    let mut done = false;
+    let (unread, today) = (&mut state.only_unread, &mut state.only_today);
+    sheet.show(ctx, &mut state.filtering, |ui| done = filters(ui, unread, today));
+    if done {
+        state.filtering = false;
+    }
+}
+
+/// The Filters form: a title with a done button, and switches that narrow
+/// the list. Returns `true` when it should close.
+fn filters(ui: &mut Ui, unread: &mut bool, today: &mut bool) -> bool {
+    let mut done = false;
+    ui.horizontal(|ui| {
+        let title = TextStyle::new(17.0).weight(Weight::Semibold);
+        let color = ui.surface.text_color();
+        ui.styled_text("Filters", title, color);
+        ui.spacer();
+        if ui.add(Button::icon_only(Icon::Check).kind(ButtonKind::Prominent)).clicked {
+            done = true;
+        }
+    });
+    ui.space(6.0);
+    section(ui, "Include", |ui| {
+        SettingsRow::new("Unread").icon(Icon::Mail, Color::BLUE).show(ui, |ui| {
+            ui.add(Toggle::new(unread));
+        });
+        ui.separator();
+        SettingsRow::new("Only Mail Sent Today").icon(Icon::Calendar, Color::BLUE).show(ui, |ui| {
+            ui.add(Toggle::new(today));
+        });
+    });
+    done
+}
+
+/// The toolbar of Select mode. Mark and move act at once; the Trash asks
+/// first, in a panel that grows out of its button.
+fn select_tools(state: &mut State, marks: &mut Marks, ctx: &mut Context, screen: Rect) {
+    let tools = Toolbar::new("inbox select", &SELECT_TOOLS).max_width(560.0).show(ctx, screen);
+    if let Some(rect) = tools.item(4) {
+        marks.set("inbox trash", rect);
+    }
+    let picked = state.picked;
+    let count = picked.count_ones();
+    let confirm = Id::new("inbox delete");
+    match tools.clicked {
+        Some(0) if count > 0 => {
+            state.read |= picked;
+            state.selecting = false;
+        }
+        Some(2) if count > 0 => {
+            state.removed |= picked;
+            state.selecting = false;
+            ctx.toast(
+                Some(Icon::Folder),
+                if count == 1 {
+                    "Moved 1 message to Archive".into()
+                } else {
+                    format!("Moved {count} messages to Archive")
+                },
+            );
+        }
+        Some(4) if count > 0 => ctx.set_popup(confirm, true),
+        _ => {}
+    }
+    if let Some(trash) = tools.source(4) {
+        let message = if count == 1 {
+            "This message will be moved to the Trash.".to_string()
+        } else {
+            format!("These {count} messages will be moved to the Trash.")
+        };
+        if confirmation(ctx, confirm, trash, &message, &[Action::destructive("Move to Trash")]) == Some(0) {
+            state.removed |= picked;
+            state.selecting = false;
+            ctx.toast(
+                Some(Icon::Trash),
+                if count == 1 {
+                    "Moved 1 message to the Trash".into()
+                } else {
+                    format!("Moved {count} messages to the Trash")
+                },
+            );
+        }
+    }
+}
+
+/// The New Message form: close and send buttons, the title, the address and
+/// subject fields and the body. Returns `true` when it should close.
+fn compose(ui: &mut Ui, draft: &mut Draft) -> bool {
+    let mut close = false;
+    ui.spacing = 10.0;
+    ui.horizontal(|ui| {
+        if ui.add(Button::icon_only(Icon::Close)).clicked {
+            close = true;
+        }
+        ui.spacer();
+        let ready = !draft.to.trim().is_empty();
+        let send = Button::icon_only(Icon::ArrowUp).kind(ButtonKind::Prominent);
+        if ui.add_enabled(ready, |ui| ui.add(send)).clicked {
+            *draft = Draft::default();
+            close = true;
+        }
+    });
+    let title = ui.ctx.theme.typography.large_title;
+    let color = ui.surface.text_color();
+    ui.styled_text("New Message", title, color);
+    ui.space(6.0);
+    let width = ui.available_width();
+    for (label, text) in [("To:", &mut draft.to), ("Subject:", &mut draft.subject)] {
+        ui.horizontal(|ui| {
+            ui.label(label);
+            let room = ui.available_width();
+            ui.add(TextEdit::new(text).frameless().width(room));
+        });
+        ui.separator();
+    }
+    ui.add(TextEdit::new(&mut draft.body).frameless().hint("Sent from rust-glass").rows(6).width(width));
+    close
 }
 
 /// One message: unread dot, sender, time, subject and two lines of preview.
@@ -192,13 +417,22 @@ fn row(ui: &mut Ui, state: &mut State, i: usize, (sender, time, subject, preview
     let rect = ui.allocate(vec2(width, 104.0));
     let id = ui.make_id(("message", i));
     let response = ui.interact(id, rect, Sense::Click);
+    let bit = 1u16 << i;
     if response.clicked() {
-        state.selected = Some(i);
+        if state.selecting {
+            state.picked ^= bit;
+        } else {
+            state.selected = Some(i);
+        }
     }
     let surface = ui.surface;
     let (text, secondary) = (surface.text_color(), surface.secondary_color());
     let accent = ui.ctx.theme.accent;
-    let left = rect.min.x + 36.0;
+    // In Select mode the rows move over for a check circle, as in Mail.
+    let shift =
+        ui.ctx.animate_bool(Id::new("inbox selecting"), state.selecting, Tuning::new(0.3, 1.0)) * 38.0;
+    let checked = state.selecting && state.picked & bit != 0;
+    let left = rect.min.x + 36.0 + shift;
     let right = rect.max.x - 16.0;
     let when = ui.layout_text(time, &TextStyle::new(15.0));
     // The sender ends in an ellipsis before the time, the subject at the edge.
@@ -207,12 +441,22 @@ fn row(ui: &mut Ui, state: &mut State, i: usize, (sender, time, subject, preview
     let topic = ui.layout_text(subject, &TextStyle::new(15.0).truncate(right - left));
     let body = ui.layout_text(preview, &TextStyle::new(15.0).wrap(right - left));
     let mut p = ui.painter();
-    if state.selected == Some(i) || response.held {
+    if (state.selected == Some(i) && !state.selecting) || checked || response.held {
         p.fill(rect, 0.0, surface.fill_color());
     }
-    if i < 4 {
+    if shift > 0.5 {
+        let at = vec2(rect.min.x + 26.0 - 38.0 + shift, rect.min.y + 44.0);
+        let ring = Rect::from_center_size(at, vec2(24.0, 24.0));
+        if checked {
+            p.fill(ring, Corner::Capsule, accent);
+            p.icon_with_stroke(at, 16.0, Icon::Check, Color::WHITE, 3.0);
+        } else {
+            p.stroke(ring, Corner::Capsule, 1.5, surface.tertiary_color());
+        }
+    }
+    if i < 4 && state.read & bit == 0 {
         p.fill(
-            Rect::from_center_size(vec2(rect.min.x + 20.0, rect.min.y + 22.0), vec2(10.0, 10.0)),
+            Rect::from_center_size(vec2(rect.min.x + 20.0 + shift, rect.min.y + 22.0), vec2(10.0, 10.0)),
             5.0,
             accent,
         );

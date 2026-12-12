@@ -14,16 +14,122 @@ use crate::widgets::thumb::{ThumbFlex, drag_target, load_thumb, store_thumb, thu
 
 /// A floating glass tab bar. While the selection is dragged it lifts into a
 /// clear blob that stands out from the bar.
+///
+/// As on iOS 27 it can keep an accessory above it, such as a mini player,
+/// and minimize while content scrolls down: the bar shrinks into a round
+/// button with the icon of the current tab, a search tab splits off into a
+/// round button at the other end, and the accessory drops into the row
+/// between them.
 pub struct TabBar<'a> {
     selected: &'a mut usize,
     tabs: &'a [(Icon, &'a str)],
     max_width: f32,
+    search: bool,
+    minimized: bool,
+    scroll: Option<f32>,
+    accessory: Option<f32>,
+}
+
+/// What a [`TabBar`] did this frame.
+#[derive(Clone, Copy, Debug)]
+pub struct TabBarResponse {
+    /// The selection changed.
+    pub changed: bool,
+    /// Where to draw the accessory this frame, with [`TabBar::accessory`].
+    pub accessory: Option<Rect>,
+    /// How far the bar is minimized, from 0 to 1. Draw a compact form of the
+    /// accessory once it is past one half.
+    pub minimized: f32,
+}
+
+/// Measured on iOS 27 Music at 240 fps. Expanded, the bar is 60 points tall
+/// and its accessory sits 9 points above it. Minimized, the bar and the
+/// search tab are 48 point circles 6 points in from the ends of the bar, and
+/// the accessory sits between them with 14 points on each side, centered on
+/// the bar.
+const ACCESSORY_GAP: f32 = 9.0;
+const MINIMIZED: f32 = 48.0;
+const MINIMIZED_INSET: f32 = 6.0;
+const MINIMIZED_GAP: f32 = 14.0;
+/// The bar shrinks into its button on 0.20 seconds without overshoot, the
+/// accessory narrows on 0.30 and drops into the row on 0.38.
+const SHRINK: Tuning = Tuning::new(0.20, 1.0);
+const NARROW: Tuning = Tuning::new(0.30, 1.0);
+const DROP: Tuning = Tuning::new(0.38, 1.0);
+/// Expanding runs the other way round: the accessory rises and widens first,
+/// in about 5 frames, and the bar grows back once it is half way up, in
+/// about 2 frames, with its labels coming in last.
+const RISE: Tuning = Tuning::new(0.14, 1.0);
+const GROW: Tuning = Tuning::new(0.12, 1.0);
+/// How far content scrolls in one direction before the bar minimizes or
+/// expands. In the recording the bar starts to minimize after 79 points of
+/// scrolling down; one sample.
+const SCROLL_TO_MINIMIZE: f32 = 75.0;
+
+/// The minimizing of a tab bar, kept from frame to frame.
+#[derive(Clone, Copy, Default)]
+struct Minimize {
+    bar: crate::animation::Spring,
+    width: crate::animation::Spring,
+    drop: crate::animation::Spring,
+    /// The tab shown on the minimized button: the selected one, or the last
+    /// one selected before the search tab.
+    shown: usize,
+    /// Scrolling: the offset in the last frame, where the current direction
+    /// began, the direction, and whether scrolling minimized the bar.
+    last: f32,
+    anchor: f32,
+    down: bool,
+    by_scroll: bool,
+    seen: bool,
+    /// A press expanded the minimized bar; it stays open until it is
+    /// minimized again.
+    held_open: bool,
 }
 
 impl<'a> TabBar<'a> {
     /// Creates a tab bar with an icon and a label per tab.
     pub fn new(selected: &'a mut usize, tabs: &'a [(Icon, &'a str)]) -> Self {
-        Self { selected, tabs, max_width: f32::INFINITY }
+        Self {
+            selected,
+            tabs,
+            max_width: f32::INFINITY,
+            search: false,
+            minimized: false,
+            scroll: None,
+            accessory: None,
+        }
+    }
+
+    /// Makes the last tab a search tab: when the bar minimizes it splits off
+    /// into a round button at the end.
+    pub fn search_tab(mut self) -> Self {
+        self.search = true;
+        self
+    }
+
+    /// Minimizes the bar while `on`. A press on the minimized bar expands it
+    /// until it is minimized again.
+    pub fn minimized(mut self, on: bool) -> Self {
+        self.minimized = on;
+        self
+    }
+
+    /// Minimizes the bar while content scrolls down and expands it when it
+    /// scrolls back up or reaches the top, as with the scroll down behavior
+    /// of iOS 27. `offset` is the scroll offset of the content in points,
+    /// such as the `y` of [`scroll_offset`](crate::widgets::scroll::scroll_offset).
+    pub fn minimize_on_scroll(mut self, offset: f32) -> Self {
+        self.scroll = Some(offset);
+        self
+    }
+
+    /// Keeps room for an accessory `height` points tall, such as a mini
+    /// player: above the bar, and between its round buttons when minimized.
+    /// [`TabBarResponse::accessory`] says where to draw it.
+    pub fn accessory(mut self, height: f32) -> Self {
+        self.accessory = Some(height);
+        self
     }
 
     /// Keeps the bar at most `width` points wide: the tabs move closer
@@ -36,6 +142,12 @@ impl<'a> TabBar<'a> {
     /// Shows the bar centered on `center`, above the content. Returns `true`
     /// when the selection changed.
     pub fn show_at(self, ctx: &mut Context, id: Id, center: Vec2) -> bool {
+        self.show(ctx, id, center).changed
+    }
+
+    /// Shows the bar centered on `center`, above the content, and says where
+    /// its accessory goes.
+    pub fn show(self, ctx: &mut Context, id: Id, center: Vec2) -> TabBarResponse {
         let n = self.tabs.len().max(1);
         // Neighbouring selections overlap a little, as the pill is wider than
         // the distance between tabs.
@@ -48,6 +160,111 @@ impl<'a> TabBar<'a> {
         let bar = Rect::from_center_size(center, size).snap(ctx.pixels_per_point);
         let center = bar.center();
         let layer = ctx.layer(id, Order::Bar);
+
+        // Minimizing: by scrolling, or as asked.
+        let mut mn: Minimize = ctx.get(id.with("minimize"));
+        if let Some(offset) = self.scroll {
+            if !mn.seen {
+                (mn.last, mn.anchor) = (offset, offset);
+            }
+            let delta = offset - mn.last;
+            if delta.abs() > 0.01 {
+                let down = delta > 0.0;
+                if down != mn.down {
+                    mn.anchor = mn.last;
+                    mn.down = down;
+                }
+            }
+            if offset <= 0.5 {
+                mn.by_scroll = false;
+            } else if mn.down && offset - mn.anchor >= SCROLL_TO_MINIMIZE {
+                if !mn.by_scroll {
+                    mn.held_open = false;
+                }
+                mn.by_scroll = true;
+            } else if !mn.down && mn.anchor - offset >= SCROLL_TO_MINIMIZE {
+                mn.by_scroll = false;
+            }
+            mn.last = offset;
+        }
+        mn.seen = true;
+        let search = self.search && n > 1;
+        if !search || *self.selected + 1 < n {
+            mn.shown = (*self.selected).min(n - 1);
+        }
+        if !self.minimized && !mn.by_scroll {
+            mn.held_open = false;
+        }
+        let want = (self.minimized || mn.by_scroll) && !mn.held_open;
+        let dt = ctx.dt;
+        let goal = want as u32 as f32;
+        let (narrow, drop) = if want { (NARROW, DROP) } else { (RISE, RISE) };
+        let mut moving = mn.width.step(goal, ctx.tuning(narrow), dt);
+        moving |= mn.drop.step(goal, ctx.tuning(drop), dt);
+        // Without an accessory the bar grows back at once.
+        let waits = !want && self.accessory.is_some() && mn.drop.value > 0.5;
+        let bar_goal = if waits { 1.0 } else { goal };
+        moving |= mn.bar.step(bar_goal, ctx.tuning(if want { SHRINK } else { GROW }), dt) || waits;
+        if moving {
+            ctx.request_repaint();
+        }
+        let m = mn.bar.value.clamp(0.0, 1.2);
+        let cy = center.y;
+        let circle = |x: f32| Rect::from_min_size(vec2(x, cy - MINIMIZED * 0.5), Vec2::splat(MINIMIZED));
+        let button = circle(bar.min.x + MINIMIZED_INSET);
+        let search_button = circle(bar.max.x - MINIMIZED_INSET - MINIMIZED);
+        let accessory = self.accessory.map(|h| {
+            let open =
+                Rect::from_min_size(vec2(bar.min.x, bar.min.y - ACCESSORY_GAP - h), vec2(bar.width(), h));
+            let right =
+                if search { search_button.min.x } else { bar.max.x - MINIMIZED_INSET + MINIMIZED_GAP };
+            let row = Rect {
+                min: vec2(button.max.x + MINIMIZED_GAP, cy - h * 0.5),
+                max: vec2(right - MINIMIZED_GAP, cy + h * 0.5),
+            };
+            let (w, d) = (mn.width.value, mn.drop.value);
+            let at = vec2(lerp(open.center().x, row.center().x, w), lerp(open.center().y, row.center().y, d));
+            Rect::from_center_size(at, vec2(lerp(open.width(), row.width(), w), h))
+        });
+        if m > 0.002 {
+            // A press on the minimized bar expands it, and one on the search
+            // button selects the search tab.
+            let before = *self.selected;
+            let hit = |ctx: &mut Context, key: &str, r: Rect| {
+                ctx.interact(id.with(key), r, Rect::EVERYTHING, layer, Sense::Click).clicked()
+            };
+            if let Some(node) = ctx.access_node(id.with("expand"), Role::Button, button, layer) {
+                node.label(self.tabs[mn.shown.min(n - 1)].1);
+            }
+            if want && hit(ctx, "expand", button) {
+                mn.held_open = true;
+                // Scrolling down again minimizes it again.
+                mn.by_scroll = false;
+                mn.anchor = mn.last;
+                ctx.request_repaint();
+            }
+            if want && search && hit(ctx, "search", search_button) {
+                *self.selected = n - 1;
+            }
+            let pitch_at = |i: usize| bar.min.x + pad + pill.x * 0.5 + pitch * i as f32;
+            self.draw_minimized(
+                ctx,
+                id,
+                layer,
+                bar,
+                pill,
+                m,
+                button,
+                search_button,
+                &pitch_at,
+                mn.shown,
+                search,
+            );
+            ctx.set(id.with("minimize"), mn);
+            let minimized = mn.width.value.clamp(0.0, 1.0);
+            return TabBarResponse { changed: before != *self.selected, accessory, minimized };
+        }
+        ctx.set(id.with("minimize"), mn);
         let r = ctx.interact(id, bar, Rect::EVERYTHING, layer, Sense::Drag);
         ctx.focusable(id);
         if r.hovered {
@@ -183,6 +400,73 @@ impl<'a> TabBar<'a> {
             let mut p = ctx.painter(layer, Rect::EVERYTHING);
             p.stroke(body.expand(3.5), Corner::Capsule, 2.5, accent);
         }
-        changed
+        TabBarResponse { changed, accessory, minimized: 0.0 }
+    }
+
+    /// Draws the bar while it minimizes or is minimized: one glass element
+    /// whose body shrinks into `button` while the search tab splits off into
+    /// `search_button`. At the start the search shape lies inside the bar, so
+    /// the two are exactly the bar; as they part, the glass bridges them with
+    /// a neck that snaps. Labels and the other icons fade at once; the icon of
+    /// the shown tab and the search icon travel into their buttons.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_minimized(
+        &self,
+        ctx: &mut Context,
+        id: Id,
+        layer: usize,
+        bar: Rect,
+        pill: Vec2,
+        m: f32,
+        button: Rect,
+        search_button: Rect,
+        at: &dyn Fn(usize) -> f32,
+        shown: usize,
+        search: bool,
+    ) {
+        let n = self.tabs.len();
+        let cy = bar.center().y;
+        let mix = |a: Rect, b: Rect, t: f32| Rect { min: a.min.lerp(b.min, t), max: a.max.lerp(b.max, t) };
+        let body = mix(bar, button, m);
+        let cell = Rect::from_center_size(vec2(at(n - 1), cy), pill);
+        let mut shapes = vec![crate::material::GlassShape::new(body, Corner::Capsule)];
+        if search {
+            shapes.push(crate::material::GlassShape::new(mix(cell, search_button, m), Corner::Capsule));
+        }
+        let mut g = Glass::group(shapes, ctx.theme.regular);
+        let a = ctx.prepare_glass(id, &mut g, true);
+        let s = a.surface();
+        let accent = ctx.theme.accent;
+        let accent = if a.darkness > 0.5 { accent.lerp(Color::WHITE, 0.15) } else { accent };
+        // The labels and the icons that do not stay fade in the first frames.
+        let fade = 1.0 - crate::geometry::smoothstep(0.0, 0.15, m);
+        let small = TextStyle::new(10.5).weight(Weight::Semibold);
+        let labels: Vec<_> = self.tabs.iter().map(|t| ctx.text.layout(t.1, &small)).collect();
+        let mut p = ctx.painter(layer, Rect::EVERYTHING);
+        p.glass(&g);
+        let selected = *self.selected;
+        // The selection shade goes with the labels.
+        if fade > 0.002 {
+            let shade = Color::black(lerp(0.09, 0.50, a.darkness)).fade(fade);
+            p.fill(Rect::from_center_size(vec2(at(selected), cy), pill), Corner::Capsule, shade);
+        }
+        for (i, ((icon, _), label)) in self.tabs.iter().zip(&labels).enumerate() {
+            let is_search = search && i + 1 == n;
+            let color = if i == selected { accent } else { s.text_color() };
+            let rest = vec2(at(i), cy - 7.5);
+            if i == shown && !is_search {
+                let c = rest.lerp(button.center(), m);
+                p.icon(c, 23.0, *icon, color);
+            } else if is_search {
+                let c = rest.lerp(search_button.center(), m);
+                p.icon(c, 23.0, *icon, color);
+            } else if fade > 0.002 {
+                p.icon(rest, 23.0, *icon, color.fade(fade));
+            }
+            if fade > 0.002 {
+                let lr = Rect::from_center_size(vec2(at(i), cy + 14.5), label.size);
+                p.text_centered(lr, label, color.fade(fade), 1.0);
+            }
+        }
     }
 }
