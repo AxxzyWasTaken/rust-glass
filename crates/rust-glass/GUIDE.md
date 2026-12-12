@@ -616,6 +616,33 @@ A control of your own can lend its glass to such an overlay: describe it in a `G
 
 `context_menu(ui.ctx, &response, width, |ui| ...)` opens a menu on a right click on the widget that returned `response`. It grows at the pointer out of a small drop and shrinks back into it. A right click elsewhere on the widget while it is open closes it where it is and opens a new one at the new place, so the content closure is an `FnMut` that may run twice in a frame while the old menu leaves. `response.on_hover_text(ui, "text")` shows a tooltip.
 
+`ContextMenu` is the builder behind `context_menu`. With `preview(size, draw)` a secondary click or a long press lifts the target into a larger preview, as iOS 27 Photos does for a long press on a photo: the window behind dims and blurs, the preview flies to a place where it and the menu fit, and the menu grows in below it from its corner. Leave the target out while `ContextMenu::shown(ctx, &response)` is true, since the preview takes its place, and call `ContextMenu::close` when an item was chosen. `MenuPalette` puts a row of icon buttons with captions at the top of a menu, `MenuItem::chevron` marks an item that leads to more choices, and `ui.separator()` divides the menu into sections.
+
+```rust
+use rust_glass::prelude::*;
+
+fn photo(ui: &mut Ui, image: ImageId) {
+    let r = ui.allocate_response(vec2(120.0, 120.0), Sense::Click);
+    if !ContextMenu::shown(ui.ctx, &r) {
+        ui.painter().image(r.rect, 0.0, image, rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+    }
+    let mut chosen = false;
+    ContextMenu::new(&r)
+        .preview(vec2(180.0, 390.0), |p, at| p.image(at, 23.0, image, rect(0.0, 0.0, 1.0, 1.0), Color::WHITE))
+        .show(ui.ctx, |ui| {
+            let actions = [(Icon::Copy, "Copy"), (Icon::Share, "Share"), (Icon::Eye, "Hide")];
+            chosen |= MenuPalette::new(&actions).show(ui).is_some();
+            ui.separator();
+            chosen |= ui.add(MenuItem::new("Add To").icon(Icon::Folder).chevron()).clicked();
+            ui.separator();
+            chosen |= ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked();
+        });
+    if chosen {
+        ContextMenu::close(ui.ctx, &r);
+    }
+}
+```
+
 A control of your own can open a menu that grows out of its glass with `popup_from`. Pass `PopupFrom::Glass` with the shape, corners, material, darkness and press glow of the control: the glass first pinches into a small round drop, the drop swells round and stretches into the menu, and the menu flows back into the control when it closes, and its content stays inside its rounded shape. Skip painting the control's glass while `popup_shown(ctx, id)` is true, so there is only ever one piece of glass. `PopupFrom::Fill` lifts a control drawn as a fill, such as a button on a glass card, into the glass of the menu: fade the fill by `1.0 - popup_cover(ctx, id)`. `PopupFrom::Point` grows from a point. `PopupFrom::Source` grows out of the glass of another control, such as a toolbar button from `BarResponse::source`, and takes the glass over through `ctx.take_glass`.
 
 Popups flow like a drop of liquid, fitted frame by frame to the menus of iOS 27. The press throws the glass out of the control, the volume pours in ahead of the outline so the drop first swells round, and it then stretches into the menu and pulls its short side back. On the way home the outline pulls in first, the side bulges, and the drop drains into the control and lands with a small give. The motion is `animation::Liquid`, with `Flow::GROW` and `Flow::SHRINK`; use it for glass of your own that changes shape. With `Theme::reduce_motion` it moves without bulges or overshoot.

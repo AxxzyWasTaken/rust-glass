@@ -4,9 +4,11 @@ use crate::accessibility::Role;
 use crate::animation::Tuning;
 use crate::color::Color;
 use crate::context::{Context, Cursor, Order, Response, Sense};
-use crate::geometry::{Rect, Vec2, vec2};
+use crate::geometry::{Rect, Vec2, lerp, vec2};
 use crate::icon::Icon;
+use crate::input::Key;
 use crate::material::{Corner, Glass};
+use crate::paint::{Feather, Painter};
 use crate::text::{TextStyle, Weight};
 use crate::ui::{Ui, Widget};
 use crate::widgets::popup::{
@@ -21,12 +23,19 @@ pub struct MenuItem<'a> {
     shortcut: &'a str,
     checked: bool,
     destructive: bool,
+    chevron: bool,
 }
 
 impl<'a> MenuItem<'a> {
     /// Creates a menu item.
     pub fn new(label: &'a str) -> Self {
-        Self { label, icon: None, shortcut: "", checked: false, destructive: false }
+        Self { label, icon: None, shortcut: "", checked: false, destructive: false, chevron: false }
+    }
+    /// Shows a chevron at the end, for an item that leads to more choices,
+    /// as Add To and Adjust Info do in the menus of iOS 27 Photos.
+    pub fn chevron(mut self) -> Self {
+        self.chevron = true;
+        self
     }
     /// Shows `icon` before the label.
     pub fn icon(mut self, icon: Icon) -> Self {
@@ -97,6 +106,10 @@ impl Widget for MenuItem<'_> {
         if self.checked {
             p.icon(vec2(rx - 8.0, cy), 16.0, Icon::Check, c);
             rx -= 24.0;
+        }
+        if self.chevron {
+            p.icon(vec2(rx - 6.0, cy), 14.0, Icon::ChevronRight, c);
+            rx -= 22.0;
         }
         p.text(vec2(rx - s.size.x, cy - s.size.y * 0.5), &s, sec);
         ui.focus_ring(r.id, r.rect, 14.0);
@@ -296,4 +309,303 @@ pub fn context_menu(ctx: &mut Context, target: &Response, width: f32, f: impl Fn
     }
     let at: Vec2 = ctx.get(id);
     popup_from(ctx, id, PopupFrom::Point(at), width, f);
+}
+
+/// How a context menu with a preview moves, measured on the Favorites album
+/// of iOS 27 Photos at 120 fps: the preview reaches its place in about 9
+/// frames, overshoots by under 2 percent at about 0.2 seconds and settles by
+/// 0.37, which is a spring of 0.245 seconds at 0.79 damping.
+const PREVIEW_SPRING: Tuning = Tuning::new(0.245, 0.79);
+/// On the way back the preview drops into its place without overshoot.
+const PREVIEW_BACK: Tuning = Tuning::new(0.24, 1.0);
+/// Space between the preview and its menu, and around the two in the window.
+const PREVIEW_GAP: f32 = 17.0;
+const PREVIEW_MARGIN: f32 = 16.0;
+/// Corners of the preview, and how much the window behind it is dimmed and
+/// blurred: to about half its brightness in the recording.
+const PREVIEW_CORNER: f32 = 23.0;
+const PREVIEW_DIM: f32 = 0.5;
+const PREVIEW_BLUR: f32 = 8.0;
+/// The menu grows out of the corner of the preview it hangs from, from this
+/// part of its size, as it fades in.
+const MENU_FROM: f32 = 0.4;
+
+/// Draws the preview of a [`ContextMenu`] into the rectangle it has.
+type DrawPreview<'a> = Box<dyn FnMut(&mut Painter, Rect) + 'a>;
+
+/// A context menu with a preview of what it acts on, as iOS 27 shows for a
+/// long press on a photo: the target lifts out of the page into a larger
+/// preview, the window behind dims and blurs, and the menu grows in below it
+/// from its corner. When the menu closes, the preview drops back into the
+/// target.
+///
+/// The target leaves itself out while [`ContextMenu::shown`] is `true`, since
+/// the preview takes its place.
+///
+/// ```
+/// # use rust_glass::prelude::*;
+/// # fn f(ui: &mut Ui, photo: ImageId) {
+/// let r = ui.allocate_response(vec2(120.0, 120.0), Sense::Click);
+/// if !ContextMenu::shown(ui.ctx, &r) {
+///     ui.painter().image(r.rect, 0.0, photo, rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+/// }
+/// ContextMenu::new(&r)
+///     .preview(vec2(180.0, 390.0), |p, at| p.image(at, 23.0, photo, rect(0.0, 0.0, 1.0, 1.0), Color::WHITE))
+///     .show(ui.ctx, |ui| {
+///         ui.add(MenuItem::new("Share").icon(Icon::Share));
+///     });
+/// # }
+/// ```
+pub struct ContextMenu<'a> {
+    target: &'a Response,
+    width: f32,
+    preview: Option<(Vec2, DrawPreview<'a>)>,
+}
+
+/// A context menu with a preview, kept from frame to frame.
+#[derive(Clone, Copy, Default)]
+struct PreviewState {
+    live: bool,
+    born: u64,
+    center: crate::animation::Spring2d,
+    width: crate::animation::Spring,
+    height: crate::animation::Spring,
+    /// The size of the menu, measured in the frame before.
+    menu: Vec2,
+}
+
+impl<'a> ContextMenu<'a> {
+    /// A context menu for the widget that returned `target`, 250 points wide.
+    pub fn new(target: &'a Response) -> Self {
+        Self { target, width: 250.0, preview: None }
+    }
+
+    /// Sets the width of the menu. The default is 250.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Shows a preview `size` points large above the menu, drawn by `draw`
+    /// into the rectangle it has in each frame. It grows out of the target
+    /// and shrinks to fit the window.
+    pub fn preview(mut self, size: Vec2, draw: impl FnMut(&mut Painter, Rect) + 'a) -> Self {
+        self.preview = Some((size, Box::new(draw)));
+        self
+    }
+
+    /// Returns `true` while the preview of the menu for `target` is shown,
+    /// on its way out or back included. Leave the target out meanwhile.
+    pub fn shown(ctx: &mut Context, target: &Response) -> bool {
+        ctx.try_get::<PreviewState>(target.id.with("ctx preview")).is_some_and(|s| s.live)
+    }
+
+    /// Closes the menu for `target`, as when one of its items was chosen.
+    pub fn close(ctx: &mut Context, target: &Response) {
+        ctx.set_popup(target.id.with("ctx preview"), false);
+        ctx.set_popup(target.id.with("ctx"), false);
+    }
+
+    /// Opens the menu on a secondary click or a long press of the target, and
+    /// draws it with the items of `f` while it is open or on its way.
+    pub fn show(self, ctx: &mut Context, f: impl FnMut(&mut Ui)) {
+        let Some((size, draw)) = self.preview else {
+            context_menu(ctx, self.target, self.width, f);
+            return;
+        };
+        preview_menu(ctx, self.target, self.width, size, draw, f);
+    }
+}
+
+/// Where the preview and its menu go: the preview fitted into the window
+/// with room for the menu below it, next to the target where they fit, and
+/// the menu under the preview on the same side as the target.
+fn preview_layout(screen: Rect, target: Rect, size: Vec2, menu: Vec2) -> (Rect, Rect) {
+    let room = screen.shrink(PREVIEW_MARGIN);
+    let fit = (room.width() / size.x.max(1.0))
+        .min((room.height() - PREVIEW_GAP - menu.y).max(40.0) / size.y.max(1.0))
+        .min(1.0);
+    let preview = size * fit;
+    let total = preview.y + PREVIEW_GAP + menu.y;
+    let top = (target.center().y - preview.y * 0.5).min(room.max.y - total).max(room.min.y);
+    let left_side = target.center().x <= screen.center().x;
+    let (px, mx) = if left_side {
+        let x = target.min.x.clamp(room.min.x, room.max.x - preview.x.max(menu.x));
+        (x, x)
+    } else {
+        let right = target.max.x.clamp(room.min.x + preview.x.max(menu.x), room.max.x);
+        (right - preview.x, right - menu.x)
+    };
+    let p = Rect::from_min_size(vec2(px, top), preview);
+    let m = Rect::from_min_size(vec2(mx, p.max.y + PREVIEW_GAP), menu);
+    (p, m)
+}
+
+fn preview_menu(
+    ctx: &mut Context,
+    target: &Response,
+    width: f32,
+    size: Vec2,
+    mut draw: DrawPreview<'_>,
+    mut f: impl FnMut(&mut Ui),
+) {
+    let id = target.id.with("ctx preview");
+    let mut s: PreviewState = ctx.get(id);
+    if target.secondary_clicked && !s.live {
+        let r = target.rect;
+        s = PreviewState {
+            live: true,
+            born: ctx.frame,
+            center: crate::animation::Spring2d::new(r.center()),
+            width: crate::animation::Spring::new(r.width()),
+            height: crate::animation::Spring::new(r.height()),
+            menu: if s.menu == Vec2::ZERO { vec2(width, 200.0) } else { s.menu },
+        };
+        ctx.set_popup(id, true);
+    }
+    if !s.live {
+        return;
+    }
+    let open = ctx.popup_open(id);
+    let screen = ctx.screen;
+    let (place, menu_rest) = preview_layout(screen, target.rect, size, s.menu);
+    // In the frame it opens the menu only measures its items.
+    let measuring = ctx.frame == s.born;
+    let goal = if open { place } else { target.rect };
+    let tune = ctx.tuning(if open { PREVIEW_SPRING } else { PREVIEW_BACK });
+    let dt = ctx.dt;
+    let mut moving = measuring;
+    if !measuring {
+        moving |= s.center.step(goal.center(), tune, dt);
+        moving |= s.width.step(goal.width(), tune, dt);
+        moving |= s.height.step(goal.height(), tune, dt);
+    }
+    let shape =
+        Rect::from_center_size(s.center.value(), vec2(s.width.value, s.height.value).max(Vec2::splat(1.0)));
+    let k = ((shape.width() - target.rect.width()) / (place.width() - target.rect.width()).max(1.0))
+        .clamp(0.0, 1.2);
+    let home = (shape.min - target.rect.min).abs().max((shape.max - target.rect.max).abs());
+    if !open && (home.x.max(home.y) < 0.5 || !moving) {
+        // Back in place: the target draws itself again from the next frame.
+        s.live = false;
+        ctx.set(id, s);
+        ctx.request_repaint();
+        return;
+    }
+    if moving {
+        ctx.request_repaint();
+    }
+    let layer = ctx.layer(id, Order::Popup);
+    let t = k.min(1.0);
+    // Nothing behind the menu takes input while it is shown.
+    ctx.interact(id.with("block"), screen, Rect::EVERYTHING, layer, Sense::Hover);
+
+    // The window behind dims and blurs.
+    if !measuring {
+        let mut p = ctx.painter(layer, Rect::EVERYTHING);
+        p.blur(screen, 0.0, PREVIEW_BLUR * t);
+        p.fill(screen.expand(64.0), 0.0, Color::black(PREVIEW_DIM * t));
+        // The preview, rounded as it lifts.
+        let corner = Corner::Radius(PREVIEW_CORNER * t);
+        let mask = p.add_mask(shape, corner, false, Feather::default());
+        p.with_mask(mask, |p| draw(p, shape));
+    }
+
+    // The menu hangs from the corner of the preview on the side of the
+    // target, and grows from it as it fades in.
+    let scale = lerp(MENU_FROM, 1.0, t);
+    let left_side = menu_rest.min.x <= place.min.x + 0.5;
+    let anchor = if left_side { menu_rest.min } else { vec2(menu_rest.max.x, menu_rest.min.y) };
+    let hang = if left_side {
+        vec2(shape.min.x, shape.max.y + PREVIEW_GAP * t)
+    } else {
+        vec2(shape.max.x, shape.max.y + PREVIEW_GAP * t)
+    };
+    let show = crate::geometry::smoothstep(0.0, 0.4, t);
+    let settled = open && t > 0.98;
+    let mut used = s.menu;
+    ctx.paint_scaled(layer, anchor, hang, scale, |ctx| {
+        let mut g = Glass::new(menu_rest, Corner::Radius(25.0), ctx.theme.thick).presence(if measuring {
+            0.0
+        } else {
+            show
+        });
+        let a = ctx.prepare_glass(id.with("menu"), &mut g, false);
+        ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+        let inner = Rect { min: menu_rest.min + vec2(8.0, 8.0), max: menu_rest.max - vec2(8.0, 8.0) };
+        let mut ui = Ui::new(ctx, layer, id.with("items"), inner);
+        ui.max_rect.max.y = 1.0e5;
+        ui.surface = a.surface();
+        ui.spacing = 2.0;
+        ui.opacity = if measuring { 0.0 } else { show };
+        ui.enabled = settled;
+        f(&mut ui);
+        used = vec2(width, ui.used().height() + 16.0);
+    });
+    if (used - s.menu).length() > 0.5 {
+        s.menu = used;
+        ctx.request_repaint();
+    }
+    // A press outside the menu, or Escape, closes it; so does an item that
+    // asks to, with `ctx.set_popup`.
+    if open && settled && (ctx.pressed_outside(menu_rest) || ctx.input.take_key(Key::Escape)) {
+        ctx.set_popup(id, false);
+    }
+    ctx.set(id, s);
+}
+
+/// A row of icon buttons with captions at the top of a menu, for the actions
+/// used most, as the menus of iOS 27 Photos show Copy, Duplicate and Hide.
+/// Measured there: 66 points tall below the padding of the menu, the icon 18
+/// points from the top and the caption 31 points below it.
+pub struct MenuPalette<'a> {
+    items: &'a [(Icon, &'a str)],
+}
+
+impl<'a> MenuPalette<'a> {
+    /// Creates a row of `items`, each an icon and its caption.
+    pub fn new(items: &'a [(Icon, &'a str)]) -> Self {
+        Self { items }
+    }
+
+    /// Shows the row across the menu and returns the index of the item
+    /// clicked this frame.
+    pub fn show(self, ui: &mut Ui) -> Option<usize> {
+        let n = self.items.len().max(1);
+        let width = ui.available_width();
+        let row = ui.allocate(vec2(width, 66.0));
+        let cell = row.width() / n as f32;
+        let mut picked = None;
+        let st = TextStyle::new(ui.ctx.theme.caption_size).weight(Weight::Semibold);
+        for (i, (icon, caption)) in self.items.iter().enumerate() {
+            let r =
+                Rect::from_min_size(vec2(row.min.x + cell * i as f32, row.min.y), vec2(cell, row.height()));
+            let id = ui.make_id(("palette", i));
+            let resp = ui.interact(id, r, Sense::Click);
+            ui.ctx.focusable(id);
+            if let Some(n) = ui.access(id, Role::MenuItem, r) {
+                n.label(*caption);
+            }
+            if resp.hovered() {
+                ui.ctx.cursor = Cursor::Pointer;
+            }
+            if resp.clicked() {
+                picked = Some(i);
+            }
+            let h = ui.ctx.animate_bool(id, resp.hovered() || resp.held, Tuning::SNAP);
+            let (fill, color) = (ui.surface.fill_color(), ui.surface.text_color());
+            let label = ui.layout_text(caption, &st.truncate(cell - 6.0));
+            let mut p = ui.painter();
+            p.fill(r.shrink(2.0), 14.0, fill.fade(h));
+            p.icon(vec2(r.center().x, r.min.y + 18.0), 22.0, *icon, color);
+            p.text_centered(
+                Rect::from_center_size(vec2(r.center().x, r.min.y + 49.0), label.size),
+                &label,
+                color,
+                1.0,
+            );
+            ui.focus_ring(id, r.shrink(2.0), 14.0);
+        }
+        picked
+    }
 }

@@ -116,6 +116,10 @@ fn album_cover(ui: &mut Ui, album: usize, image: ImageId, size: f32, detail: boo
     let key = Id::new(("album cover", album));
     let shown = ui.ctx.morph(key, cover_view(detail), response.rect);
     let corner = if detail { 22.0 } else { 14.0 };
+    // While its context menu shows, the cover is lifted into the preview.
+    if ContextMenu::shown(ui.ctx, &response) {
+        return response;
+    }
     if ui.ctx.is_morphing(key) {
         // On its way, the cover flies above everything else on the page. Its
         // shadow sinks back as it lands, so arriving has no visible step.
@@ -134,6 +138,38 @@ fn album_cover(ui: &mut Ui, album: usize, image: ImageId, size: f32, detail: boo
         ui.ctx.cursor = Cursor::Pointer;
     }
     response
+}
+
+/// The context menu of an album: a preview of its cover, a row of the
+/// actions used most, and the rest below, as Photos and Music show them.
+fn album_menu(ui: &mut Ui, target: &Response, image: ImageId, album: usize) {
+    const PALETTE: [(Icon, &str); 3] = [(Icon::Play, "Play"), (Icon::Heart, "Love"), (Icon::Share, "Share")];
+    let mut done = None;
+    ContextMenu::new(target)
+        .preview(vec2(320.0, 320.0), |p, at| p.image(at, 23.0, image, rect(0.0, 0.0, 1.0, 1.0), Color::WHITE))
+        .show(ui.ctx, |ui| {
+            if let Some(i) = MenuPalette::new(&PALETTE).show(ui) {
+                done = Some(PALETTE[i].1);
+            }
+            ui.separator();
+            for (icon, label) in [(Icon::Download, "Download"), (Icon::Plus, "Add to Library")] {
+                if ui.add(MenuItem::new(label).icon(icon)).clicked {
+                    done = Some(label);
+                }
+            }
+            ui.separator();
+            if ui.add(MenuItem::new("Add to Playlist").icon(Icon::Music).chevron()).clicked {
+                done = Some("Add to Playlist");
+            }
+            ui.separator();
+            if ui.add(MenuItem::new("Remove").icon(Icon::Trash).destructive()).clicked {
+                done = Some("Remove");
+            }
+        });
+    if let Some(action) = done {
+        ContextMenu::close(ui.ctx, target);
+        ui.ctx.toast(Some(Icon::Check), format!("{action}: {}", SONGS[album % SONGS.len()].0));
+    }
 }
 
 fn songs(
@@ -161,6 +197,7 @@ fn songs(
             if response.clicked() {
                 *open = Some(album);
             }
+            album_menu(ui, &response, cover(album), album);
             ui.space(4.0);
             ui.strong(title);
             ui.secondary(artist);

@@ -50,12 +50,13 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 - [x] Sheets that grow out of their button: `Sheet::from` with `BarResponse::source`, measured on the New Message sheet of iOS 27 Mail
 - [x] Confirmation dialog that grows out of its button: `confirmation`, measured on the delete confirmation of iOS 27 Photos
 - [ ] Popover
-- [ ] Context menu with a preview of its target
-- [ ] Menu sections, inline pickers, a palette row and nested submenus
+- [x] Context menu with a preview of its target: `ContextMenu::preview`, measured on iOS 27 Photos at 120 fps
+- [x] Menu sections, a palette row and chevron items: `MenuPalette`, `MenuItem::chevron`
+- [ ] Nested submenus and inline pickers in menus (waiting on a recording of a submenu opening)
 
 #### 5. Bars driven by scrolling
 `ScrollArea` publishes its offset and speed, and bars read them.
-- [ ] Large title stretch when the list is pulled down past the top
+- [ ] Large title stretch when the list is pulled down past the top (waiting on a recording of a list pulled down at the top)
 - [x] Tab bar that minimizes on scroll, with the mini player as bottom accessory: `TabBar::accessory` and `TabBar::minimize_on_scroll`, measured on iOS 27 Music at 240 fps
 - [ ] Desktop toolbar over scrolling content
 

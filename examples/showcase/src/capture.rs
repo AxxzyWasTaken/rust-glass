@@ -197,6 +197,26 @@ pub fn pages(dir: &str) -> Result<(), String> {
     }
     rig.settle(2.0);
 
+    // A right click on an album lifts its cover into a preview with the
+    // menu under it, and a click outside drops it back.
+    rig.open(Page::Player, DUNES);
+    rig.step(&[Event::PointerMoved(rig.mark("first album")), Event::SecondaryDown]);
+    for i in 0..30 {
+        rig.step(&[]);
+        if i % 3 == 2 {
+            shot(&mut rig, &format!("preview_open_{i:02}"))?;
+        }
+    }
+    rig.step(&[Event::PointerMoved(vec2(1500.0, 120.0)), Event::PointerDown]);
+    rig.step(&[Event::PointerUp]);
+    for i in 0..30 {
+        rig.step(&[]);
+        if i % 3 == 2 {
+            shot(&mut rig, &format!("preview_close_{i:02}"))?;
+        }
+    }
+    rig.settle(2.0);
+
     // A page coming into focus right after switching to it.
     rig.open(Page::Buttons, PETALS);
     rig.app.page = Page::Feedback;

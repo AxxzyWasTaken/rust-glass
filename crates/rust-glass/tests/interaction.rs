@@ -1387,3 +1387,46 @@ fn tab_bar_minimizes_on_scroll_and_brings_its_accessory_into_the_row() {
     assert_eq!(out.get().unwrap().minimized, 0.0, "scrolling up expands the bar");
     assert!(!rig.ctx.wants_repaint(), "nothing moves once it is open");
 }
+
+#[test]
+fn context_menu_with_a_preview_lifts_its_target_and_drops_it_back() {
+    let mut rig = Rig::new();
+    let shown = Cell::new(false);
+    let picked = Cell::new(None::<usize>);
+    let target = Cell::new(Rect::NOTHING);
+    let palette = [(Icon::Copy, "Copy"), (Icon::Share, "Share"), (Icon::Trash, "Delete")];
+    let mut draw = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            let r = ui.allocate_response(vec2(120.0, 120.0), Sense::Click);
+            target.set(r.rect);
+            shown.set(ContextMenu::shown(ui.ctx, &r));
+            let mut done = false;
+            ContextMenu::new(&r).preview(vec2(200.0, 260.0), |_, _| {}).show(ui.ctx, |ui| {
+                if let Some(i) = MenuPalette::new(&palette).show(ui) {
+                    picked.set(Some(i));
+                    done = true;
+                }
+            });
+            if done {
+                ContextMenu::close(ui.ctx, &r);
+            }
+        });
+    };
+    rig.idle(2, &mut draw);
+    rig.frame(&[Event::PointerMoved(vec2(60.0, 60.0)), Event::SecondaryDown], &mut draw);
+    rig.idle(40, &mut draw);
+    assert!(shown.get(), "the preview holds the target while the menu is open");
+    // The preview fits next to the target, kept 16 points inside the
+    // window with room for the menu, which hangs 17 points under it. The
+    // palette is the first row of the menu, 8 points in.
+    let t = target.get();
+    let menu_height = 66.0 + 16.0;
+    let top = (t.center().y - 130.0).min(600.0 - 16.0 - (260.0 + 17.0 + menu_height)).max(16.0);
+    let left = t.min.x.max(16.0);
+    let first = vec2(left + 8.0 + (250.0 - 16.0) / 6.0, top + 260.0 + 17.0 + 8.0 + 18.0);
+    rig.click(first, &mut draw);
+    assert_eq!(picked.get(), Some(0), "the first palette button reports its index");
+    rig.idle(60, &mut draw);
+    assert!(!shown.get(), "the target draws itself again once the preview is back");
+    assert!(!rig.ctx.wants_repaint());
+}
