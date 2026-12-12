@@ -983,3 +983,270 @@ fn set_platform_follows_its_button_order() {
     theme.set_platform(Platform::Linux);
     assert_eq!(theme.button_order, ButtonOrder::PrimaryLast);
 }
+
+#[test]
+fn a_spacer_pushes_the_rest_of_a_row_to_its_end() {
+    let mut rig = Rig::new();
+    let (mut first, mut last) = (Rect::default(), Rect::default());
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            ui.horizontal(|ui| {
+                first = ui.allocate(vec2(40.0, 30.0));
+                ui.spacer();
+                last = ui.allocate(vec2(40.0, 30.0));
+            });
+        })
+    };
+    rig.idle(2, &mut ui);
+    // The page runs from 50 to 650.
+    assert!((first.min.x - 50.0).abs() < 0.5);
+    assert!((last.max.x - 650.0).abs() < 0.5, "{last:?}");
+    assert!(!rig.ctx.wants_relayout());
+}
+
+#[test]
+fn fills_share_the_room_within_their_limits() {
+    let mut rig = Rig::new();
+    let (mut a, mut b) = (Rect::default(), Rect::default());
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            ui.spacing = 0.0;
+            ui.horizontal(|ui| {
+                ui.spacing = 0.0;
+                ui.allocate(vec2(100.0, 20.0));
+                a = Fill::new().max(150.0).show(ui, |ui| ui.allocate(vec2(10.0, 20.0)));
+                b = Fill::new().show(ui, |ui| ui.allocate(vec2(10.0, 20.0)));
+            });
+        })
+    };
+    rig.idle(2, &mut ui);
+    // 600 points, 100 taken: the first fill stops at 150, the second takes
+    // the other 350.
+    assert!((a.min.x - 150.0).abs() < 0.5, "{a:?}");
+    assert!((b.min.x - 300.0).abs() < 0.5, "{b:?}");
+}
+
+#[test]
+fn a_fill_in_a_growing_column_takes_its_minimum() {
+    let mut rig = Rig::new();
+    let mut after = Rect::default();
+    let mut ui = |ctx: &mut Context| {
+        region(ctx, "page", rect(50.0, 50.0, 600.0, 1e6), |ui| {
+            ui.spacing = 0.0;
+            Fill::new().min(24.0).show(ui, |_| {});
+            after = ui.allocate(vec2(10.0, 10.0));
+        })
+    };
+    rig.idle(2, &mut ui);
+    assert!((after.min.y - 74.0).abs() < 0.5, "{after:?}");
+}
+
+#[test]
+fn concentric_corners_follow_their_container() {
+    let mut rig = Rig::new();
+    let mut corners = Vec::new();
+    let mut ui = |ctx: &mut Context| {
+        Panel::new("p", rect(100.0, 100.0, 300.0, 200.0)).corner(Corner::Radius(28.0)).padding(14.0).show(
+            ctx,
+            |ui| {
+                let r = ui.available();
+                corners.push(ui.concentric(Rect::from_min_size(r.min, vec2(80.0, 40.0)), 0.0));
+                corners.push(
+                    ui.concentric(Rect::from_min_size(r.min + vec2(40.0, 40.0), vec2(80.0, 40.0)), 6.0),
+                );
+                // A row across the top: round where it meets the panel's
+                // corners, the minimum at the bottom.
+                corners.push(ui.concentric(Rect::from_min_size(r.min, vec2(r.width(), 30.0)), 4.0));
+            },
+        );
+        page(ctx, |ui| corners.push(ui.concentric(rect(60.0, 60.0, 10.0, 10.0), 6.0)));
+    };
+    rig.idle(1, &mut ui);
+    assert_eq!(
+        corners[..4],
+        [
+            Corner::Each([14.0, 0.0, 0.0, 0.0]),
+            Corner::Radius(6.0),
+            Corner::Each([14.0, 14.0, 4.0, 4.0]),
+            Corner::Radius(6.0)
+        ]
+    );
+}
+
+#[test]
+fn equal_items_in_a_reordered_list_keep_their_own_state() {
+    let mut rig = Rig::new();
+    let mut items = vec!["a", "b", "a", "a"];
+    let mut ids = Vec::new();
+    let mut ui = |ctx: &mut Context| {
+        ids.clear();
+        page(ctx, |ui| {
+            ui.reorder("list", &mut items, |ui, _| {
+                ids.push(ui.id);
+                ui.allocate(vec2(100.0, 20.0));
+            });
+        })
+    };
+    rig.idle(2, &mut ui);
+    let mut unique = ids.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), ids.len(), "{ids:?}");
+}
+
+/// Lays out `f` in a region `width` points wide at the top left.
+fn narrow(ctx: &mut Context, width: f32, f: impl FnOnce(&mut Ui)) {
+    region(ctx, "narrow", Rect::from_min_size(vec2(10.0, 10.0), vec2(width, 580.0)), f);
+}
+
+#[test]
+fn a_row_that_runs_out_of_width_goes_on_in_a_new_line() {
+    let mut rig = Rig::new();
+    let rects = std::cell::RefCell::new(Vec::new());
+    let mut f = |ctx: &mut Context| {
+        narrow(ctx, 200.0, |ui| {
+            ui.horizontal(|ui| {
+                let mut r = rects.borrow_mut();
+                r.clear();
+                for label in ["One", "Two", "Three", "Four", "Five"] {
+                    r.push(ui.add(Button::new(label)).rect);
+                }
+            });
+        });
+    };
+    rig.idle(3, &mut f);
+    let rects = rects.borrow();
+    assert!(rects.iter().all(|r| r.min.x >= 9.5 && r.max.x <= 210.5), "{rects:?}");
+    assert!(rects.last().unwrap().min.y > rects[0].max.y, "never wrapped: {rects:?}");
+}
+
+#[test]
+fn a_widget_gets_at_most_the_width_of_its_layout() {
+    let mut rig = Rig::new();
+    let rect = Cell::new(Rect::NOTHING);
+    let mut value = 0.5;
+    let mut f = |ctx: &mut Context| {
+        narrow(ctx, 120.0, |ui| {
+            rect.set(ui.add(Slider::new(&mut value, 0.0..=1.0).width(300.0)).rect);
+        });
+    };
+    rig.idle(2, &mut f);
+    assert!(rect.get().width() <= 120.5, "{:?}", rect.get());
+}
+
+#[test]
+fn settings_row_puts_controls_that_do_not_fit_under_the_title() {
+    let mut rig = Rig::new();
+    let (row, segments) = (Cell::new(Rect::NOTHING), Cell::new(Rect::NOTHING));
+    let mut pick = 0;
+    let mut f = |ctx: &mut Context, width: f32| {
+        narrow(ctx, width, |ui| {
+            let ((), r) = ui.scope(|ui| {
+                SettingsRow::new("Conventions").show(ui, |ui| {
+                    segments.set(ui.add(Segmented::new(&mut pick, &["Windows", "macOS", "Linux"])).rect);
+                });
+            });
+            row.set(r);
+        });
+    };
+    rig.idle(3, &mut |ctx| f(ctx, 600.0));
+    assert!(row.get().height() < 45.0, "{:?}", row.get());
+    rig.idle(3, &mut |ctx| f(ctx, 260.0));
+    assert!(row.get().height() > 60.0, "{:?}", row.get());
+    assert!(segments.get().min.y >= row.get().min.y + 39.0);
+    assert!(segments.get().max.x <= 270.5);
+}
+
+#[test]
+fn text_ends_in_an_ellipsis_when_it_is_too_long() {
+    let mut ctx = Context::new();
+    let style = TextStyle::new(15.0);
+    let full = ctx.text.layout("A rather long line of text", &style);
+    let short = ctx.text.layout("A rather long line of text", &style.truncate(80.0));
+    assert!(full.size.x > 80.0);
+    assert!(short.size.x <= 80.5 && short.size.x > 40.0, "{}", short.size.x);
+}
+
+#[test]
+fn bar_items_that_do_not_fit_go_into_an_overflow_menu() {
+    let mut rig = Rig::new();
+    let items = [BarItem::Text("Phone"), BarItem::Text("Select"), BarItem::Icon(Icon::Ellipsis)];
+    let picked = Cell::new(None);
+    let more = Cell::new(Rect::NOTHING);
+    let mut f = |ctx: &mut Context| {
+        let screen = Rect::from_min_size(Vec2::ZERO, vec2(200.0, 600.0));
+        let bar = NavigationBar::new("bar").back(true).trailing(&items).show(ctx, screen);
+        more.set(bar.item(0).unwrap());
+        if bar.clicked.is_some() {
+            picked.set(bar.clicked);
+        }
+    };
+    rig.idle(2, &mut f);
+    // The two text items share the overflow button.
+    let r = more.get();
+    assert!(r.width() < 50.0 && r.min.x > 60.0, "{r:?}");
+    rig.click(r.center(), &mut f);
+    rig.idle(40, &mut f);
+    // Second row of the open menu.
+    rig.click(vec2(r.min.x + 60.0, r.min.y + 8.0 + 38.0 + 18.0), &mut f);
+    assert_eq!(picked.get(), Some(1));
+}
+
+#[test]
+fn the_window_minimum_keeps_every_container_at_its_minimum() {
+    let mut ctx = Context::new();
+    let mut t = 0.0;
+    let mut frame = |ctx: &mut Context, w: f32, h: f32| {
+        t += 1.0 / 60.0;
+        ctx.begin_frame(vec2(w, h), 1.0, t, &[]);
+        // A sidebar of a fixed width, as tall as the window.
+        Panel::new("side", rect(10.0, 10.0, 200.0, h - 20.0)).padding(10.0).show(ctx, |ui| {
+            ui.min_size(vec2(150.0, 300.0));
+        });
+        // A page beside it that grows with the window.
+        region(ctx, "page", Rect { min: vec2(220.0, 0.0), max: vec2(w, h) }, |ui| {
+            ui.min_size(vec2(300.0, 100.0));
+        });
+        // A bar of a fixed height pinned to the bottom.
+        Panel::new("bar", Rect { min: vec2(220.0, h - 70.0), max: vec2(w - 10.0, h - 10.0) })
+            .padding(10.0)
+            .show(ctx, |ui| ui.min_size(vec2(100.0, 40.0)));
+        ctx.end_frame();
+        ctx.min_window_size().unwrap()
+    };
+    // Before the window changed size, the guess leaves room to shrink.
+    let first = frame(&mut ctx, 800.0, 600.0);
+    assert_eq!(first, vec2(520.0, 592.0));
+    // Once it has, every container is followed as it is: the page needs 220
+    // + 300 points across, the sidebar 10 + 300 + 20 + 10 down, and the bar
+    // moves with the bottom edge.
+    let learned = frame(&mut ctx, 780.0, 560.0);
+    assert_eq!(learned, vec2(520.0, 340.0));
+}
+
+#[test]
+fn content_reports_the_smallest_size_it_takes() {
+    let mut rig = Rig::new();
+    let mut least = Vec2::ZERO;
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.add(Button::new("Share"));
+                ui.add(Slider::new(&mut 0.5, 0.0..=1.0));
+            });
+            ui.label("A label that wraps at its longest word");
+            ScrollArea::new().id("list").show(ui, |ui| {
+                for i in 0..40 {
+                    ui.label(&format!("Row {i}"));
+                }
+            });
+            least = ui.minimum();
+        });
+    };
+    rig.idle(3, &mut ui);
+    // The button ends in an ellipsis, the slider shortens to 80 points, and
+    // a row wraps: the widest child counts.
+    assert!(least.x > 60.0 && least.x < 140.0, "{least:?}");
+    // The scroll area needs room for a row, not for its forty rows.
+    assert!(least.y < 200.0, "{least:?}");
+}

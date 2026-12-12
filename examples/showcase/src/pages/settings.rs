@@ -70,6 +70,14 @@ pub fn show(state: &mut State, ui: &mut Ui) {
             }
         });
         ui.separator();
+        SettingsRow::new("Dialog Buttons").icon(Icon::Compose, Color::PINK).show(ui, |ui| {
+            let mut i = (theme.button_order == ButtonOrder::PrimaryFirst) as usize;
+            if ui.add(Segmented::new(&mut i, &["Cancel, OK", "OK, Cancel"]).width(240.0)).changed() {
+                theme.button_order =
+                    if i == 1 { ButtonOrder::PrimaryFirst } else { ButtonOrder::PrimaryLast };
+            }
+        });
+        ui.separator();
         SettingsRow::new("Input").icon(Icon::Phone, Color::INDIGO).show(ui, |ui| {
             let mut i = (theme.idiom == Idiom::Touch) as usize;
             if ui.add(Segmented::new(&mut i, &["Desktop", "Touch"]).width(200.0)).changed() {

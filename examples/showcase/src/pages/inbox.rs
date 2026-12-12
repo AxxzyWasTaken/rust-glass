@@ -200,9 +200,11 @@ fn row(ui: &mut Ui, state: &mut State, i: usize, (sender, time, subject, preview
     let accent = ui.ctx.theme.accent;
     let left = rect.min.x + 36.0;
     let right = rect.max.x - 16.0;
-    let name = ui.layout_text(sender, &TextStyle::new(17.0).weight(Weight::Semibold));
     let when = ui.layout_text(time, &TextStyle::new(15.0));
-    let topic = ui.layout_text(subject, &TextStyle::new(15.0));
+    // The sender ends in an ellipsis before the time, the subject at the edge.
+    let room = (right - left - when.size.x - 8.0).max(0.0);
+    let name = ui.layout_text(sender, &TextStyle::new(17.0).weight(Weight::Semibold).truncate(room));
+    let topic = ui.layout_text(subject, &TextStyle::new(15.0).truncate(right - left));
     let body = ui.layout_text(preview, &TextStyle::new(15.0).wrap(right - left));
     let mut p = ui.painter();
     if state.selected == Some(i) || response.held {

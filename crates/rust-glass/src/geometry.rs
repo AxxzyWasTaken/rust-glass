@@ -59,6 +59,28 @@ impl Vec2 {
     }
 }
 
+/// `v[0]` is `x` and `v[1]` is `y`, for code that works along either axis.
+impl std::ops::Index<usize> for Vec2 {
+    type Output = f32;
+    fn index(&self, axis: usize) -> &f32 {
+        match axis {
+            0 => &self.x,
+            1 => &self.y,
+            _ => panic!("a Vec2 has the axes 0 and 1, not {axis}"),
+        }
+    }
+}
+
+impl std::ops::IndexMut<usize> for Vec2 {
+    fn index_mut(&mut self, axis: usize) -> &mut f32 {
+        match axis {
+            0 => &mut self.x,
+            1 => &mut self.y,
+            _ => panic!("a Vec2 has the axes 0 and 1, not {axis}"),
+        }
+    }
+}
+
 impl Add for Vec2 {
     type Output = Vec2;
     fn add(self, other: Vec2) -> Vec2 {
@@ -133,6 +155,13 @@ impl Rect {
     /// An inverted rectangle, the starting point for [`Rect::union`].
     pub const NOTHING: Rect = Rect { min: vec2(1e6, 1e6), max: vec2(-1e6, -1e6) };
 
+    /// Returns the shortest distance between the two rectangles, 0 when they
+    /// touch or overlap.
+    pub fn distance(&self, other: &Rect) -> f32 {
+        let dx = (other.min.x - self.max.x).max(self.min.x - other.max.x).max(0.0);
+        let dy = (other.min.y - self.max.y).max(self.min.y - other.max.y).max(0.0);
+        (dx * dx + dy * dy).sqrt()
+    }
     /// Creates a rectangle from its top left corner and its size.
     pub fn from_min_size(min: Vec2, size: Vec2) -> Self {
         Rect { min, max: min + size }

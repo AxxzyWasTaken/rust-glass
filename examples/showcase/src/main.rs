@@ -10,6 +10,8 @@
 //! timings. `--preview DIR` renders the pictures and clips of the preview
 //! folder. `--motion DIR` renders drops, presses and the album view frame by
 //! frame, and `--only a,b` limits it to the clips named. `--quality full|reduced|low` renders them at that quality step.
+//! `--sizes DIR` renders every page at small window sizes, to check that
+//! content stays inside its containers.
 //! `--bench FILE` writes the frame budget, and `--compare BASE HEAD`
 //! fails when HEAD is more than 15 percent over the budget of BASE.
 
@@ -18,6 +20,7 @@
 mod art;
 mod bench;
 mod capture;
+mod export;
 mod pages;
 
 use rust_glass::prelude::*;
@@ -58,7 +61,7 @@ impl Showcase {
     fn new() -> Self {
         Self {
             page: Page::Player,
-            wallpaper: 0,
+            wallpaper: capture::RIBBONS,
             wallpaper_shown: None,
             wallpaper_image: None,
             wallpaper_aspect: 1.5,
@@ -80,8 +83,7 @@ impl Showcase {
             self.wallpaper = art::WALLPAPERS.len();
             Some((pixels, width, height))
         } else if self.wallpaper_shown != Some(self.wallpaper) && self.wallpaper < art::WALLPAPERS.len() {
-            let (width, height) = (1800, 1200);
-            Some((art::WALLPAPERS[self.wallpaper].render(width, height), width, height))
+            Some(art::WALLPAPERS[self.wallpaper].pixels())
         } else {
             None
         };
@@ -123,13 +125,7 @@ impl Showcase {
     fn sidebar(&mut self, ctx: &mut Context, rect: Rect) {
         Panel::new("sidebar", rect).corner(26.0).padding(12.0).show(ctx, |ui| {
             ui.padded(vec2(8.0, 4.0), |ui| ui.subheading("rust-glass"));
-            let mut index = self.page as usize;
-            if nav_list(ui, &mut index, &Page::NAVIGATION) {
-                self.page = Page::ALL[index];
-            }
-            let footer =
-                Rect { min: vec2(ui.max_rect.min.x, ui.max_rect.max.y - 190.0), max: ui.max_rect.max };
-            ui.in_rect("footer", footer, |ui| {
+            ui.bottom(|ui| {
                 ui.spacing = 6.0;
                 ui.separator();
                 ui.caption("Glass: clear to tinted");
@@ -146,6 +142,13 @@ impl Showcase {
                     names.push("Dropped image");
                 }
                 ComboBox::new(&mut self.wallpaper, &names).width(width).show(ui);
+            });
+            // The pages scroll above the footer when the window is short.
+            let mut index = self.page as usize;
+            ScrollArea::new().id("pages").fade(0.0, 16.0).show(ui, |ui| {
+                if nav_list(ui, &mut index, &Page::NAVIGATION) {
+                    self.page = Page::ALL[index];
+                }
             });
         });
     }
@@ -237,11 +240,17 @@ fn main() {
         },
         _ if folder("--phone").is_some() => capture::phone(&folder("--phone").unwrap_or_default()),
         _ if folder("--bench").is_some() => bench::run(&folder("--bench").unwrap_or_default()),
+        _ if folder("--sizes").is_some() => capture::sizes(&folder("--sizes").unwrap_or_default()),
         (Some(dir), _, _) => capture::pages(&dir),
         (_, Some(dir), _) => capture::preview(&dir),
         (_, _, Some(dir)) => capture::motion(&dir),
         _ => run(
-            Options { title: "rust-glass showcase".into(), size: (1180.0, 800.0), ..Default::default() },
+            Options {
+                title: "rust-glass showcase".into(),
+                size: (1180.0, 800.0),
+                // The minimum size comes from the sidebar and the page.
+                ..Default::default()
+            },
             Showcase::new(),
         ),
     };

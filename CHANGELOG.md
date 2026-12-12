@@ -5,6 +5,24 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- The window takes its minimum size from its content. Every layout adds up the smallest size its widgets take with nothing going out of it, `Ui::minimum`: buttons and segmented controls down to the first letter of each label and an ellipsis, wrapping text down to its longest word, sliders and text fields down to 80 points, a scroll area down to one row along the way it scrolls. `Panel` and `region` report theirs with `Context::report_container`, and `Context::min_window_size` is the smallest window that keeps every one of them at its minimum, learned from each resize for how each container follows the window.
+- `Ui::allocate_min`, `Ui::allocate_fixed` and `Ui::allocate_response_min` take space for a widget that still works down to a smaller size, or not at all; `Ui::min_size` and `Panel::min_size` set the minimum of a container; `Ui::text_min_width` is the narrowest a text gets.
+- `Vec2` can be indexed by axis: `v[0]` is `x` and `v[1]` is `y`.
+- Glass Studio in the showcase, in place of the Material Lab: a slider for every number of the four materials of the theme, the theme's transparency, accent, appearance, contrast, transparency and motion settings, a live preview on a button, a switch, a slider, a segmented control, a combo box, a tab bar and a lens, and Export as Rust, Copy and Load. The export is a `glass_theme.rs` with `material()` and `theme()` that leaves out every value that matches the preset or `Theme::default()`, and Load reads such a file back. A test compiles an exported file.
+- `TextStyle::truncate` keeps text to one line of a width and ends it in an ellipsis.
+- `Ui::bottom` pins content to the bottom of a layout and leaves the space above it to what comes after.
+- `TabBar::max_width`: the tabs move closer together when the bar has less room than on a phone.
+- `Icon::ChevronsRight`, the overflow button of bars.
+- `--sizes DIR` in the showcase renders every page at 480 by 360, 720 by 520 and 1000 by 640 points.
+- `GlassContainer` draws the glass of its content as one surface. Glass further apart than half its spacing keeps its own shape, and closer glass is bridged by a liquid neck. Glass that appears within the spacing starts tucked inside its neighbour and springs out to its place, and glass that disappears springs back into its neighbour, on the springs Apple's renderer uses for matched glass (0.5 s at 0.7 damping out, 0.46 s at 0.84 back), through neighbours that move with it. When two pieces part, the neck stretches their facing sides until it snaps, and the sides spring back with a ripple; a stretched side keeps the area of its glass, so it gets thinner as it gets longer. With `Theme::reduce_motion` the neck snaps without stretching. Glass further away forms and fades with `Glass::presence`. What a widget paints on its glass, such as an icon or a label, moves with the glass and fades with it: in as it splits off or forms, out as it flows back or fades.
+- `GlassContainer::union` joins glass into one shape around all of its members, at any distance.
+- `Glass::id` keeps the identity of glass inside a container from frame to frame; without it the id of the widget is used. `Glass::DEFAULT_FUSE` is the default of `Glass::fuse` and of the container spacing.
+- `Fill` and `Ui::spacer`: space or content that takes an equal share of what is left of a row or a column, each within its own minimum and maximum. The share is measured in the frame before, and the frame is laid out again before it is shown when it changed.
+- `Ui::concentric` returns corners that share their center with the corners of the card, glass panel or `Panel` around them, each corner worked out on its own, and `Ui::container_shape` sets that shape for other containers.
+- `Corner::Each` gives each corner a radius of its own, for fills, masks and glass alike.
+- `Rect::distance`, the gap between two rectangles.
+- `GlassShapes`, the list behind `Glass::shapes`.
+- The Buttons page of the showcase has a glass container whose buttons flow in and out, with a control for its spacing, and the Settings page a row for the dialog button order. `--capture` renders the container as it opens and closes.
 - `Platform`, `Idiom` and `ButtonOrder`, and the theme settings built on them: `Theme::platform`, `Theme::idiom`, `Theme::button_order` and `Theme::long_press`. Each starts from the platform the app is built for and can be changed at any time; `Theme::set_platform` switches the platform together with its button order. The Settings page of the showcase previews each platform and idiom.
 - A press held still for `Theme::long_press` (0.5 seconds, as in UIKit and Flutter) opens context menus. With `Idiom::Desktop` this applies to touch screens, as Windows does; with `Idiom::Touch` to every press. A press that turned into a long press clicks nothing when it ends.
 - With `Idiom::Touch` every control reacts within at least 44 by 44 points around its center, the default control size of iOS in Apple's guidelines.
@@ -32,6 +50,25 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- Breaking: `Options::min_size` is an `Option`, `None` by default, which takes the minimum size from the content. `Some((width, height))` sets a fixed minimum as before.
+- `Ui::allocate` counts only the height of a widget towards the minimum of its layout, so a widget that fills the width it is offered never holds the window at its size.
+- The showcase opens on the Ribbons wallpaper and takes its minimum window size from its pages. Four photo wallpapers from Unsplash join the drawn ones: Violet, Pastel, Lenses and Prism, at 3840 by 2160, credited in `examples/showcase/wallpapers/CREDITS.md`. `--capture` renders Glass Studio on each of them.
+- Shapes of one glass element blend only where their outlines face each other, with the orientation weighted smooth union recovered from Apple's renderer: the blend is full across the gap between two shapes and falls to none where their outlines face the same way. Two shapes are bridged by a narrow neck instead of swelling towards each other, and shapes that lie over each other keep their outline without a crease. This changes the look of `Glass::group`, the split button and toasts.
+- Breaking: `TextStyle` has a new field, `truncate`, so a struct literal without `..` needs it.
+- Breaking: `Glass::shapes` is a `GlassShapes`, which keeps up to two shapes inline, so most glass paints without a heap allocation (about 2 to 4 percent fewer allocations per frame on every page). `Glass::group` takes a `Vec`, an array or a `GlassShapes`.
+- Breaking: `Platform::button_order` is no longer `const`. On Linux it follows the desktop the app runs in: the primary button comes first in a KDE Plasma session, as in Qt's `KdeLayout`, and last elsewhere, as in the GNOME guidelines. The desktop comes from `XDG_CURRENT_DESKTOP` and `KDE_FULL_SESSION`.
+- The controls at the end of a `SettingsRow` sit at its end and are offered all the room the title leaves; when they do not fit beside the title they go under it, as rows do on iOS at large text sizes.
+- Layout offers each widget the width of its row or column and the widget takes what it needs within it, as in SwiftUI: `Ui::allocate` gives at most that width, buttons end a label that does not fit in an ellipsis, and segmented controls share what they get among their segments. Text in a row wraps at the width of the row, or ends in an ellipsis in a row of a fixed height.
+- A row made with `Ui::horizontal` goes on in a new line when the next widget does not fit, instead of running past the edge of its container. Rows in a fixed rectangle stay on one line.
+- Cards, glass panels and `Panel` clip what does not fit inside them.
+- `NavigationBar` and `Toolbar` put items that do not fit into an overflow menu behind a round button, and the toolbar search field becomes a round search button when it has no room for its hint. The navigation bar title ends in an ellipsis before the trailing items.
+- The showcase keeps its window at least 720 by 520 points, the sidebar and a page as wide as a phone. Its sidebar scrolls the pages above the footer, the Player and Selection tab bars fit their sheet and card, and Inbox senders end in an ellipsis before the time.
+- The renderer grows its buffers for adaptive glass and for levels of glass over glass as a page needs them, so every adaptive element is measured however many a page has. Past 254 levels of glass over glass the top ones share a pass, and the renderer logs a warning the first time.
+- A `GlassContainer` keeps its working lists from frame to frame: the Buttons page makes about 13 fewer allocations per frame. `Context::take` leaves the default in place of the state it moves out, so putting it back with `Context::set` costs no allocation.
+- A `Spring` at rest on its target returns at once from `Spring::step`.
+- The README lists the features of rust-glass as plain points and has a section on speed again. How the glass is drawn moved to the guide.
+- The frame budget measures a time against the slowest run of the commit before, so a runner whose speed drifts between two runs of the same build no longer fails a push. Counts still have to match.
+- The Lists & Drag page of the showcase builds its labels in one buffer: about 310 allocations per frame instead of about 960.
 - Breaking: `alert` lays out its buttons in `Theme::button_order`. On Windows the primary button comes first, as in WinUI dialogs; on macOS and Linux it stays last, as in Apple's and GNOME's guidelines. The returned index still points into the list passed in, which runs from the cancel button to the primary one.
 - Breaking: `Event` has a new variant, `Event::TouchDown`, and `Theme` new fields, so a struct literal without `..` needs them.
 - A double click allows the same 6 points of movement as the start of a drag.
@@ -50,9 +87,10 @@ All notable changes are listed here. Format: Keep a Changelog.
 - A menu button, combo box and color well turn into their menu: the menu starts as the glass of the control, with its corners, and the color well's picker starts in its color. When the menu closes, its content blurs out, the glass flows back into the control with a small give, and the control's label comes back sharp on top of it. Before, the menu faded in over the control and the label snapped from blurred to sharp at the end.
 - The content of a popup and of a window stays inside their rounded glass while they grow and shrink. It was cut by a plain rectangle, so for a few frames square corners of the content, such as the color pad of the picker, showed past the rounded glass.
 - `Quality::Auto` leaves out the first 15 timed frames after the window was idle, while the GPU clocks up, and steps down after six slow frames in a row instead of three. Before, nearly every animation that started from rest stepped down partway through, which took away shadows, rainbow edges and the smooth blur filter for two seconds and changed the look of every edge during the motion.
-- Breaking: `Corner` has a new variant, `Corner::Exact`, so a `match` on it needs an arm for it.
+- Breaking: `Corner` has new variants, `Corner::Exact` and `Corner::Each`, so a `match` on it needs arms for them.
 
 ### Fixed
+- Equal items in `Ui::reorder` get ids of their own, numbered by their order among each other, so they no longer share state.
 - A control in a `SettingsRow` that sizes itself to the room it gets, such as a segmented control with a width, takes its full width from the first frame instead of staying squeezed.
 - The title of a navigation bar no longer leaves blurred boxes over the list while it comes in or leaves. It blurred everything behind it in a rectangle; now only the letters are blurred.
 - A popup no longer leaves the control without glass for a frame when it hands the glass back.

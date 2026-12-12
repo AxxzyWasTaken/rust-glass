@@ -13,6 +13,7 @@ How to build an app with rust-glass. Every Rust block on this page is compiled b
 - [Images and wallpaper](#images-and-wallpaper)
 - [Theme](#theme)
 - [Materials](#materials)
+- [How the glass is drawn](#how-the-glass-is-drawn)
 - [Custom painting and your own widgets](#custom-painting-and-your-own-widgets)
 - [Animation and repainting](#animation-and-repainting)
 - [Keyboard, clipboard and links](#keyboard-clipboard-and-links)
@@ -94,7 +95,7 @@ fn counter(ui: &mut Ui, n: &mut i32) {
 }
 ```
 
-The fields of `Options` are `title`, `size` and `min_size` in points, `vsync`, `low_power`, which prefers the integrated GPU on machines with two, `visible` (false starts the app hidden), `icon` for the window and task bar, and `title_bar_follows_theme` and `title_bar_colors` for the title bar on Windows.
+The fields of `Options` are `title` and `size` in points, `min_size`, which is `None` to take the minimum size from the content, `vsync`, `low_power`, which prefers the integrated GPU on machines with two, `visible` (false starts the app hidden), `icon` for the window and task bar, and `title_bar_follows_theme` and `title_bar_colors` for the title bar on Windows.
 
 `FrameInfo` holds timings of recent frames (`ui_ms`, `encode_ms`, `gpu`, `interval_ms`) in case you want to show them. These are smoothed, so one slow frame barely moves them. `info.last` has the last frame as measured and `info.peak` the slowest values of the last two seconds, which is what to look at for a hitch. `gpu.gpu_ms` is `None` where the GPU cannot measure time. `gpu.redrawn_px` tells how much of the window the last frame drew again.
 
@@ -203,6 +204,59 @@ fn layout(ui: &mut Ui) {
     ui.spacing = 6.0;
 }
 ```
+
+Flexible items share what is left of a row, or of a column with a fixed height:
+
+```rust
+use rust_glass::prelude::*;
+
+fn bar(ui: &mut Ui, query: &mut String) {
+    ui.horizontal(|ui| {
+        ui.add(Button::icon_only(Icon::ChevronLeft));
+        // Takes the room the buttons leave, between 120 and 400 points.
+        Fill::new().min(120.0).max(400.0).show(ui, |ui| {
+            ui.add(TextEdit::new(query));
+        });
+        // Pushes the last button to the end of the row.
+        ui.spacer();
+        ui.add(Button::icon_only(Icon::Share));
+    });
+}
+```
+
+Each flexible item gets an equal share within its own limits. The share is measured in the frame before, and the frame is laid out again before it is shown whenever that measure changes.
+
+### When the window gets smaller
+
+Layout works the way Apple's does: a layout offers each widget the width it has, and the widget takes what it needs within it. Nothing has to be done per widget:
+
+- A widget gets at most the width of its row or column. A button whose label does not fit ends it in an ellipsis, and a segmented control shares what it gets among its segments.
+- A row made with `ui.horizontal` goes on in a new line when the next widget does not fit, like SwiftUI's `ViewThatFits` falling back to a layout that fits. Rows in a fixed rectangle, such as `ui.row_in_rect`, stay on one line.
+- Text wraps in a column and in a row that goes on in new lines, and ends in an ellipsis in a row of a fixed height. `TextStyle::truncate(width)` keeps any text to one line of that width.
+- A `SettingsRow` puts its controls under the title when they do not fit beside it, as iOS does at large text sizes.
+- `NavigationBar` and `Toolbar` put the items that do not fit into an overflow menu, and a toolbar search field without room for its hint becomes a round search button.
+- Cards, glass panels and `Panel` clip what still does not fit, so nothing reaches past their edges.
+
+`ui.bottom(|ui| ...)` pins content to the bottom of a layout and leaves the space above it to what comes next, so a footer and a list above it never cover each other. Put the list in a `ScrollArea` for windows that are too short for it.
+
+The window takes its minimum size from its content, as macOS does. Every layout adds up the smallest size its widgets take with nothing going out of it, `ui.minimum()`: a button down to its first letter and an ellipsis, wrapping text down to its longest word, a slider down to 80 points, a scroll area down to one row along the way it scrolls. `Panel` and `region` report theirs, and the window works out the smallest size that keeps every one of them at its minimum. It learns from each resize how a panel follows the window, so a sidebar of a fixed width, a page that grows beside it and a bar pinned to the bottom each count as they are.
+
+Set the minimum of a container yourself with `Panel::min_size(size)` or `ui.min_size(size)` inside it. A widget of your own that still works when it gets narrower takes its space with `ui.allocate_min(size, min)`, and one that cannot get narrower with `ui.allocate_fixed(size)`; `ui.allocate(size)` counts only its height. `Options::min_size` replaces all of this with a fixed minimum, and `ctx.report_container(id, rect, min)` adds a container of your own that follows the window.
+
+```rust
+use rust_glass::prelude::*;
+
+fn sidebar(ui: &mut Ui, page: &mut usize) {
+    ui.bottom(|ui| {
+        ui.caption("Footer");
+    });
+    ScrollArea::new().show(ui, |ui| {
+        nav_list(ui, page, &[(Icon::Music, "Player"), (Icon::Mail, "Inbox")]);
+    });
+}
+```
+
+`ui.concentric(rect, minimum)` returns corners for a shape inside a card, a glass panel or a `Panel` that share their center with the corners around it, so nested rounded shapes run parallel. Each corner is worked out on its own: a row across the top of a panel is round where it meets the panel's corners and takes `minimum` at the bottom, as `Corner::Each`. `ui.container_shape(rect, corner)` sets that shape for your own containers.
 
 `ui.available_width()` and `ui.available_height()` tell how much room is left. `ui.in_rect(id, rect, |ui| ...)` ignores the flow and lays out in a rectangle you choose. `ui.align = Align::Center` centers the widgets of a vertical layout.
 
@@ -607,6 +661,42 @@ Parameters that change the look the most:
 A press lights the glass where it touches, the way iOS does. Buttons get it through `PressEffect::apply`; for your own glass, set `glass.glow = Some((position, strength))` or call `.glow(position, strength)`.
 
 `.adaptive()` lets a panel switch between light and dark with its backdrop. Keep that for small panels.
+
+### Glass containers
+
+Glass drawn inside a `GlassContainer` is drawn as one surface. Glass further apart than half its spacing keeps its own shape; closer than that, a liquid neck bridges the gap where the two face each other. When they part again, the neck stretches the facing sides until it snaps, and they spring back with a ripple, like drops of water. Glass that comes or goes within the spacing splits off its neighbour or springs back into it. Glass further away forms and fades on its own. Icons and labels on the glass move and fade with it.
+
+```rust
+use rust_glass::prelude::*;
+
+fn tools(ui: &mut Ui, editing: bool) {
+    GlassContainer::new("tools").spacing(20.0).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.add(Button::icon_only(Icon::Pencil));
+            if editing {
+                ui.add(Button::icon_only(Icon::Trash));
+            }
+            // One piece of glass around both buttons, at any distance.
+            GlassContainer::union(ui, "nav", |ui| {
+                ui.add(Button::icon_only(Icon::ChevronLeft));
+                ui.add(Button::icon_only(Icon::ChevronRight));
+            });
+        });
+    });
+}
+```
+
+Glass keeps its identity from frame to frame through the id its widget gives it. Set `Glass::id` on glass you paint yourself, and add glass that comes and goes after the glass that stays, so the ids of the rest stay the same.
+
+## How the glass is drawn
+
+1. The scene is drawn into a texture. Before a pass with glass, the area behind the glass is copied and scaled down into a chain of smaller copies for blurring.
+2. A shader computes the distance to the outline of each glass shape. Shapes of one element blend into each other only where their outlines face each other, so they stay round until they come close.
+3. Near the outline the shader samples the backdrop further inwards, along the curve of a rounded bevel. Red bends a little more than blue.
+4. Blur mixes two levels of the scaled copies, so its radius can animate smoothly. Large blurred glass draws its inside at half resolution.
+5. Rim light, edge, glow and shadow come from the same distance.
+6. Draws that do not overlap share a pass, so a page with dozens of glass elements needs only a few passes.
+7. Only the part of the window that changed is drawn again. The backdrops of every pass are kept for the next frame.
 
 ## Custom painting and your own widgets
 

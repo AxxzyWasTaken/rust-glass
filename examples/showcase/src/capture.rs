@@ -18,6 +18,8 @@ pub(crate) const PETALS: usize = 1;
 pub(crate) const AURORA: usize = 2;
 pub(crate) const RIBBONS: usize = 3;
 pub(crate) const GRID: usize = 4;
+/// The first of the photo wallpapers.
+pub(crate) const PHOTOS: usize = 6;
 
 /// The wallpaper each page is captured on.
 pub(crate) fn wallpaper_for(page: Page) -> usize {
@@ -25,7 +27,7 @@ pub(crate) fn wallpaper_for(page: Page) -> usize {
         Page::Player | Page::Inbox | Page::Text => DUNES,
         Page::Buttons | Page::Menus | Page::Feedback | Page::Lists => PETALS,
         Page::Controls | Page::Windows => AURORA,
-        Page::Selection | Page::Settings | Page::Lab => RIBBONS,
+        Page::Selection | Page::Settings | Page::Studio => RIBBONS,
     }
 }
 
@@ -168,6 +170,12 @@ pub fn pages(dir: &str) -> Result<(), String> {
 
     let shot = |rig: &mut Rig, name: &str| rig.save(&format!("{dir}/shot_{name}.png"));
 
+    // Glass Studio on each photo wallpaper.
+    for (i, w) in crate::art::WALLPAPERS.iter().enumerate().skip(PHOTOS) {
+        rig.open(Page::Studio, i);
+        shot(&mut rig, &format!("wallpaper_{}", w.name.to_lowercase()))?;
+    }
+
     // A page coming into focus right after switching to it.
     rig.open(Page::Buttons, PETALS);
     rig.app.page = Page::Feedback;
@@ -186,6 +194,25 @@ pub fn pages(dir: &str) -> Result<(), String> {
     shot(&mut rig, "split")?;
     rig.wait(60);
     shot(&mut rig, "split_open")?;
+
+    // Buttons that flow out of their neighbour in a glass container.
+    rig.open(Page::Buttons, PETALS);
+    rig.reveal("glass container");
+    // Every second frame for a second: the split, the neck that snaps and
+    // the ripple after it.
+    rig.app.pages.buttons.more = true;
+    for i in 1..=30 {
+        rig.wait(2);
+        shot(&mut rig, &format!("container_in_{i:02}"))?;
+    }
+    rig.wait(60);
+    shot(&mut rig, "container")?;
+    rig.app.pages.buttons.more = false;
+    for i in 1..=30 {
+        rig.wait(2);
+        shot(&mut rig, &format!("container_out_{i:02}"))?;
+    }
+    rig.wait(60);
 
     rig.open(Page::Menus, PETALS);
     rig.click(rig.mark("options menu"));
@@ -294,20 +321,24 @@ pub fn preview(dir: &str) -> Result<(), String> {
     let mut rig = Rig::new(2360, 1560, 2.0)?;
     let save = |rig: &Rig, name: &str| rig.save(&format!("{dir}/{name}.png"));
 
-    // The material lab with each kind of glass.
+    // Glass Studio with a lens of each kind of glass.
     let lab_shots = [
-        ("lab-clear", Material::CLEAR, vec2(905.0, 190.0), 200.0, RIBBONS),
-        ("lab-lens", Material::LENS.scaled(3.2), vec2(880.0, 195.0), 190.0, RIBBONS),
-        ("lab-thick", Material::THICK, vec2(900.0, 190.0), 210.0, RIBBONS),
-        ("lab-regular", Material::REGULAR, vec2(560.0, 130.0), 160.0, RIBBONS),
-        ("lab-grid", Material::CLEAR, vec2(905.0, 190.0), 200.0, GRID),
+        ("lab-clear", 1, Material::CLEAR, vec2(905.0, 520.0), 200.0, RIBBONS),
+        ("lab-lens", 3, Material::LENS.scaled(3.2), vec2(880.0, 525.0), 190.0, RIBBONS),
+        ("lab-thick", 2, Material::THICK, vec2(900.0, 520.0), 210.0, RIBBONS),
+        ("lab-regular", 0, Material::REGULAR, vec2(560.0, 520.0), 160.0, RIBBONS),
+        ("lab-grid", 1, Material::CLEAR, vec2(905.0, 520.0), 200.0, GRID),
     ];
-    for (name, material, position, size, wallpaper) in lab_shots {
-        rig.open(Page::Lab, wallpaper);
-        let lab = &mut rig.app.pages.lab;
-        (lab.material, lab.position, lab.size) = (material, position, size);
+    let theme = rig.host.ctx.theme.clone();
+    for (name, editing, material, position, size, wallpaper) in lab_shots {
+        rig.open(Page::Studio, wallpaper);
+        let studio = &mut rig.app.pages.studio;
+        (studio.editing, studio.position, studio.size) = (editing, position, size);
+        let t = &mut rig.host.ctx.theme;
+        *[&mut t.regular, &mut t.clear, &mut t.thick, &mut t.lens][editing] = material;
         rig.settle(2.0);
         save(&rig, name)?;
+        rig.host.ctx.theme = theme.clone();
     }
 
     rig.open(Page::Player, DUNES);
@@ -707,6 +738,20 @@ pub fn phone(dir: &str) -> Result<(), String> {
         rig.app.pages.inbox.jump = Some(*offset);
         rig.step(&[]);
         rig.save(&format!("{folder}/{i:04}.png"))?;
+    }
+    Ok(())
+}
+
+/// Renders every page at small window sizes, to check that content stays
+/// inside its containers when the window is resized.
+pub fn sizes(dir: &str) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    for (width, height) in [(480, 360), (720, 520), (1000, 640)] {
+        let mut rig = Rig::new(width, height, 1.0)?;
+        for (i, page) in Page::ALL.iter().enumerate() {
+            rig.open(*page, wallpaper_for(*page));
+            rig.save(&format!("{dir}/{width}x{height}_{i:02}.png"))?;
+        }
     }
     Ok(())
 }

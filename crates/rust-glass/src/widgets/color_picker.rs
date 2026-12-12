@@ -24,7 +24,7 @@ impl<'a> ColorPicker<'a> {
 
 impl Widget for ColorPicker<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let mut r = ui.allocate_response(vec2(46.0, 30.0), Sense::Click);
+        let mut r = ui.allocate_response_min(vec2(46.0, 30.0), vec2(46.0, 30.0), Sense::Click);
         ui.ctx.focusable(r.id);
         if let Some(n) = ui.access(r.id, Role::ColorWell, r.rect) {
             n.label("Color").value(format!("#{:06X}", self.color.to_hex() >> 8));
@@ -73,7 +73,7 @@ impl Widget for ColorPicker<'_> {
         let color = &mut *self.color;
         popup_from(ui.ctx, r.id, from, 244.0, |ui| {
             let (_, mut s, mut v) = color.to_hsv();
-            let pad = ui.allocate_response(vec2(212.0, 140.0), Sense::Drag);
+            let pad = ui.allocate_response_min(vec2(212.0, 140.0), vec2(212.0, 140.0), Sense::Drag);
             if pad.held
                 && let Some(p) = pad.pointer
             {
@@ -92,7 +92,7 @@ impl Widget for ColorPicker<'_> {
             p.stroke(d, Corner::Capsule, 2.0, Color::white(0.95));
             p.glass(&Glass::new(d, Corner::Capsule, lens));
 
-            let bar = ui.allocate_response(vec2(212.0, 22.0), Sense::Drag);
+            let bar = ui.allocate_response_min(vec2(212.0, 22.0), vec2(212.0, 22.0), Sense::Drag);
             if bar.held
                 && let Some(p) = bar.pointer
             {

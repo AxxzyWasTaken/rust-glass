@@ -24,9 +24,22 @@ use crate::text::{ATLAS_SIZE, SPRITE_ATLAS_SIZE, TextEngine};
 const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgb10a2Unorm;
 const MIPS: u32 = 6;
 const PAD: u32 = 32;
-const MAX_PROBES: u64 = 512;
+/// Adaptive glass measured per frame before the buffers for it grow.
+const FIRST_PROBES: u64 = 512;
 const INFO_STRIDE: u64 = 256;
-const MAX_PASSES: u64 = 64;
+/// Passes with measured glass before the buffer for them grows.
+const FIRST_PASSES: u64 = 64;
+/// Levels of glass over glass. The overlap grid stores a level in a byte.
+const MAX_PASSES: u64 = 255;
+
+static PASSES_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Logs a warning the first time a limit is reached.
+fn warn_once(flag: &std::sync::atomic::AtomicBool, message: impl FnOnce() -> String) {
+    if !flag.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        log::warn!("{}", message());
+    }
+}
 /// Format of the half resolution target. It needs a real alpha channel.
 const HALF_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Glass blurred by at least this many pixels has a smooth inside, drawn at
@@ -733,6 +746,7 @@ struct Targets {
 /// a mip chain.
 struct Level {
     backdrop: wgpu::Texture,
+    full: wgpu::TextureView,
     mip_views: Vec<wgpu::TextureView>,
     mip_groups: Vec<wgpu::BindGroup>,
     glass_group: wgpu::BindGroup,
@@ -805,6 +819,9 @@ pub struct Renderer {
     probes: wgpu::Buffer,
     stats: wgpu::Buffer,
     infos: wgpu::Buffer,
+    /// How many probes and passes the buffers above hold.
+    probe_room: u64,
+    pass_room: u64,
     readbacks: Vec<Readback>,
     timing: Option<Timing>,
     grid: Grid,
@@ -1030,9 +1047,8 @@ impl Renderer {
         let glasses = Growable::new(&device, "glasses", 128 * std::mem::size_of::<GlassInst>() as u64);
         let gshapes = Growable::new(&device, "gshapes", 256 * std::mem::size_of::<GShapeInst>() as u64);
         let masks = Growable::new(&device, "masks", 64 * std::mem::size_of::<MaskInst>() as u64);
-        let probes = buffer("probes", MAX_PROBES * 16, U::STORAGE | U::COPY_DST);
-        let stats = buffer("stats", MAX_PROBES * 8, U::STORAGE | U::COPY_SRC);
-        let infos = buffer("infos", MAX_PASSES * INFO_STRIDE, U::UNIFORM | U::COPY_DST);
+        let (probes, stats, readbacks) = Self::probe_buffers(&device, FIRST_PROBES);
+        let infos = Self::info_buffer(&device, FIRST_PASSES);
 
         let tex2d = |label: &str, size: u32, format| {
             device.create_texture(&wgpu::TextureDescriptor {
@@ -1055,14 +1071,6 @@ impl Renderer {
         let shape_group = Self::group4(&device, &shape_layout, &globals, &masks, &sampler, &[&shapes]);
         let glass_group =
             Self::group4(&device, &glass_layout, &globals, &masks, &sampler, &[&glasses, &gshapes]);
-
-        let readbacks = (0..3)
-            .map(|_| Readback {
-                buffer: buffer("stats readback", MAX_PROBES * 8, U::COPY_DST | U::MAP_READ),
-                keys: Vec::new(),
-                state: Arc::new(AtomicU8::new(0)),
-            })
-            .collect();
 
         let timing = device.features().contains(wgpu::Features::TIMESTAMP_QUERY).then(|| Timing {
             set: device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -1112,6 +1120,8 @@ impl Renderer {
             stats,
             infos,
             readbacks,
+            probe_room: FIRST_PROBES,
+            pass_room: FIRST_PASSES,
             timing,
             grid: Grid::default(),
             damage: Damage::default(),
@@ -1395,13 +1405,27 @@ impl Renderer {
                 resource: wgpu::BindingResource::TextureView(&full),
             }],
         });
-        let stats_group = d.create_bind_group(&wgpu::BindGroupDescriptor {
+        let stats_group = self.stats_group(&full);
+        let level = Level { backdrop, full, mip_views, mip_groups, glass_group, stats_group };
+        let t = self.targets.as_mut().expect("targets exist");
+        while t.levels.len() <= pass {
+            t.levels.push(None);
+        }
+        t.levels[pass] = Some(level);
+        // The new backdrop holds nothing: its glass must capture.
+        self.damage.valid = false;
+    }
+
+    /// Measures the adaptive glass of a backdrop: reads `backdrop` at the
+    /// probes and writes the stats.
+    fn stats_group(&self, backdrop: &wgpu::TextureView) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("stats"),
             layout: &self.stats_layout,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: self.probes.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: self.stats.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&full) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(backdrop) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 wgpu::BindGroupEntry {
                     binding: 4,
@@ -1412,14 +1436,66 @@ impl Renderer {
                     }),
                 },
             ],
-        });
-        let level = Level { backdrop, mip_views, mip_groups, glass_group, stats_group };
-        let t = self.targets.as_mut().expect("targets exist");
-        while t.levels.len() <= pass {
-            t.levels.push(None);
+        })
+    }
+
+    /// Buffers for `n` probes: their rectangles, their stats and three
+    /// copies of the stats to read back.
+    fn probe_buffers(device: &wgpu::Device, n: u64) -> (wgpu::Buffer, wgpu::Buffer, Vec<Readback>) {
+        use wgpu::BufferUsages as U;
+        let buffer = |label, size, usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let readbacks = (0..3)
+            .map(|_| Readback {
+                buffer: buffer("stats readback", n * 8, U::COPY_DST | U::MAP_READ),
+                keys: Vec::new(),
+                state: Arc::new(AtomicU8::new(0)),
+            })
+            .collect();
+        (
+            buffer("probes", n * 16, U::STORAGE | U::COPY_DST),
+            buffer("stats", n * 8, U::STORAGE | U::COPY_SRC),
+            readbacks,
+        )
+    }
+
+    /// The buffer with what the measure of each of `n` passes needs to know.
+    fn info_buffer(device: &wgpu::Device, n: u64) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("infos"),
+            size: n * INFO_STRIDE,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
+    /// Grows the buffers that measure adaptive glass to hold `probes` probes
+    /// over `passes` passes. Measures still on their way back are dropped,
+    /// so the next frame is drawn in full and measures again.
+    fn grow_measures(&mut self, probes: u64, passes: u64) {
+        if probes <= self.probe_room && passes <= self.pass_room {
+            return;
         }
-        t.levels[pass] = Some(level);
-        // The new backdrop holds nothing: its glass must capture.
+        if probes > self.probe_room {
+            self.probe_room = probes.next_power_of_two();
+            (self.probes, self.stats, self.readbacks) = Self::probe_buffers(&self.device, self.probe_room);
+        }
+        if passes > self.pass_room {
+            self.pass_room = passes.next_power_of_two().min(MAX_PASSES);
+            self.infos = Self::info_buffer(&self.device, self.pass_room);
+        }
+        if let Some(mut t) = self.targets.take() {
+            for lv in t.levels.iter_mut().flatten() {
+                lv.stats_group = self.stats_group(&lv.full);
+            }
+            self.targets = Some(t);
+        }
         self.damage.valid = false;
     }
 
@@ -1493,7 +1569,15 @@ impl Renderer {
                         continue;
                     }
                     let (drawn_level, shade) = grid.query(&b);
-                    let level = drawn_level.max(shade).max(1).min(MAX_PASSES as u8 - 1);
+                    let wanted = drawn_level.max(shade).max(1);
+                    if wanted >= MAX_PASSES as u8 {
+                        warn_once(&PASSES_FULL, || {
+                            format!(
+                                "more than {MAX_PASSES} levels of glass over glass; the top ones share a pass"
+                            )
+                        });
+                    }
+                    let level = wanted.min(MAX_PASSES as u8 - 1);
                     // Later shapes stay on top of the visible part of the shadow.
                     let mut sh = body.grow(g.shadow_radius * 0.55);
                     sh.y1 += g.shadow_y;
@@ -1644,7 +1728,7 @@ impl Renderer {
                 kind: 0,
                 mask: 0,
                 power: 2.0,
-                pad: 0.0,
+                corners: 0,
             });
             plan.shapes.len() as u32 - 1
         });
@@ -1687,7 +1771,7 @@ impl Renderer {
                     kind: HALF_SHAPE,
                     mask: g.mask,
                     power: 2.0,
-                    pad: 0.0,
+                    corners: 0,
                 });
             }
         }
@@ -1714,7 +1798,7 @@ impl Renderer {
                 }
                 add_capture(caps, Capture { rect: u.reads.intersect(&area), first: u.first.min(u.lod) });
                 lod = lod.max(u.lod);
-                if u.probe != u32::MAX && probe_list.len() < MAX_PROBES as usize {
+                if u.probe != u32::MAX {
                     probe_list.push(u.probe);
                 }
             }
@@ -1724,6 +1808,7 @@ impl Renderer {
             lods.push(lod);
             probe_ranges.push(first..probe_list.len() as u32);
         }
+        self.grow_measures(probe_list.len() as u64, plan.passes.len() as u64);
 
         let masks_new = self.masks.write(&dev, &q, &data.masks);
         if self.shapes.write(&dev, &q, &plan.shapes) | masks_new {
@@ -1771,8 +1856,8 @@ impl Renderer {
 
         let passes = if nothing { &[][..] } else { &plan.passes[..] };
         infos.clear();
-        infos.resize(passes.len().min(MAX_PASSES as usize) * INFO_STRIDE as usize, 0);
-        for (i, r) in probe_ranges.iter().take(passes.len().min(MAX_PASSES as usize)).enumerate() {
+        infos.resize(passes.len() * INFO_STRIDE as usize, 0);
+        for (i, r) in probe_ranges.iter().take(passes.len()).enumerate() {
             let info = StatInfo { tex_size, size, first: r.start, pad: [0; 3] };
             let at = i * INFO_STRIDE as usize;
             infos[at..at + std::mem::size_of::<StatInfo>()].copy_from_slice(bytemuck::bytes_of(&info));
@@ -1871,7 +1956,7 @@ impl Renderer {
                         }
                     }
                     let probes = probe_ranges[pi].clone();
-                    if !probes.is_empty() && pi < MAX_PASSES as usize {
+                    if !probes.is_empty() {
                         let mut cp = enc.begin_compute_pass(&Default::default());
                         cp.set_pipeline(&self.stats_pipe);
                         cp.set_bind_group(0, &lv.stats_group, &[(pi as u64 * INFO_STRIDE) as u32]);

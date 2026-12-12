@@ -72,12 +72,28 @@ pub struct TextStyle {
     pub wrap: Option<f32>,
     /// Alignment of wrapped lines.
     pub align: TextAlign,
+    /// Ends a line that is longer than this width, in points, with an
+    /// ellipsis. `None` shows all of it.
+    pub truncate: Option<f32>,
 }
 
 impl TextStyle {
     /// Creates a regular, unwrapped style of `size` points.
     pub const fn new(size: f32) -> Self {
-        Self { size, weight: Weight::Regular, mono: false, wrap: None, align: TextAlign::Left }
+        Self {
+            size,
+            weight: Weight::Regular,
+            mono: false,
+            wrap: None,
+            align: TextAlign::Left,
+            truncate: None,
+        }
+    }
+    /// Keeps the text within `width` points: a line that is longer ends
+    /// with an ellipsis.
+    pub fn truncate(mut self, width: f32) -> Self {
+        self.truncate = Some(width.max(0.0));
+        self
     }
     /// Sets the weight.
     pub const fn weight(mut self, weight: Weight) -> Self {
@@ -367,14 +383,40 @@ impl TextEngine {
         st.mono.hash(&mut h);
         st.wrap.map(f32::to_bits).hash(&mut h);
         st.align.hash(&mut h);
+        st.truncate.map(f32::to_bits).hash(&mut h);
         let key = h.finish();
         if let Some((l, used, at)) = self.layouts.get_mut(&key) {
             (*used, *at) = (self.frame, self.time);
             return l.clone();
         }
-        let l = Rc::new(self.shape(text, st));
+        let l = Rc::new(self.shape_within(text, st));
         self.layouts.insert(key, (l.clone(), self.frame, self.time));
         l
+    }
+
+    /// Shapes `text`, and when it is wider than `st.truncate`, the longest
+    /// start of it that fits with an ellipsis after it.
+    fn shape_within(&mut self, text: &str, st: &TextStyle) -> TextLayout {
+        let full = self.shape(text, st);
+        let Some(max) = st.truncate else { return full };
+        if full.size.x <= max + 0.5 {
+            return full;
+        }
+        let ends: Vec<usize> = text.char_indices().map(|(i, _)| i).skip(1).collect();
+        let cut = |end: usize| format!("{}\u{2026}", text[..end].trim_end());
+        let (mut low, mut high) = (0usize, ends.len());
+        let mut best = None;
+        while low < high {
+            let mid = (low + high) / 2;
+            let l = self.shape(&cut(ends[mid]), st);
+            if l.size.x <= max + 0.5 {
+                best = Some(l);
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        best.unwrap_or_else(|| self.shape("\u{2026}", st))
     }
 
     fn shape(&mut self, text: &str, st: &TextStyle) -> TextLayout {

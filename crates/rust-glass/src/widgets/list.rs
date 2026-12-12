@@ -38,7 +38,9 @@ pub fn nav_list(ui: &mut Ui, selected: &mut usize, items: &[(Icon, &str)]) -> bo
     let c = ui.surface.strong_fill_color();
     ui.painter().fill(hl, Corner::Capsule, c);
     for (i, (icon, label)) in items.iter().enumerate() {
-        let r = ui.allocate_response(vec2(w, h), Sense::Press);
+        // The icon, the label and the room around them.
+        let text = ui.text_min_width(label, &TextStyle::new(ui.ctx.theme.body_size));
+        let r = ui.allocate_response_min(vec2(w, h), vec2(text + 52.0, h), Sense::Press);
         ui.ctx.focusable(r.id);
         if r.clicked {
             *selected = i;
@@ -92,7 +94,9 @@ pub fn table(ui: &mut Ui, header: &[&str], rows: &[Vec<String>]) {
     let old = ui.spacing;
     ui.spacing = 0.0;
     let line = |ui: &mut Ui, cells: &[&str], st: &TextStyle, c: Color, h: f32, i: usize| {
-        let r = ui.allocate_response(vec2(total, h), Sense::Hover);
+        // Every cell may end in an ellipsis after its first letter.
+        let least: f32 = cells.iter().map(|t| ui.text_min_width(t, &st.truncate(0.0)) + 12.0).sum();
+        let r = ui.allocate_response_min(vec2(total, h), vec2(least, h), Sense::Hover);
         let hov = ui.ctx.animate_bool(r.id, r.hovered && i > 0, Tuning::SNAP);
         let ls: Vec<_> = cells.iter().map(|t| ui.layout_text(t, st)).collect();
         let f = ui.surface.fill_color();
@@ -134,41 +138,49 @@ impl<'a> SettingsRow<'a> {
         self
     }
 
-    /// Shows the row. `trailing` draws the controls at its end.
+    /// Shows the row. `trailing` draws the controls at its end. When they do
+    /// not fit beside the title, they go under it, as rows do on iOS at
+    /// large text sizes.
     pub fn show(self, ui: &mut Ui, trailing: impl FnOnce(&mut Ui)) {
+        const HEAD: f32 = 40.0;
+        let id = ui.next_id();
         let w = ui.available_width();
-        let r = ui.allocate(vec2(w, 40.0));
         let st = TextStyle::new(ui.ctx.theme.body_size);
+        let lead = if self.icon.is_some() { 40.0 } else { 0.0 };
         let l = ui.layout_text(self.title, &st);
+        // The controls as they were last frame, at their own width.
+        let measured = ui.size_of(id.with("trailing"));
+        let stacked = lead + l.size.x + 16.0 + measured.x > w + 0.5;
+        let h = if stacked { HEAD + measured.y.max(HEAD) } else { HEAD };
+        // The title may end in an ellipsis, and the controls go under it.
+        let title = ui.text_min_width(self.title, &st.truncate(0.0));
+        let r = ui.allocate_min(vec2(w, h), vec2((lead + title).max(measured.x), h));
+        let head = Rect::from_min_size(r.min, vec2(r.width(), HEAD));
+        let l = ui.layout_text(self.title, &st.truncate(r.width() - lead));
         let c = ui.surface.text_color();
-        let mut x = r.min.x;
+        let x = r.min.x + lead;
         let mut p = ui.painter();
         if let Some((i, bg)) = self.icon {
-            let b = Rect::from_center_size(vec2(x + 14.0, r.center().y), Vec2::splat(28.0));
+            let b = Rect::from_center_size(vec2(r.min.x + 14.0, head.center().y), Vec2::splat(28.0));
             p.gradient(b, 8.0, bg.lerp(Color::WHITE, 0.14), bg, vec2(0.0, 1.0));
             p.icon(b.center(), 17.0, i, Color::WHITE);
-            x += 40.0;
         }
-        p.text(vec2(x, r.center().y - l.size.y * 0.5), &l, c);
-        let left = x + l.size.x + 16.0;
-        let id = ui.next_id();
-        if let Some(n) = ui.access(id.with("title"), Role::Label, r) {
+        p.text(vec2(x, head.center().y - l.size.y * 0.5), &l, c);
+        if let Some(n) = ui.access(id.with("title"), Role::Label, head) {
             n.label(self.title);
         }
-        // Right aligned by remembering last frame's width.
-        #[derive(Clone, Copy, Default)]
-        struct W(f32);
-        let prev: Option<W> = ui.ctx.try_get(id);
-        if prev.is_none() {
-            ui.ctx.request_relayout();
-        }
-        // The first frame offers the whole free width, so a control that fits
-        // itself to the space it gets takes its full size.
-        let tw = prev.map_or(r.max.x - left, |w| w.0);
-        let tr = Rect { min: vec2((r.max.x - tw).max(left), r.min.y), max: r.max };
+        // Beside the title the controls sit at the end, offered all the room
+        // the title leaves; under it they start where the title does.
+        let tr = if stacked {
+            Rect { min: vec2(x, head.max.y), max: r.max }
+        } else {
+            let room = (r.max.x - (x + l.size.x + 16.0)).max(0.0);
+            let start = r.max.x - measured.x.min(room);
+            Rect { min: vec2(start, r.min.y), max: vec2(start + room, r.max.y) }
+        };
         let from = ui.ctx.access_nodes().len();
-        let (_, used) = ui.row_sized(id, tr, trailing);
+        let ((), used) = ui.row_sized(id, tr, trailing);
+        ui.remember(id.with("trailing"), used);
         ui.ctx.access_label_since(from, self.title);
-        ui.ctx.set(id, W(used.x));
     }
 }

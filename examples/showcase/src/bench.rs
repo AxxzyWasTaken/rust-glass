@@ -177,10 +177,13 @@ pub fn run(path: &str) -> Result<(), String> {
     std::fs::write(path, out).map_err(|e| e.to_string())
 }
 
-/// Reads one or more files written by [`run`], separated by commas. Of
-/// several runs, each value keeps its best.
-fn read(list: &str) -> Result<BTreeMap<(String, String), f64>, String> {
-    let mut values = BTreeMap::new();
+/// The best and the worst value of each kind and name over several runs.
+type Runs = BTreeMap<(String, String), (f64, f64)>;
+
+/// Reads one or more files written by [`run`], separated by commas, and
+/// keeps the best and the worst of each value.
+fn read(list: &str) -> Result<Runs, String> {
+    let mut values = Runs::new();
     for path in list.split(',') {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
         for line in text.lines().filter(|l| !l.starts_with('#') && !l.is_empty()) {
@@ -190,8 +193,10 @@ fn read(list: &str) -> Result<BTreeMap<(String, String), f64>, String> {
             };
             let value: f64 = value.parse().map_err(|_| format!("{path}: cannot read {line:?}"))?;
             let key = (kind.to_string(), name.to_string());
-            let best = values.get(&key).map_or(value, |old: &f64| old.min(value));
-            values.insert(key, best);
+            let range = values
+                .get(&key)
+                .map_or((value, value), |&(lo, hi): &(f64, f64)| (lo.min(value), hi.max(value)));
+            values.insert(key, range);
         }
     }
     Ok(values)
@@ -217,8 +222,8 @@ pub fn compare(base: &str, head: &str) -> Result<(), String> {
     let (base, head) = (read(base)?, read(head)?);
     let mut worse = Vec::new();
     println!("{:<14} {:<20} {:>10} {:>10} {:>8}", "kind", "name", "base", "head", "change");
-    for ((kind, name), &now) in &head {
-        let Some(&before) = base.get(&(kind.clone(), name.clone())) else {
+    for ((kind, name), &(now, _)) in &head {
+        let Some(&(before, slowest)) = base.get(&(kind.clone(), name.clone())) else {
             println!("{kind:<14} {name:<20} {:>10} {now:>10.2}      new", "");
             continue;
         };
@@ -228,20 +233,26 @@ pub fn compare(base: &str, head: &str) -> Result<(), String> {
             "motion_ms" => f64::INFINITY,
             _ => ALLOWED,
         };
-        let over = now > before * (1.0 + allowed) + slack(kind);
+        // Times measure against the slowest run of the base, counts against
+        // the one value every run gives.
+        let reference = if kind.ends_with("_ms") { slowest } else { before };
+        let over = now > reference * (1.0 + allowed) + slack(kind);
         let mark = if over { "  <- over budget" } else { "" };
         println!("{kind:<14} {name:<20} {before:>10.2} {now:>10.2} {change:>+7.1}%{mark}");
         if over {
             worse.push(format!("{kind} of {name}: {before:.2} -> {now:.2}"));
         }
     }
-    let total = |m: &BTreeMap<(String, String), f64>| {
-        m.iter().filter(|((k, _), _)| k == "page_ms").map(|(_, v)| v).sum::<f64>()
+    let total = |m: &Runs, worst: bool| {
+        m.iter()
+            .filter(|((k, _), _)| k == "page_ms")
+            .map(|(_, &(lo, hi))| if worst { hi } else { lo })
+            .sum::<f64>()
     };
-    let (before, now) = (total(&base), total(&head));
+    let (before, slowest, now) = (total(&base, false), total(&base, true), total(&head, false));
     if before > 0.0 {
         println!("all pages: {before:.2} ms -> {now:.2} ms ({:+.1}%)", (now / before - 1.0) * 100.0);
-        if now > before * (1.0 + ALLOWED) {
+        if now > slowest * (1.0 + ALLOWED) {
             worse.push(format!("all pages: {before:.2} -> {now:.2} ms"));
         }
     }
@@ -250,5 +261,38 @@ pub fn compare(base: &str, head: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("More than {:.0} percent worse than before:\n{}", ALLOWED * 100.0, worse.join("\n")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compare;
+
+    fn sheet(dir: &std::path::Path, name: &str, buttons: f64, settings: f64, allocs: f64) -> String {
+        let path = dir.join(name);
+        let text = format!(
+            "# test\npage_ms\tButtons\t{buttons}\npage_ms\tSettings\t{settings}\nallocs\tButtons\t{allocs}\n"
+        );
+        std::fs::write(&path, text).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn drift_between_runs_of_the_base_is_not_a_regression() {
+        let dir = std::env::temp_dir().join(format!("bench-drift-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Times of the macOS runner on 2026-11-29: the same build ran 30
+        // percent apart, and the push landed near the slow run.
+        let base = [sheet(&dir, "b1", 3.05, 2.31, 316.0), sheet(&dir, "b2", 3.99, 3.42, 316.0)].join(",");
+        let head = [sheet(&dir, "h1", 4.77, 3.71, 316.0), sheet(&dir, "h2", 4.72, 3.68, 316.0)].join(",");
+        assert!(compare(&base, &head).is_ok());
+        // A steady base still catches a page that got much slower, and a count
+        // that grew.
+        let base = [sheet(&dir, "b3", 3.0, 2.3, 316.0), sheet(&dir, "b4", 3.1, 2.4, 316.0)].join(",");
+        let slow = [sheet(&dir, "h3", 4.6, 2.3, 316.0), sheet(&dir, "h4", 4.7, 2.4, 316.0)].join(",");
+        assert!(compare(&base, &slow).is_err());
+        let more = [sheet(&dir, "h5", 3.0, 2.3, 400.0), sheet(&dir, "h6", 3.0, 2.3, 400.0)].join(",");
+        assert!(compare(&base, &more).is_err());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

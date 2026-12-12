@@ -33,6 +33,11 @@ pub enum Corner {
         /// Exponent of the corner curve. 2 is a circle.
         power: f32,
     },
+    /// Continuous corners with a radius of their own each: top left, top
+    /// right, bottom right and bottom left. [`Ui::concentric`](crate::Ui::concentric)
+    /// makes these when the corners sit at different distances from the
+    /// corners of their container.
+    Each([f32; 4]),
 }
 
 impl From<f32> for Corner {
@@ -69,7 +74,24 @@ impl Corner {
             }
             Corner::Circular(r) => (Vec2::splat(r.min(half.x)), 2.0),
             Corner::Exact { radius, power } => (radius.min(size * 0.5).max(Vec2::splat(0.0)), power),
+            Corner::Each(radii) => Corner::Radius(radii.into_iter().fold(0.0, f32::max)).resolve(size),
         }
+    }
+
+    /// The radius of each corner as a share of the radius [`Self::resolve`]
+    /// returns, for the shaders: one byte per corner from top left to bottom
+    /// left, each holding how much smaller the corner is, so 0 keeps every
+    /// corner at the full radius.
+    pub(crate) fn packed(self) -> u32 {
+        let Corner::Each(radii) = self else { return 0 };
+        let largest = radii.into_iter().fold(0.0, f32::max);
+        if largest <= 0.0 {
+            return 0;
+        }
+        radii.iter().enumerate().fold(0, |bits, (i, r)| {
+            let less = (1.0 - (r / largest).clamp(0.0, 1.0)) * 255.0;
+            bits | ((less.round() as u32) << (8 * i))
+        })
     }
 
     /// Returns the corners part of the way, `t`, from `self` to `other` on a
@@ -438,6 +460,91 @@ impl GlassShape {
     }
 }
 
+/// The shapes of one glass element. Up to two are kept inline, so most
+/// elements paint without a heap allocation. It derefs to a slice.
+#[derive(Clone, Debug)]
+pub struct GlassShapes {
+    len: usize,
+    inline: [GlassShape; 2],
+    /// Every shape once there are more than two.
+    more: Vec<GlassShape>,
+}
+
+impl GlassShapes {
+    const EMPTY: GlassShape = GlassShape { rect: Rect::NOTHING, corner: Corner::Radius(0.0), tint: None };
+
+    /// Creates an empty list.
+    pub const fn new() -> Self {
+        Self { len: 0, inline: [Self::EMPTY; 2], more: Vec::new() }
+    }
+    /// Adds a shape.
+    pub fn push(&mut self, shape: GlassShape) {
+        if self.len < 2 {
+            self.inline[self.len] = shape;
+        } else {
+            if self.len == 2 {
+                self.more.extend_from_slice(&self.inline);
+            }
+            self.more.push(shape);
+        }
+        self.len += 1;
+    }
+    /// Removes every shape and keeps the memory.
+    pub fn clear(&mut self) {
+        self.len = 0;
+        self.more.clear();
+    }
+}
+
+impl Default for GlassShapes {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::ops::Deref for GlassShapes {
+    type Target = [GlassShape];
+    fn deref(&self) -> &[GlassShape] {
+        if self.len > 2 { &self.more } else { &self.inline[..self.len] }
+    }
+}
+
+impl std::ops::DerefMut for GlassShapes {
+    fn deref_mut(&mut self) -> &mut [GlassShape] {
+        if self.len > 2 { &mut self.more } else { &mut self.inline[..self.len] }
+    }
+}
+
+impl FromIterator<GlassShape> for GlassShapes {
+    fn from_iter<I: IntoIterator<Item = GlassShape>>(iter: I) -> Self {
+        let mut list = Self::new();
+        iter.into_iter().for_each(|s| list.push(s));
+        list
+    }
+}
+
+impl Extend<GlassShape> for GlassShapes {
+    fn extend<I: IntoIterator<Item = GlassShape>>(&mut self, iter: I) {
+        iter.into_iter().for_each(|s| self.push(s));
+    }
+}
+
+impl From<Vec<GlassShape>> for GlassShapes {
+    fn from(shapes: Vec<GlassShape>) -> Self {
+        if shapes.len() > 2 {
+            Self { len: shapes.len(), inline: [Self::EMPTY; 2], more: shapes }
+        } else {
+            shapes.into_iter().collect()
+        }
+    }
+}
+
+impl<const N: usize> From<[GlassShape; N]> for GlassShapes {
+    fn from(shapes: [GlassShape; N]) -> Self {
+        shapes.into_iter().collect()
+    }
+}
+
 /// A glass element ready to paint with [`Painter::glass`](crate::Painter::glass).
 ///
 /// Call [`Context::prepare_glass`](crate::Context::prepare_glass) before
@@ -445,10 +552,13 @@ impl GlassShape {
 #[derive(Clone, Debug)]
 pub struct Glass {
     /// The shapes of the element. Usually one.
-    pub shapes: Vec<GlassShape>,
+    pub shapes: GlassShapes,
     /// The material.
     pub material: Material,
-    /// Distance in points at which neighbouring shapes start to merge.
+    /// Distance in points at which neighbouring shapes start to affect each
+    /// other. Shapes closer than half of it are bridged by a liquid neck
+    /// where their outlines face each other; the rest of their outline keeps
+    /// its shape.
     pub fuse: f32,
     /// How formed the element is, from 0 (absent) to 1. It scales the optics,
     /// not just the opacity, so glass appears by thickening.
@@ -465,29 +575,47 @@ pub struct Glass {
     /// touches, in points, and how strong the light is, from 0 to 1. Set by
     /// [`PressEffect::apply`](crate::widgets::press::PressEffect::apply).
     pub glow: Option<(Vec2, f32)>,
+    /// Who the element is inside a
+    /// [`GlassContainer`](crate::widgets::container::GlassContainer), so it
+    /// can morph from frame to frame. Without one it is the id given to
+    /// [`Context::prepare_glass`](crate::Context::prepare_glass), else its
+    /// place among the container's glass.
+    pub id: Option<crate::Id>,
     /// Measure the backdrop for this slot.
     pub(crate) stat_key: Option<u64>,
 }
 
 impl Glass {
+    /// The default of [`Glass::fuse`] and of the spacing of a
+    /// [`GlassContainer`](crate::widgets::container::GlassContainer), in
+    /// points.
+    pub const DEFAULT_FUSE: f32 = 12.0;
+
     /// Creates an element of one shape.
     pub fn new(rect: Rect, corner: impl Into<Corner>, material: Material) -> Self {
-        Self::group(vec![GlassShape::new(rect, corner)], material)
+        Self::group([GlassShape::new(rect, corner)], material)
     }
     /// Creates an element of several shapes that fuse where they come close.
-    pub fn group(shapes: Vec<GlassShape>, material: Material) -> Self {
+    /// Takes a `Vec`, an array or a [`GlassShapes`].
+    pub fn group(shapes: impl Into<GlassShapes>, material: Material) -> Self {
         Self {
-            shapes,
+            shapes: shapes.into(),
             material,
-            fuse: 12.0,
+            fuse: Glass::DEFAULT_FUSE,
             presence: 1.0,
             darkness: 0.0,
             shadow_boost: 0.0,
             brightness: 0.0,
             light_bend: 0.0,
             glow: None,
+            id: None,
             stat_key: None,
         }
+    }
+    /// Sets [`Glass::id`].
+    pub fn id(mut self, id: impl std::hash::Hash) -> Self {
+        self.id = Some(crate::Id::new(id));
+        self
     }
     /// Sets [`Glass::presence`].
     pub fn presence(mut self, presence: f32) -> Self {

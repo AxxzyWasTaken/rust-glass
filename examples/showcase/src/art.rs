@@ -1,4 +1,5 @@
-//! Generated wallpapers and cover art, so the showcase ships without images.
+//! Wallpapers and cover art. Most are drawn here; the photos come from
+//! Unsplash, see `wallpapers/CREDITS.md`.
 
 use rust_glass::prelude::*;
 
@@ -16,6 +17,8 @@ enum Kind {
     Ribbons,
     Grid,
     Plain,
+    /// A JPEG in `wallpapers/`.
+    Photo(&'static [u8]),
 }
 
 pub const WALLPAPERS: &[Wallpaper] = &[
@@ -25,6 +28,10 @@ pub const WALLPAPERS: &[Wallpaper] = &[
     Wallpaper { name: "Ribbons", dark: true, kind: Kind::Ribbons },
     Wallpaper { name: "Grid", dark: false, kind: Kind::Grid },
     Wallpaper { name: "Plain", dark: false, kind: Kind::Plain },
+    Wallpaper { name: "Violet", dark: true, kind: Kind::Photo(include_bytes!("../wallpapers/violet.jpg")) },
+    Wallpaper { name: "Pastel", dark: false, kind: Kind::Photo(include_bytes!("../wallpapers/pastel.jpg")) },
+    Wallpaper { name: "Lenses", dark: false, kind: Kind::Photo(include_bytes!("../wallpapers/lenses.jpg")) },
+    Wallpaper { name: "Prism", dark: true, kind: Kind::Photo(include_bytes!("../wallpapers/prism.jpg")) },
 ];
 
 type V3 = [f32; 3];
@@ -174,10 +181,27 @@ fn shade(kind: Kind, x: f32, y: f32) -> V3 {
             mix(c, hex(0x2A2F3A), smooth(0.485, 0.497, line) * 0.7)
         }
         Kind::Plain => hex(0xD9D9D9),
+        Kind::Photo(_) => [0.5; 3],
     }
 }
 
 impl Wallpaper {
+    /// RGBA pixels and their size: a photo as it is, a drawn wallpaper at
+    /// 1800 by 1200.
+    pub fn pixels(&self) -> (Vec<u8>, u32, u32) {
+        if let Kind::Photo(bytes) = self.kind {
+            match image::load_from_memory(bytes) {
+                Ok(img) => {
+                    let img = img.into_rgba8();
+                    let (w, h) = img.dimensions();
+                    return (img.into_raw(), w, h);
+                }
+                Err(e) => eprintln!("cannot read the wallpaper {}: {e}", self.name),
+            }
+        }
+        (self.render(1800, 1200), 1800, 1200)
+    }
+
     /// RGBA pixels, 3:2. Uses all cores.
     pub fn render(&self, w: u32, h: u32) -> Vec<u8> {
         let mut out = vec![255u8; (w * h * 4) as usize];

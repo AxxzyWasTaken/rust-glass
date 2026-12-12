@@ -17,7 +17,7 @@ use winit::window::{CursorIcon, Window, WindowId};
 
 use crate::color::Color;
 use crate::context::{Context, Cursor, HostCommand, Waker};
-use crate::geometry::{Rect, vec2};
+use crate::geometry::{Rect, Vec2, vec2};
 pub use crate::gpu::{FrameStats, Quality};
 use crate::gpu::{Gpu, Renderer};
 use crate::input::{Event, Key, Modifiers};
@@ -126,8 +126,10 @@ pub struct Options {
     pub title: String,
     /// Initial size in points. The window is made smaller if the screen is.
     pub size: (f32, f32),
-    /// Smallest size in points.
-    pub min_size: (f32, f32),
+    /// Smallest size in points. `None`, the default, takes it from the
+    /// content: the smallest window that keeps every panel and region at
+    /// the size its content needs, see [`Context::min_window_size`].
+    pub min_size: Option<(f32, f32)>,
     /// Wait for the display refresh before showing a frame.
     pub vsync: bool,
     /// Prefer the integrated GPU on machines with two.
@@ -150,7 +152,7 @@ impl Default for Options {
         Self {
             title: "rust-glass".into(),
             size: (1180.0, 780.0),
-            min_size: (480.0, 360.0),
+            min_size: None,
             vsync: true,
             low_power: true,
             visible: true,
@@ -250,6 +252,8 @@ struct Host<A: App> {
     peaks: Peaks,
     trace: Option<Trace>,
     window_dark: Option<bool>,
+    /// The minimum size last given to the window, from the content.
+    min_applied: Option<Vec2>,
 }
 
 /// Opens a window and runs `app` until the window closes.
@@ -278,6 +282,7 @@ pub fn run(options: Options, app: impl App + 'static) -> Result<(), String> {
         peaks: Peaks::default(),
         trace: Trace::open(),
         window_dark: None,
+        min_applied: None,
     };
     el.run_app(&mut host).map_err(|e| e.to_string())?;
     match host.error {
@@ -292,9 +297,12 @@ impl<A: App> Host<A> {
         let attrs = Window::default_attributes()
             .with_title(&o.title)
             .with_inner_size(LogicalSize::new(o.size.0, o.size.1))
-            .with_min_inner_size(LogicalSize::new(o.min_size.0, o.min_size.1))
             // Shown after the first frame, so there is no flash.
             .with_visible(false);
+        let attrs = match o.min_size {
+            Some((w, h)) => attrs.with_min_inner_size(LogicalSize::new(w, h)),
+            None => attrs,
+        };
         let attrs = match &o.icon {
             Some(i) => match winit::window::Icon::from_rgba(i.rgba.clone(), i.width, i.height) {
                 Ok(icon) => attrs.with_window_icon(Some(icon)),
@@ -368,6 +376,23 @@ impl<A: App> Host<A> {
         let events = std::mem::take(&mut self.events);
         let time = (now - self.start).as_secs_f64();
         run_ui(&mut self.ctx, &mut self.app, &self.info, size, ppp, time, &events);
+        if self.options.min_size.is_none()
+            && let Some(min) = self.ctx.min_window_size()
+            && self.min_applied.is_none_or(|old| (old - min).length() > 0.5)
+        {
+            // Never larger than the screen, so the window still fits.
+            let screen = live.window.current_monitor().map(|m| m.size().to_logical::<f32>(m.scale_factor()));
+            let min = match screen {
+                Some(s) => vec2(min.x.min(s.width * 0.9), min.y.min(s.height * 0.9)),
+                None => min,
+            };
+            live.window.set_min_inner_size(Some(LogicalSize::new(min.x, min.y)));
+            if size.x < min.x - 0.5 || size.y < min.y - 0.5 {
+                let _ =
+                    live.window.request_inner_size(LogicalSize::new(size.x.max(min.x), size.y.max(min.y)));
+            }
+            self.min_applied = Some(min);
+        }
         if self.ctx.accessibility() {
             let (ctx, title) = (&self.ctx, &self.options.title);
             live.access.update_if_active(|| ctx.access_update(title));

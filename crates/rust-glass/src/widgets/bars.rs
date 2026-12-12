@@ -13,6 +13,8 @@ use crate::material::{Corner, Glass};
 use crate::paint::Feather;
 use crate::theme::Surface;
 use crate::ui::{Ui, Widget};
+use crate::widgets::menu::MenuItem;
+use crate::widgets::popup::popup;
 use crate::widgets::press::PressEffect;
 use crate::widgets::text_edit::TextEdit;
 
@@ -30,6 +32,8 @@ const TOOL_ITEM: f32 = 48.0;
 const TOOL_MARGIN: f32 = 28.0;
 /// Most items a bar keeps a rectangle for.
 const MAX_ITEMS: usize = 8;
+/// Narrowest a toolbar search field gets before it becomes a round button.
+const SEARCH_MIN: f32 = 140.0;
 
 /// What a bar button shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,9 +123,10 @@ impl Widget for LargeTitle<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         // The title's baseline 54 points below the bar buttons, and the line
         // below it 22 points lower. Fonts come from the theme's typography.
-        let rect = ui.allocate(vec2(ui.available_width(), Self::HEIGHT));
         let fonts = ui.ctx.theme.typography;
         let title = ui.layout_text(self.title, &fonts.large_title);
+        let size = vec2(ui.available_width(), Self::HEIGHT);
+        let rect = ui.allocate_min(size, vec2(title.size.x, Self::HEIGHT));
         let color = ui.surface.text_color();
         ui.painter().text(vec2(rect.min.x, rect.min.y + 54.0 - title.baseline), &title, color);
         if let Some(subtitle) = self.subtitle {
@@ -304,24 +309,50 @@ impl<'a> NavigationBar<'a> {
             x = rect.max.x + 12.0;
         }
 
-        // Trailing items, laid out from the right edge.
+        // Trailing items, laid out from the right edge. Those that do not
+        // fit before the back button go into an overflow menu, from the one
+        // furthest from the edge.
         let label = ctx.theme.typography.bar_label;
-        let mut right = screen.max.x - NAV_MARGIN;
-        let mut rects = [Rect::NOTHING; MAX_ITEMS];
-        for (i, item) in self.trailing.iter().enumerate().rev().take(MAX_ITEMS) {
-            let width = match item {
+        let n = self.trailing.len().min(MAX_ITEMS);
+        let mut widths = [0.0f32; MAX_ITEMS];
+        for (i, item) in self.trailing.iter().take(n).enumerate() {
+            widths[i] = match item {
                 BarItem::Icon(_) => NAV_ITEM,
                 BarItem::Text(t) | BarItem::Search(t) => ctx.text.layout(t, &label).size.x + 36.0,
             };
-            rects[i] = Rect::from_min_size(vec2(right - width, top), vec2(width, NAV_ITEM));
-            right -= width + GAP;
         }
-        for (i, item) in self.trailing.iter().enumerate().take(MAX_ITEMS) {
+        let edge_x = screen.max.x - NAV_MARGIN;
+        let room = edge_x - x;
+        let shown = keep_last(&widths[..n], room, NAV_ITEM);
+        let mut right = edge_x;
+        let mut rects = [Rect::NOTHING; MAX_ITEMS];
+        for i in (n - shown..n).rev() {
+            rects[i] = Rect::from_min_size(vec2(right - widths[i], top), vec2(widths[i], NAV_ITEM));
+            right -= widths[i] + GAP;
+        }
+        let more = (shown < n).then(|| {
+            let rect = Rect::from_min_size(vec2(right - NAV_ITEM, top), Vec2::splat(NAV_ITEM));
+            right -= NAV_ITEM + GAP;
+            rect
+        });
+        for (i, item) in self.trailing.iter().enumerate().take(n).skip(n - shown) {
             let (r, _) = bar_button(ctx, layer, id.with(("item", i)), rects[i], *item, 1.0, 1.0, true);
             if r.clicked() {
                 response.clicked = Some(i);
             }
-            response.push(rects[i]);
+        }
+        if let Some(rect) = more {
+            let hidden: Vec<(usize, BarItem)> =
+                self.trailing.iter().copied().enumerate().take(n - shown).collect();
+            if let Some(i) = overflow(ctx, layer, id.with("more"), rect, 1.0, &hidden) {
+                response.clicked = Some(i);
+            }
+            for r in rects.iter_mut().take(n - shown) {
+                *r = rect;
+            }
+        }
+        for r in rects.iter().take(n) {
+            response.push(*r);
         }
 
         // The title, 17 point bold with its baseline a little above the
@@ -332,14 +363,15 @@ impl<'a> NavigationBar<'a> {
             let room = Rect { min: vec2(x - 12.0, top - 12.0), max: vec2(right, top + NAV_ITEM + 12.0) };
             let color = ctx.theme.text_color();
             let secondary = Surface::Content { dark: ctx.theme.dark }.secondary_color();
-            let main = ctx.text.layout(self.title, &ctx.theme.typography.bar_title);
+            let fit = (right - x).max(0.0);
+            let main = ctx.text.layout(self.title, &ctx.theme.typography.bar_title.truncate(fit));
             let baseline = if self.subtitle.is_some() { center - 4.7 } else { center + 6.0 };
             let at = vec2(x, baseline - main.baseline);
             let mut p = ctx.painter(layer, room);
             p.opacity = title;
             p.text_blurred(at, &main, color, 6.0 * (1.0 - title));
             if let Some(line) = self.subtitle {
-                let line = ctx.text.layout(line, &ctx.theme.typography.bar_subtitle);
+                let line = ctx.text.layout(line, &ctx.theme.typography.bar_subtitle.truncate(fit));
                 let at = vec2(x, baseline + 19.7 - line.baseline);
                 let mut p = ctx.painter(layer, room);
                 p.opacity = second;
@@ -408,8 +440,9 @@ impl<'a> Toolbar<'a> {
         let mut response = BarResponse::new(top);
         let label = ctx.theme.typography.bar_label;
         let n = self.items.len().min(MAX_ITEMS);
+        let span = (screen.width() - TOOL_MARGIN * 2.0).min(self.max_width).max(TOOL_ITEM);
+        let left = screen.center().x - span * 0.5;
         let mut widths = [0.0f32; MAX_ITEMS];
-        let mut fixed = GAP * n.saturating_sub(1) as f32;
         let mut flexible = 0;
         for (i, item) in self.items.iter().take(n).enumerate() {
             widths[i] = match item {
@@ -420,11 +453,24 @@ impl<'a> Toolbar<'a> {
                     0.0
                 }
             };
-            fixed += widths[i];
         }
-        let span = (screen.width() - TOOL_MARGIN * 2.0).min(self.max_width);
+        let fixed = widths[..n].iter().sum::<f32>() + GAP * n.saturating_sub(1) as f32;
+        // A search field without room for its hint becomes a round search
+        // button, as a toolbar search minimizes on iOS. Items that still do
+        // not fit go into an overflow menu at the end, from the last one.
+        let minimized = flexible > 0 && (span - fixed) / (flexible as f32) < SEARCH_MIN;
+        if minimized {
+            for (i, item) in self.items.iter().take(n).enumerate() {
+                if matches!(item, BarItem::Search(_)) {
+                    widths[i] = TOOL_ITEM;
+                }
+            }
+        }
+        let fixed = widths[..n].iter().sum::<f32>() + GAP * n.saturating_sub(1) as f32;
         let room = (span - fixed).max(0.0);
-        let left = screen.center().x - span * 0.5;
+        let mut first: Vec<f32> = widths[..n].to_vec();
+        first.reverse();
+        let shown = keep_last(&first, span, TOOL_ITEM);
 
         // An open search takes the whole row but a round close button at
         // the end, as in iOS 27 Mail.
@@ -441,16 +487,19 @@ impl<'a> Toolbar<'a> {
         let open = ctx.animate_bool(id.with("open"), state.open, Tuning::new(0.32, 0.86));
         let fade = ctx.animate_bool(id.with("fade"), state.open, Tuning::new(0.1, 1.0));
         let wide = Rect::from_min_size(vec2(left, top), vec2(span - TOOL_ITEM - GAP, TOOL_ITEM));
+        let moving = open > 0.001 || fade > 0.001;
 
         let mut x = left;
         let mut field = None;
-        for (i, item) in self.items.iter().take(n).enumerate() {
+        for (i, item) in self.items.iter().take(shown).enumerate() {
             let search = searchable && matches!(item, BarItem::Search(_));
-            let width = if matches!(item, BarItem::Search(_)) { room / flexible as f32 } else { widths[i] };
+            let width = match item {
+                BarItem::Search(_) if !minimized => room / flexible as f32,
+                _ => widths[i],
+            };
             let rest = Rect::from_min_size(vec2(x, top), vec2(width, TOOL_ITEM));
             x += width + GAP;
             response.push(rest);
-            let moving = open > 0.001 || fade > 0.001;
             let (rect, alpha) = match (search, moving) {
                 (true, true) => (lerp_rect(rest, wide, open), 1.0),
                 (false, true) => (rest, 1.0 - fade),
@@ -461,7 +510,11 @@ impl<'a> Toolbar<'a> {
             }
             let hint = !(search && state.open);
             let scale = TOOL_ITEM / NAV_ITEM;
-            let (r, surface) = bar_button(ctx, layer, id.with(("item", i)), rect, *item, scale, alpha, hint);
+            let look = match item {
+                BarItem::Search(_) if minimized && !(search && moving) => BarItem::Icon(Icon::Search),
+                other => *other,
+            };
+            let (r, surface) = bar_button(ctx, layer, id.with(("item", i)), rect, look, scale, alpha, hint);
             if search && state.open {
                 field = Some((rect, surface));
             }
@@ -470,6 +523,20 @@ impl<'a> Toolbar<'a> {
                 if search {
                     state = Search { open: true, focus: true };
                 }
+            }
+        }
+        if shown < n {
+            let rect = Rect::from_min_size(vec2(x, top), Vec2::splat(TOOL_ITEM));
+            let hidden: Vec<(usize, BarItem)> =
+                self.items.iter().copied().enumerate().take(n).skip(shown).collect();
+            let alpha_ok = !moving;
+            if alpha_ok
+                && let Some(i) = overflow(ctx, layer, id.with("more"), rect, TOOL_ITEM / NAV_ITEM, &hidden)
+            {
+                response.clicked = Some(i);
+            }
+            for _ in shown..n {
+                response.push(rect);
             }
         }
 
@@ -520,6 +587,57 @@ impl<'a> Toolbar<'a> {
         response.searching = state.open;
         response
     }
+}
+
+/// How many of the items of `widths`, counted from the end, fit in `room`
+/// with a gap between them. When not all of them fit, room is kept for an
+/// overflow button `more` wide as well.
+fn keep_last(widths: &[f32], room: f32, more: f32) -> usize {
+    let total = |k: usize| {
+        let w: f32 = widths[widths.len() - k..].iter().sum();
+        w + GAP * k.saturating_sub(1) as f32
+    };
+    if total(widths.len()) <= room + 0.5 {
+        return widths.len();
+    }
+    (0..widths.len())
+        .rev()
+        .find(|&k| total(k) + if k > 0 { GAP } else { 0.0 } + more <= room + 0.5)
+        .unwrap_or(0)
+}
+
+/// A round button that holds the bar items that do not fit, `hidden` with
+/// their index, and opens a menu of them. Returns the index of the item
+/// picked.
+fn overflow(
+    ctx: &mut Context,
+    layer: usize,
+    id: Id,
+    rect: Rect,
+    scale: f32,
+    hidden: &[(usize, BarItem)],
+) -> Option<usize> {
+    let (r, _) = bar_button(ctx, layer, id, rect, BarItem::Icon(Icon::ChevronsRight), scale, 1.0, true);
+    if r.clicked() && !ctx.popup_open(id) {
+        ctx.set_popup(id, true);
+    }
+    let mut picked = None;
+    popup(ctx, id, rect, 220.0, |ui| {
+        for &(i, item) in hidden {
+            let entry = match item {
+                BarItem::Icon(icon) => MenuItem::new(icon.name()).icon(icon),
+                BarItem::Text(t) => MenuItem::new(t),
+                BarItem::Search(t) => MenuItem::new(t).icon(Icon::Search),
+            };
+            if ui.add(entry).clicked {
+                picked = Some(i);
+            }
+        }
+    });
+    if picked.is_some() {
+        ctx.set_popup(id, false);
+    }
+    picked
 }
 
 fn lerp_rect(a: Rect, b: Rect, t: f32) -> Rect {

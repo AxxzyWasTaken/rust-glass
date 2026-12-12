@@ -206,7 +206,7 @@ impl Widget for TextEdit<'_> {
         let line = (font * 1.28).ceil();
         let h = if multi { line * self.rows as f32 + 22.0 } else { ui.ctx.theme.control_height };
         let w = self.width.unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
-        let mut r = ui.allocate_response(vec2(w, h), Sense::Drag);
+        let mut r = ui.allocate_response_min(vec2(w, h), vec2(w.min(80.0), h), Sense::Drag);
         let id = r.id;
         ui.ctx.focusable(id);
         let mut e: Edit = ui.ctx.get(id);

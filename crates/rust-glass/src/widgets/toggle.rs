@@ -53,7 +53,7 @@ impl Widget for Toggle<'_> {
         let fill_row = text.is_some() && !ui.is_horizontal();
         let tw = text.as_ref().map_or(0.0, |t| t.size.x + 12.0);
         let total = if fill_row { ui.available_width() } else { size.x + tw };
-        let rect = ui.allocate(vec2(total, size.y + 4.0));
+        let rect = ui.allocate_min(vec2(total, size.y + 4.0), vec2(size.x + tw, size.y + 4.0));
         let id = ui.next_id();
         let track = Rect::from_min_size(vec2(rect.max.x - size.x, rect.center().y - size.y * 0.5), size)
             .snap(ui.ctx.pixels_per_point);

@@ -23,14 +23,6 @@ const SONGS: [(&str, &str); 12] = [
     ("Halcyon", "Mira Holt"),
 ];
 
-const TABS: [(Icon, &str); 5] = [
-    (Icon::Home, "Home"),
-    (Icon::Grid, "New"),
-    (Icon::Wifi, "Radio"),
-    (Icon::Music, "Library"),
-    (Icon::Search, "Search"),
-];
-
 /// The song in the mini player.
 const NOW_PLAYING: usize = 2;
 
@@ -106,10 +98,17 @@ pub fn show(state: &mut State, marks: &mut Marks, covers: &[ImageId], ctx: &mut 
         state,
         ctx,
         &cover,
-        Rect::from_center_size(vec2(center_x, bottom - 104.0), vec2(452.0, 60.0)),
+        Rect::from_center_size(
+            vec2(center_x, bottom - 104.0),
+            vec2(452.0f32.min(sheet.width() - 28.0), 60.0),
+        ),
     );
     let tab_center = vec2(center_x, bottom - 31.0);
-    TabBar::new(&mut state.tab, &TABS).show_at(ctx, Id::new("player tabs"), tab_center);
+    TabBar::new(&mut state.tab, &super::MUSIC_TABS).max_width(sheet.width() - 28.0).show_at(
+        ctx,
+        Id::new("player tabs"),
+        tab_center,
+    );
     marks.set("player tab bar", Rect::from_center_size(tab_center, vec2(400.0, 62.0)));
 }
 
@@ -230,13 +229,23 @@ fn mini_player(state: &mut State, ctx: &mut Context, cover: &dyn Fn(usize) -> Im
         |ui| {
             let art = Rect::from_min_size(bar.min + vec2(14.0, 11.0), vec2(38.0, 38.0));
             ui.painter().image(art, 9.0, cover(NOW_PLAYING), rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
-            let text = Rect { min: vec2(art.max.x + 12.0, bar.min.y + 12.0), max: bar.max };
+            let controls = Rect { min: vec2(bar.max.x - 148.0, bar.min.y), max: bar.max };
+            // The song takes one line each, up to the controls.
+            let text =
+                Rect { min: vec2(art.max.x + 12.0, bar.min.y + 12.0), max: vec2(controls.min.x, bar.max.y) };
             ui.in_rect("song", text, |ui| {
                 ui.spacing = 0.0;
-                ui.strong(SONGS[NOW_PLAYING].0);
-                ui.caption(SONGS[NOW_PLAYING].1);
+                let room = ui.available_width();
+                let size = ui.ctx.theme.body_size;
+                let (title, artist) = (ui.surface.text_color(), ui.surface.secondary_color());
+                ui.styled_text(
+                    SONGS[NOW_PLAYING].0,
+                    TextStyle::new(size).weight(Weight::Semibold).truncate(room),
+                    title,
+                );
+                let caption = ui.ctx.theme.caption_size;
+                ui.styled_text(SONGS[NOW_PLAYING].1, TextStyle::new(caption).truncate(room), artist);
             });
-            let controls = Rect { min: vec2(bar.max.x - 148.0, bar.min.y), max: bar.max };
             ui.row_in_rect("controls", controls, |ui| {
                 ui.spacing = 4.0;
                 let play_pause = if state.playing { Icon::Pause } else { Icon::Play };

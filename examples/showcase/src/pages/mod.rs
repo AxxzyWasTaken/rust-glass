@@ -4,12 +4,12 @@ mod buttons;
 mod controls;
 mod feedback;
 pub mod inbox;
-mod lab;
 mod lists;
 mod menus;
 mod player;
 mod selection;
 mod settings;
+mod studio;
 mod text;
 mod windows;
 
@@ -33,7 +33,7 @@ pub enum Page {
     Windows,
     Lists,
     Settings,
-    Lab,
+    Studio,
 }
 
 impl Page {
@@ -49,7 +49,7 @@ impl Page {
         Page::Windows,
         Page::Lists,
         Page::Settings,
-        Page::Lab,
+        Page::Studio,
     ];
 
     /// Icon and title of every page, for the sidebar.
@@ -65,7 +65,7 @@ impl Page {
         (Icon::Window, "Windows & Sheets"),
         (Icon::Grid, "Lists & Drag"),
         (Icon::Gear, "Settings"),
-        (Icon::Palette, "Material Lab"),
+        (Icon::Palette, "Glass Studio"),
     ];
 
     pub fn title(self) -> &'static str {
@@ -96,7 +96,7 @@ pub struct State {
     pub marks: Marks,
     player: player::State,
     pub inbox: inbox::State,
-    buttons: buttons::State,
+    pub buttons: buttons::State,
     controls: controls::State,
     selection: selection::State,
     text: text::State,
@@ -105,7 +105,7 @@ pub struct State {
     windows: windows::State,
     lists: lists::State,
     settings: settings::State,
-    pub lab: lab::State,
+    pub studio: studio::State,
 }
 
 impl Default for State {
@@ -125,7 +125,7 @@ impl Default for State {
             windows: Default::default(),
             lists: Default::default(),
             settings: Default::default(),
-            lab: Default::default(),
+            studio: Default::default(),
         }
     }
 }
@@ -136,7 +136,7 @@ pub fn show(app: &mut Showcase, ctx: &mut Context, info: &FrameInfo, area: Rect)
     match app.page {
         Page::Player => player::show(&mut state.player, &mut state.marks, &app.covers, ctx, area),
         Page::Inbox => inbox::show(&mut state.inbox, &mut state.marks, ctx, area, app.phone),
-        Page::Lab => lab::show(&mut state.lab, ctx, info, area),
+        Page::Studio => studio::show(&mut state.studio, &mut app.appearance, ctx, info, area),
         page => scrolling_page(state, ctx, area, page),
     }
     windows::overlays(&mut state.windows, ctx, area, app.page == Page::Windows);
@@ -173,7 +173,7 @@ fn scrolling_page(state: &mut State, ctx: &mut Context, area: Rect, page: Page) 
                 Page::Windows => windows::show(&mut state.windows, marks, ui),
                 Page::Lists => lists::show(&mut state.lists, marks, ui),
                 Page::Settings => settings::show(&mut state.settings, ui),
-                Page::Player | Page::Inbox | Page::Lab => {}
+                Page::Player | Page::Inbox | Page::Studio => {}
             }
         });
     });
@@ -181,7 +181,7 @@ fn scrolling_page(state: &mut State, ctx: &mut Context, area: Rect, page: Page) 
 
 /// The page title, on a soft shade so it reads over any wallpaper.
 fn page_title(ui: &mut Ui, title: &str) {
-    let style = TextStyle::new(ui.ctx.theme.title_size + 4.0).weight(Weight::Bold);
+    let style = TextStyle::new(ui.ctx.theme.title_size + 4.0).weight(Weight::Bold).wrap(ui.available_width());
     let layout = ui.layout_text(title, &style);
     let rect = ui.allocate(layout.size);
     let dark = ui.surface.darkness() > 0.5;
@@ -194,6 +194,15 @@ fn page_title(ui: &mut Ui, title: &str) {
 
 /// Blur of a page's content when it starts to appear, in points.
 const APPEAR_BLUR: f32 = 8.0;
+
+/// The tabs of the music app on the Player and Segments & Tabs pages.
+const MUSIC_TABS: [(Icon, &str); 5] = [
+    (Icon::Home, "Home"),
+    (Icon::Grid, "New"),
+    (Icon::Wifi, "Radio"),
+    (Icon::Music, "Library"),
+    (Icon::Search, "Search"),
+];
 
 /// A titled card, like [`rust_glass::prelude::section`], that comes into
 /// focus while its page appears. The page sets the opacity of the `Ui` as it

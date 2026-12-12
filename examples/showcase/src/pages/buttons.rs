@@ -4,11 +4,14 @@ use super::{Marks, hint, section};
 
 pub struct State {
     liked: bool,
+    /// Shows the last two buttons of the glass container.
+    pub more: bool,
+    spacing: f32,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { liked: true }
+        Self { liked: true, more: false, spacing: 16.0 }
     }
 }
 
@@ -73,6 +76,31 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
                 (Icon::Ellipsis, "More"),
             ])
             .show(ui);
+        });
+    });
+
+    section(ui, "Glass container", |ui| {
+        hint(
+            ui,
+            "Glass in one container forms a liquid neck once it comes closer than half the spacing. New buttons split off their neighbour, and the neck snaps with a ripple.",
+        );
+        let ((), rect) = ui.scope(|ui| {
+            GlassContainer::new("container demo").spacing(state.spacing).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(Button::icon_only(Icon::Pencil));
+                    ui.add(Button::icon_only(Icon::Copy));
+                    if state.more {
+                        ui.add(Button::icon_only(Icon::Share));
+                        ui.add(Button::icon_only(Icon::Trash));
+                    }
+                });
+            });
+        });
+        marks.set("glass container", rect);
+        ui.horizontal(|ui| {
+            ui.add(Toggle::new(&mut state.more).label("More"));
+            ui.label("Spacing");
+            ui.add(Slider::new(&mut state.spacing, 0.0..=40.0).width(200.0));
         });
     });
 

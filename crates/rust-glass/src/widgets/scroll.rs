@@ -44,6 +44,8 @@ struct State {
     axes: [Axis; 2],
     bar: Spring,
     last_move: f64,
+    /// The minimum of the content in the frame before.
+    content_min: Vec2,
 }
 
 impl Default for ScrollArea {
@@ -174,8 +176,27 @@ impl ScrollArea {
         let id = ui.make_id(self.id);
         let h = self.height.unwrap_or_else(|| ui.available_height());
         let w = self.width.unwrap_or_else(|| ui.available_width());
-        let view = ui.allocate(vec2(w, h));
         let mut s: State = ui.ctx.get(id);
+        // Along a scrolling axis the area needs room for a row; across it,
+        // what its content needed in the frame before.
+        let row = |size: f32| size.min(44.0);
+        let least = vec2(
+            if self.width.is_some() {
+                w
+            } else if self.x {
+                row(w)
+            } else {
+                s.content_min.x
+            },
+            if self.height.is_some() {
+                h
+            } else if self.y {
+                row(h)
+            } else {
+                s.content_min.y
+            },
+        );
+        let view = ui.allocate_min(vec2(w, h), least);
         let dt = ui.ctx.dt;
         let on = [self.x, self.y];
         let size = [w, h];
@@ -237,14 +258,15 @@ impl ScrollArea {
         let min = vec2(view.min.x - shown[0] + indent, view.min.y - shown[1] + self.inset_top);
         let visible = Rect::from_min_size(vec2(off[0], off[1]), view.size());
         let revealing = ui.ctx.reveal.is_some() && ui.ctx.reveal_rect.is_none();
-        let (out, used) = if self.x && !self.y {
+        let (out, used, content_min) = if self.x && !self.y {
             let body = Rect { min, max: vec2(min.x + 1.0e5, view.max.y - self.inset_bottom) };
-            ui.row_sized(id, body, |ui| f(ui, visible))
+            ui.row_measured(id, body, |ui| f(ui, visible))
         } else {
             let width = if self.x { self.content_width.unwrap_or(1.0e5) } else { column };
             let body = Rect { min, max: vec2(min.x + width, min.y + 1.0e5) };
-            ui.in_rect_sized(id, body, |ui| f(ui, visible))
+            ui.in_rect_measured(id, body, |ui| f(ui, visible))
         };
+        let content_min = content_min + vec2(0.0, self.inset_top + self.inset_bottom);
         ui.clip = old_clip;
         ui.mask = old_mask;
         // A widget inside got focus from the keyboard or a screen reader:
@@ -273,6 +295,10 @@ impl ScrollArea {
             }
         }
         let content = [used.x, used.y + self.inset_top + self.inset_bottom];
+        if (content_min - s.content_min).length() > 0.5 {
+            s.content_min = content_min;
+            ui.ctx.request_repaint();
+        }
         for a in 0..2 {
             if on[a] && (content[a] - s.axes[a].content).abs() > 0.5 {
                 s.axes[a].content = content[a];

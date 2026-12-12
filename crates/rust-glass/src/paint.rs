@@ -25,7 +25,8 @@ pub(crate) struct ShapeInst {
     pub kind: u32,
     pub mask: u32,
     pub power: f32,
-    pub pad: f32,
+    /// [`Corner::packed`].
+    pub corners: u32,
 }
 
 #[repr(C)]
@@ -38,7 +39,9 @@ pub(crate) struct MaskInst {
     pub feather: [f32; 4],
     /// Number of the mask this one is combined with. 0 is none.
     pub parent: u32,
-    pub pad: [u32; 3],
+    /// [`Corner::packed`].
+    pub corners: u32,
+    pub pad: [u32; 2],
 }
 
 #[repr(C)]
@@ -48,7 +51,8 @@ pub(crate) struct GShapeInst {
     pub half: [f32; 2],
     pub radius: [f32; 2],
     pub power: f32,
-    pub pad: f32,
+    /// [`Corner::packed`].
+    pub corners: u32,
     pub tint: [f32; 4],
 }
 
@@ -124,6 +128,22 @@ pub(crate) struct LayerList {
     order: Vec<(bool, u32, ImageId)>,
 }
 
+impl LayerList {
+    /// Adds an empty glass draw to the end of the layer and returns its
+    /// index, for a container to fill in later.
+    pub(crate) fn reserve_glass(&mut self) -> u32 {
+        let slot = self.glasses.len() as u32;
+        self.order.push((true, slot, ImageId(0)));
+        self.glasses.push((GlassInst::zeroed(), None));
+        slot
+    }
+
+    /// The image the shape at `index` is drawn with.
+    pub(crate) fn image_of(&self, index: u32) -> ImageId {
+        self.order.iter().rev().find(|o| !o.0 && o.1 == index).map_or(ImageId(0), |o| o.2)
+    }
+}
+
 /// Flattened frame, consumed by the renderer.
 #[derive(Default)]
 pub(crate) struct DrawData {
@@ -141,10 +161,37 @@ pub(crate) struct DrawData {
     pub quality: crate::gpu::Quality,
 }
 
+/// Glass painted inside a [`GlassContainer`](crate::widgets::container::GlassContainer),
+/// set aside until the container has seen all of it.
+pub(crate) struct Collected {
+    pub glass: Glass,
+    pub layer: usize,
+    /// Index into the layer's glass list, kept free for the result.
+    pub slot: u32,
+    pub clip: Rect,
+    pub mask: u32,
+    pub opacity: f32,
+    /// The union the glass joins, from [`Paint::collect`].
+    pub union: Option<u64>,
+    /// Index into the layer's shapes where the content painted after the
+    /// glass starts: its icon or label.
+    pub content: u32,
+}
+
+/// The glass of one open container, and the union its content paints into.
+#[derive(Default)]
+pub(crate) struct Collector {
+    pub items: Vec<Collected>,
+    pub union: Option<u64>,
+}
+
 #[derive(Default)]
 pub(crate) struct Paint {
     pub ppp: f32,
     pub layers: Vec<LayerList>,
+    /// Open glass containers, innermost last. Glass painted while one is open
+    /// goes to it instead of the draw list.
+    pub collect: Vec<Collector>,
     pub data: DrawData,
     /// Global material adjustments, from the theme.
     pub glass_tint: f32,
@@ -155,6 +202,7 @@ pub(crate) struct Paint {
 impl Paint {
     pub fn begin(&mut self, ppp: f32) {
         self.ppp = ppp;
+        self.collect.clear();
         for l in &mut self.layers {
             l.shapes.clear();
             l.glasses.clear();
@@ -183,6 +231,10 @@ impl Paint {
             for &(is_glass, idx, image) in &l.order {
                 if is_glass {
                     let (g, key) = l.glasses[idx as usize];
+                    // A slot a container left empty.
+                    if g.shape_count == 0 {
+                        continue;
+                    }
                     let index = d.glasses.len() as u32;
                     d.glasses.push(g);
                     let probe = match key {
@@ -284,11 +336,11 @@ impl Painter<'_> {
             kind: RRECT,
             mask: self.mask,
             power: 2.0,
-            pad: 0.0,
+            corners: 0,
         }
     }
 
-    fn push(&mut self, s: ShapeInst, image: ImageId) {
+    pub(crate) fn push(&mut self, s: ShapeInst, image: ImageId) {
         if self.hidden || (s.color[3] <= 0.0 && s.color2[3] <= 0.0) {
             return;
         }
@@ -308,6 +360,7 @@ impl Painter<'_> {
         let (rad, n) = corner.resolve(r.size());
         s.radius = [rad.x * self.paint.ppp, rad.y * self.paint.ppp];
         s.power = n;
+        s.corners = corner.packed();
     }
 
     /// Adds a mask and returns its number, for [`Painter::with_mask`]. Paint
@@ -317,7 +370,8 @@ impl Painter<'_> {
     /// The new mask is combined with the painter's current mask, so content a
     /// widget masks for itself still fades at the edge of a scroll area.
     pub fn add_mask(&mut self, rect: Rect, corner: impl Into<Corner>, invert: bool, feather: Feather) -> u32 {
-        let (rad, n) = corner.into().resolve(rect.size());
+        let corner = corner.into();
+        let (rad, n) = corner.resolve(rect.size());
         let s = self.paint.ppp;
         let f = feather;
         let m = MaskInst {
@@ -327,7 +381,8 @@ impl Painter<'_> {
             invert: invert as u32 as f32,
             feather: [f.left * s, f.top * s, f.right * s, f.bottom * s],
             parent: self.mask,
-            pad: [0; 3],
+            corners: corner.packed(),
+            pad: [0; 2],
         };
         self.paint.data.masks.push(m);
         self.paint.data.masks.len() as u32
@@ -551,10 +606,49 @@ impl Painter<'_> {
 
     /// Paints a glass element. It bends and blurs everything painted before
     /// it, on this layer and below.
+    ///
+    /// Inside a [`GlassContainer`](crate::widgets::container::GlassContainer)
+    /// the element is painted when the container ends, merged with the glass
+    /// near it.
     pub fn glass(&mut self, g: &Glass) {
         if self.hidden || g.presence <= 0.001 || g.shapes.is_empty() || self.opacity <= 0.001 {
             return;
         }
+        if let Some(c) = self.paint.collect.last_mut() {
+            let l = &mut self.paint.layers[self.layer];
+            let slot = l.reserve_glass();
+            c.items.push(Collected {
+                glass: g.clone(),
+                layer: self.layer,
+                slot,
+                clip: self.clip,
+                mask: self.mask,
+                opacity: self.opacity,
+                union: c.union,
+                content: l.shapes.len() as u32,
+            });
+            return;
+        }
+        if let Some(inst) = self.glass_inst(g) {
+            let l = &mut self.paint.layers[self.layer];
+            l.order.push((true, l.glasses.len() as u32, ImageId(0)));
+            l.glasses.push((inst, g.stat_key));
+        }
+    }
+
+    /// Paints `g` into a slot that [`Painter::glass`] kept free inside a
+    /// container.
+    pub(crate) fn glass_into(&mut self, slot: u32, g: &Glass) {
+        if self.hidden || g.presence <= 0.001 || g.shapes.is_empty() || self.opacity <= 0.001 {
+            return;
+        }
+        if let Some(inst) = self.glass_inst(g) {
+            self.paint.layers[self.layer].glasses[slot as usize] = (inst, g.stat_key);
+        }
+    }
+
+    /// Adds the shapes of `g` and returns its draw.
+    fn glass_inst(&mut self, g: &Glass) -> Option<GlassInst> {
         let s = self.paint.ppp;
         let m: &Material = &g.material;
         // The setting runs from clear over the preset to fully tinted.
@@ -566,7 +660,7 @@ impl Painter<'_> {
         let presence = g.presence * self.opacity;
         let start = self.paint.data.gshapes.len() as u32;
         let mut min_half = f32::MAX;
-        for sh in &g.shapes {
+        for sh in g.shapes.iter() {
             let size = sh.rect.size().max(Vec2::splat(0.5));
             let (rad, n) = sh.corner.resolve(size);
             let c = sh.rect.center();
@@ -579,7 +673,7 @@ impl Painter<'_> {
                 half: [size.x * 0.5 * s, size.y * 0.5 * s],
                 radius: [rad.x * s, rad.y * s],
                 power: n,
-                pad: 0.0,
+                corners: sh.corner.packed(),
                 tint: tint.to_array(),
             });
         }
@@ -657,8 +751,6 @@ impl Painter<'_> {
             pad: [0.0; 3],
             interior: [0.0; 4],
         };
-        let l = &mut self.paint.layers[self.layer];
-        l.order.push((true, l.glasses.len() as u32, ImageId(0)));
-        l.glasses.push((inst, g.stat_key));
+        Some(inst)
     }
 }

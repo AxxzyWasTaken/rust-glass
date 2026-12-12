@@ -53,7 +53,12 @@ impl<'a> MenuItem<'a> {
 impl Widget for MenuItem<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let w = ui.available_width();
-        let mut r = ui.allocate_response(vec2(w, 36.0), Sense::Click);
+        // The label, its shortcut and the room around them.
+        let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Medium);
+        let label = ui.text_min_width(self.label, &st);
+        let shortcut = ui.text_min_width(self.shortcut, &TextStyle::new(ui.ctx.theme.caption_size));
+        let least = vec2(label + shortcut + 64.0, 36.0);
+        let mut r = ui.allocate_response_min(vec2(w, 36.0), least, Sense::Click);
         ui.ctx.focusable(r.id);
         if let Some(n) = ui.access(r.id, Role::MenuItem, r.rect) {
             n.label(self.label);

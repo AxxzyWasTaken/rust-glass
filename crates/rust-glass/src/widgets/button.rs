@@ -159,13 +159,25 @@ impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let (h, font, icon_size, pad) = self.metrics(ui.ctx);
         let st = TextStyle::new(font).weight(Weight::Semibold);
-        let text = (!self.label.is_empty()).then(|| ui.layout_text(self.label, &st));
-        let tw = text.as_ref().map_or(0.0, |t| t.size.x);
+        let mut text = (!self.label.is_empty()).then(|| ui.layout_text(self.label, &st));
+        let mut tw = text.as_ref().map_or(0.0, |t| t.size.x);
         let gap = if self.icon.is_some() && text.is_some() { 7.0 } else { 0.0 };
         let iw = if self.icon.is_some() { icon_size } else { 0.0 };
         let w = if text.is_none() { h } else { (tw + gap + iw + pad * 2.0).max(self.min_width) };
         let w = self.width.unwrap_or(w);
-        let rect = ui.allocate(vec2(w, h));
+        // The label may end in an ellipsis after its first letter.
+        let least = match text {
+            Some(_) => ui.text_min_width(self.label, &st.truncate(0.0)) + gap + iw + pad * 2.0,
+            None => h,
+        };
+        let rect = ui.allocate_min(vec2(w, h), vec2(least.min(w), h));
+        // Given less than it asked for, the label ends in an ellipsis.
+        let room = rect.width() - gap - iw - pad * 2.0;
+        if text.is_some() && rect.width() + 1.0 < w {
+            let t = ui.layout_text(self.label, &st.truncate(room));
+            tw = t.size.x;
+            text = Some(t);
+        }
         let id = match self.id {
             Some(id) => id,
             None => ui.next_id(),
@@ -270,7 +282,7 @@ impl<'a> ButtonGroup<'a> {
         let h = ui.ctx.theme.control_height + 4.0;
         let cell = h + 4.0;
         let n = self.items.len() as f32;
-        let rect = ui.allocate(vec2(cell * n, h));
+        let rect = ui.allocate_fixed(vec2(cell * n, h));
         let id = ui.next_id();
         let mut clicked = None;
         let mut gels = Vec::with_capacity(self.items.len());
@@ -333,7 +345,7 @@ impl<'a> SplitButton<'a> {
         let d = 52.0;
         let gap = 12.0;
         let n = self.items.len();
-        let rect = ui.allocate(vec2(d + (d + gap) * n as f32, d));
+        let rect = ui.allocate_fixed(vec2(d + (d + gap) * n as f32, d));
         let id = ui.next_id();
         let mut open: bool = ui.ctx.get(id);
         let home = Rect::from_min_size(rect.min, Vec2::splat(d));
@@ -428,7 +440,7 @@ impl Ui<'_> {
     pub fn link(&mut self, label: &str) -> Response {
         let st = TextStyle::new(self.ctx.theme.body_size).weight(Weight::Medium);
         let l = self.layout_text(label, &st);
-        let r = self.allocate_response(l.size, Sense::Click);
+        let r = self.allocate_response_min(l.size, l.size, Sense::Click);
         if let Some(n) = self.access(r.id, Role::Link, r.rect) {
             n.label(label);
         }

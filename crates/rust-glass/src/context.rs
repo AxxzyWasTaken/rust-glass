@@ -323,6 +323,16 @@ pub struct Context {
     drawn: Vec<usize>,
     drag: Option<Drag>,
     morphs: HashMap<Id, Morph>,
+    /// Layouts with flexible items in this frame; the first `flex_used`
+    /// count, the rest keep their memory for the next frame.
+    pub(crate) flex_now: Vec<crate::ui::FlexLayout>,
+    flex_used: usize,
+    /// Containers placed in the window this frame, with the smallest size
+    /// their content takes: id, rectangle and minimum.
+    roots: Vec<(Id, Rect, Vec2)>,
+    /// The smallest window that keeps every container at its minimum, as
+    /// found at the end of the last frame.
+    min_window: Option<Vec2>,
 }
 
 /// A widget's state, with the frame and time it was last used.
@@ -406,6 +416,10 @@ impl Context {
             drawn: Vec::new(),
             drag: None,
             morphs: HashMap::new(),
+            flex_now: Vec::new(),
+            flex_used: 0,
+            roots: Vec::new(),
+            min_window: None,
         }
     }
 
@@ -421,6 +435,7 @@ impl Context {
         self.frame += 1;
         self.pixels_per_point = ppp;
         self.screen = Rect::from_min_size(Vec2::ZERO, size);
+        self.roots.clear();
         self.cursor = Cursor::Default;
         self.repaint = false;
         self.relayout = false;
@@ -548,6 +563,8 @@ impl Context {
     /// Ends the frame and builds the draw list. The window host and
     /// [`Headless`](crate::headless::Headless) call it for you.
     pub fn end_frame(&mut self) {
+        self.settle_flex();
+        self.settle_min_window();
         // A focused widget is revealed once. Give up on one that is not drawn.
         self.reveal = match self.reveal {
             Some(_) if self.reveal_rect.is_some() => None,
@@ -715,11 +732,141 @@ impl Context {
         (*used, *at) = (f, now);
         b.downcast_ref::<T>().cloned()
     }
-    /// Moves the state out, leaving nothing stored. Cheaper than [`Self::get`] for
-    /// large state. Put it back with [`Self::set`].
+    /// Starts the report of the layout `id`, which has flexible items, for
+    /// this frame and returns its index.
+    pub(crate) fn flex_layout(&mut self, id: Id) -> usize {
+        if self.flex_used == self.flex_now.len() {
+            self.flex_now.push(crate::ui::FlexLayout::default());
+        }
+        let now = &mut self.flex_now[self.flex_used];
+        now.id = id;
+        now.fixed = 0.0;
+        now.taken = 0.0;
+        now.items.clear();
+        self.flex_used += 1;
+        self.flex_used - 1
+    }
+
+    /// Keeps what each layout with flexible items measured, for the next
+    /// frame, and lays the frame out again where that changed.
+    fn settle_flex(&mut self) {
+        for i in 0..std::mem::take(&mut self.flex_used) {
+            let now = &self.flex_now[i];
+            let same = |m: &crate::ui::FlexLayout| (m.fixed - now.fixed).abs() < 0.5 && m.items == now.items;
+            let (f, t) = (self.frame, self.time);
+            match self.states.get_mut(&(now.id, TypeId::of::<crate::ui::FlexLayout>())) {
+                Some((b, used, at)) => {
+                    (*used, *at) = (f, t);
+                    let Some(m) = b.downcast_mut::<crate::ui::FlexLayout>() else { continue };
+                    if !same(m) {
+                        m.fixed = now.fixed;
+                        m.items.clone_from(&now.items);
+                        self.request_relayout();
+                    }
+                }
+                None => {
+                    let copy = now.clone();
+                    self.set(copy.id, copy);
+                    self.request_relayout();
+                }
+            }
+        }
+    }
+
+    /// Notes a container placed at `rect` in the window whose content needs
+    /// at least `min`, for [`Self::min_window_size`]. [`Panel`](crate::prelude::Panel)
+    /// and [`region`](crate::prelude::region) report themselves; call it for
+    /// containers of your own that follow the size of the window.
+    pub fn report_container(&mut self, id: Id, rect: Rect, min: Vec2) {
+        self.roots.push((id, rect, min));
+    }
+
+    /// Returns the smallest window that keeps every container reported this
+    /// frame at its minimum, so nothing goes out of them. The window takes
+    /// this as its minimum size unless
+    /// [`Options::min_size`](crate::Options::min_size) sets one. `None`
+    /// before any container was reported.
+    pub fn min_window_size(&self) -> Option<Vec2> {
+        self.min_window
+    }
+
+    /// Works out [`Self::min_window_size`]. How a container follows the
+    /// window is learned whenever the window changes size: how many points
+    /// its near edge moves and how many it grows per point of the window,
+    /// so a sidebar of a fixed width, a page beside it that grows and a bar
+    /// pinned to the bottom each get the right minimum. Before the first
+    /// change a container that ends within 32 points of the window's far
+    /// edge is taken to grow with it, and that guess always leaves the
+    /// window a little room to shrink.
+    fn settle_min_window(&mut self) {
+        #[derive(Clone, Copy, Default)]
+        struct Follow {
+            screen: Vec2,
+            near: Vec2,
+            size: Vec2,
+            /// Points the near edge moves and the size grows per point of
+            /// the window, per axis, once a change was seen.
+            moves: Vec2,
+            grows: Vec2,
+            known: [bool; 2],
+        }
+        if self.roots.is_empty() {
+            return;
+        }
+        let screen = self.screen.size();
+        let mut need = Vec2::ZERO;
+        for i in 0..self.roots.len() {
+            let (id, rect, min) = self.roots[i];
+            let key = id.with("follow");
+            let mut f: Follow = self.try_get(key).unwrap_or_default();
+            let size = rect.size();
+            for a in 0..2 {
+                let (s, old) = (screen[a], f.screen[a]);
+                if f.screen != Vec2::ZERO && (s - old).abs() >= 4.0 {
+                    f.known[a] = true;
+                    f.moves[a] = ((rect.min[a] - f.near[a]) / (s - old)).clamp(0.0, 1.0);
+                    f.grows[a] = ((size[a] - f.size[a]) / (s - old)).clamp(0.0, 1.0);
+                }
+                let at_least = if f.known[a] {
+                    // Its content fits in it, and it stays in the window.
+                    let (p, k) = (f.moves[a], f.grows[a]);
+                    let fits = if k > 0.01 { s - (size[a] - min[a]) / k } else { 0.0 };
+                    let inside = if p < 0.99 { (rect.min[a] + min[a] - p * s) / (1.0 - p) } else { 0.0 };
+                    fits.max(inside)
+                } else {
+                    let far = s - rect.max[a];
+                    let guess = if far <= 32.0 { s - (size[a] - min[a]) } else { rect.min[a] + min[a] };
+                    // Room to shrink a little, so the first resize shows
+                    // how the container follows the window.
+                    guess.min(s - 8.0)
+                };
+                need[a] = need[a].max(at_least.ceil());
+            }
+            if f.screen != screen {
+                for a in 0..2 {
+                    if f.screen == Vec2::ZERO || (screen[a] - f.screen[a]).abs() >= 4.0 {
+                        (f.screen[a], f.near[a], f.size[a]) = (screen[a], rect.min[a], size[a]);
+                    }
+                }
+            }
+            self.set(key, f);
+        }
+        self.min_window = Some(need);
+    }
+
+    /// Returns the state of type `T` stored for `id` without copying it.
+    pub(crate) fn peek<T: 'static>(&mut self, id: Id) -> Option<&T> {
+        let (f, now) = (self.frame, self.time);
+        let (b, used, at) = self.states.get_mut(&(id, TypeId::of::<T>()))?;
+        (*used, *at) = (f, now);
+        b.downcast_ref::<T>()
+    }
+    /// Moves the state out and leaves the default in its place. Cheaper than
+    /// [`Self::get`] for large state. Put it back with [`Self::set`], which
+    /// then costs no allocation.
     pub fn take<T: Default + 'static>(&mut self, id: Id) -> T {
-        match self.states.remove(&(id, TypeId::of::<T>())) {
-            Some((b, ..)) => b.downcast::<T>().map(|b| *b).unwrap_or_default(),
+        match self.states.get_mut(&(id, TypeId::of::<T>())) {
+            Some((b, ..)) => b.downcast_mut::<T>().map(std::mem::take).unwrap_or_default(),
             None => T::default(),
         }
     }

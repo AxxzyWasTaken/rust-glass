@@ -6,6 +6,7 @@ pub mod button;
 pub mod checkbox;
 pub mod collapsing;
 pub mod color_picker;
+pub mod container;
 pub mod dialog;
 pub mod drag_drop;
 pub mod image;

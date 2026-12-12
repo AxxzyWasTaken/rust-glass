@@ -36,7 +36,9 @@ impl<'a> Collapsing<'a> {
         }
         let mut s: State = ui.ctx.try_get(id).unwrap_or(State { open: self.open, h: 0.0 });
         let w = ui.available_width();
-        let rect = ui.allocate(vec2(w, 30.0));
+        let title =
+            ui.text_min_width(self.title, &TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Semibold));
+        let rect = ui.allocate_min(vec2(w, 30.0), vec2(title + 30.0, 30.0));
         let r = ui.interact(id, rect, Sense::Click);
         ui.ctx.focusable(id);
         if r.clicked {

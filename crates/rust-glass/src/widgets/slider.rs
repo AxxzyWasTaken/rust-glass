@@ -73,7 +73,7 @@ impl Widget for Slider<'_> {
         let track_h = 7.2 * k;
         let w = self.width.unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
         let h = (rest.y + 8.0 * k).max(ui.ctx.theme.control_height.min(32.0));
-        let mut r = ui.allocate_response(vec2(w, h), Sense::Drag);
+        let mut r = ui.allocate_response_min(vec2(w, h), vec2(w.min(80.0), h), Sense::Drag);
         ui.ctx.focusable(r.id);
         let (lo, hi) = (*self.range.start(), *self.range.end());
         let span = (hi - lo).max(1e-6);
@@ -248,7 +248,8 @@ impl Widget for DragValue<'_> {
         let text = format!("{:.*}{}", self.decimals, *self.value, self.suffix);
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Medium);
         let l = ui.layout_text(&text, &st);
-        let mut r = ui.allocate_response(vec2((l.size.x + 26.0).max(64.0), 30.0), Sense::Drag);
+        let size = vec2((l.size.x + 26.0).max(64.0), 30.0);
+        let mut r = ui.allocate_response_min(size, size, Sense::Drag);
         ui.ctx.focusable(r.id);
         if r.hovered || r.held {
             ui.ctx.cursor = Cursor::ResizeHorizontal;
@@ -295,7 +296,7 @@ impl<'a> Stepper<'a> {
 impl Widget for Stepper<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let size = vec2(92.0, 32.0);
-        let rect = ui.allocate(size);
+        let rect = ui.allocate_fixed(size);
         let id = ui.next_id();
         let mut res = ui.interact(id, rect, Sense::Hover);
         let mid = rect.center().x;

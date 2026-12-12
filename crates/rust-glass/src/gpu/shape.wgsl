@@ -12,7 +12,7 @@ struct Shape {
     kind: u32,
     mask: u32,
     power: f32,
-    pad: f32,
+    corners: u32,
 };
 
 @group(0) @binding(3) var<storage, read> shapes: array<Shape>;
@@ -140,7 +140,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
         }
         color = mix(s.color, s.color2, at);
     } else {
-        let d = sd_squircle(p - center, half, s.radius, s.power).x;
+        let d = sd_squircle(p - center, half, s.radius, s.power, s.corners).x;
         if (s.stroke > 0.0) {
             cov = edge_aa(abs(d + s.stroke * 0.5) - s.stroke * 0.5);
         } else if (s.soft > 0.0) {

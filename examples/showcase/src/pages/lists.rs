@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
 
@@ -36,14 +38,16 @@ impl Default for State {
 }
 
 pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
+    // One buffer for every label, so the page builds no strings per frame.
+    let mut name = String::with_capacity(32);
     section(ui, "Horizontal", |ui| {
         hint(ui, "Swipe sideways, or hold Shift while turning the wheel.");
         ScrollArea::horizontal().id("tiles").height(140.0).fade_sides(28.0, 28.0).show(ui, |ui| {
             for i in 0..24 {
-                let (name, top, bottom) = TILES[i % TILES.len()];
+                let (_, top, bottom) = TILES[i % TILES.len()];
                 let rect = ui.allocate(vec2(170.0, 118.0));
                 let style = TextStyle::new(15.0).weight(Weight::Semibold);
-                let label = ui.layout_text(&format!("{name} {}", i + 1), &style);
+                let label = ui.layout_text(tile_name(&mut name, i), &style);
                 let mut painter = ui.painter();
                 painter.shadow(rect.translate(vec2(0.0, 4.0)), 22.0, 14.0, Color::black(0.18));
                 painter.gradient(rect, 22.0, top, bottom, vec2(0.6, 1.0));
@@ -64,7 +68,8 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
                     ui.spacing = 0.0;
                     for column in 0..15 {
                         let rect = ui.allocate(vec2(86.0, 30.0));
-                        let name = format!("{}{}", (b'A' + column as u8) as char, row + 1);
+                        name.clear();
+                        let _ = write!(name, "{}{}", (b'A' + column as u8) as char, row + 1);
                         let label = ui.layout_text(&name, &TextStyle::new(13.0));
                         let (text, line) = (ui.surface.secondary_color(), ui.surface.separator_color());
                         let mut painter = ui.painter();
@@ -94,9 +99,12 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
                     let rect = ui.allocate(vec2(width, 32.0));
                     let (fill, text, secondary) =
                         (ui.surface.fill_color(), ui.surface.text_color(), ui.surface.secondary_color());
-                    let title = ui
-                        .layout_text(&format!("Row {}", i + 1), &TextStyle::new(14.0).weight(Weight::Medium));
-                    let code = ui.layout_text(&format!("#{:05X}", i * 7919 % 0xFFFFF), &TextStyle::new(13.0));
+                    name.clear();
+                    let _ = write!(name, "Row {}", i + 1);
+                    let title = ui.layout_text(&name, &TextStyle::new(14.0).weight(Weight::Medium));
+                    name.clear();
+                    let _ = write!(name, "#{:05X}", i * 7919 % 0xFFFFF);
+                    let code = ui.layout_text(&name, &TextStyle::new(13.0));
                     let mut painter = ui.painter();
                     if i % 2 == 0 {
                         painter.fill(rect, 9.0, fill);
@@ -155,6 +163,13 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
             state.boards[to].push(task);
         }
     });
+}
+
+/// Writes the name of tile `i` into `buf`.
+fn tile_name(buf: &mut String, i: usize) -> &str {
+    buf.clear();
+    let _ = write!(buf, "{} {}", TILES[i % TILES.len()].0, i + 1);
+    buf
 }
 
 /// A task card with a grip at its end.

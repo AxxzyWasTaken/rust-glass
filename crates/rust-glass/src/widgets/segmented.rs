@@ -72,13 +72,33 @@ impl Widget for Segmented<'_> {
         } else {
             natural.iter().cloned().fold(0.0, f32::max) * n as f32
         };
-        let w = self.width.unwrap_or(total).min(ui.available_width().max(60.0));
+        // The layout may offer less than the control asks for: the segments
+        // share what it gets, and labels that do not fit end in an ellipsis.
+        // Each label may end in an ellipsis after its first letter.
+        let least: f32 =
+            self.labels.iter().map(|l| ui.text_min_width(l, &loud.truncate(0.0)) + 24.0 * k).sum();
+        let size = vec2(self.width.unwrap_or(total), h);
+        let rect = ui.allocate_min(size, vec2(least.min(size.x), h));
+        let id = ui.next_id();
+        let mut r = ui.interact(id, rect, Sense::Drag);
+        let w = r.rect.width();
         let mut widths: Vec<f32> =
             if self.fit { natural.iter().map(|x| x * w / total).collect() } else { vec![w / n as f32; n] };
         if widths.is_empty() {
             widths.push(w);
         }
-        let mut r = ui.allocate_response(vec2(w, h), Sense::Drag);
+        let texts: Vec<_> = texts
+            .into_iter()
+            .enumerate()
+            .map(|(i, t)| {
+                let room = widths.get(i).copied().unwrap_or(w) - 12.0 * k;
+                if t.1.size.x <= room + 0.5 {
+                    return t;
+                }
+                let label = self.labels[i];
+                (ui.layout_text(label, &quiet.truncate(room)), ui.layout_text(label, &loud.truncate(room)))
+            })
+            .collect();
         ui.ctx.focusable(r.id);
         let rect = r.rect;
         let mut x = rect.min.x;

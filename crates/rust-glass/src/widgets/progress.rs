@@ -46,7 +46,7 @@ impl ProgressBar {
 impl Widget for ProgressBar {
     fn ui(self, ui: &mut Ui) -> Response {
         let w = ui.available_width().clamp(60.0, 460.0);
-        let r = ui.allocate_response(vec2(w, self.height), Sense::Hover);
+        let r = ui.allocate_response_min(vec2(w, self.height), vec2(60.0, self.height), Sense::Hover);
         if let Some(n) = ui.access(r.id, Role::ProgressIndicator, r.rect) {
             n.numeric(self.value.clamp(0.0, 1.0) as f64, 0.0, 1.0, None);
         }
@@ -130,7 +130,7 @@ const MIN_GAUGE_LABEL: f32 = 7.0;
 
 impl Widget for Gauge<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let r = ui.allocate_response(Vec2::splat(self.size), Sense::Hover);
+        let r = ui.allocate_response_min(Vec2::splat(self.size), Vec2::splat(self.size), Sense::Hover);
         if let Some(n) = ui.access(r.id, Role::Meter, r.rect) {
             n.label(self.label).numeric(self.value.clamp(0.0, 1.0) as f64, 0.0, 1.0, None);
         }
@@ -198,7 +198,7 @@ impl Spinner {
 
 impl Widget for Spinner {
     fn ui(self, ui: &mut Ui) -> Response {
-        let r = ui.allocate_response(Vec2::splat(self.size), Sense::Hover);
+        let r = ui.allocate_response_min(Vec2::splat(self.size), Vec2::splat(self.size), Sense::Hover);
         let t = ui.ctx.time as f32;
         let c = ui.surface.text_color();
         let n = 8;

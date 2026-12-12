@@ -2,14 +2,6 @@ use rust_glass::prelude::*;
 
 use super::{Marks, hint, section};
 
-const TABS: [(Icon, &str); 5] = [
-    (Icon::Home, "Home"),
-    (Icon::Grid, "New"),
-    (Icon::Wifi, "Radio"),
-    (Icon::Music, "Library"),
-    (Icon::Search, "Search"),
-];
-
 #[derive(Default)]
 pub struct State {
     library: usize,
@@ -33,9 +25,13 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
     section(ui, "Tab bar", |ui| {
         hint(ui, "Drag across the bar. The selection lifts into a clear blob that stands out from it.");
         let space = ui.allocate(vec2(ui.available_width(), 96.0));
-        let center = vec2(space.min.x + 230.0, space.center().y);
+        let center = vec2(space.min.x + (space.width() * 0.5).min(230.0), space.center().y);
         if ui.clip.contains(center) {
-            TabBar::new(&mut state.tab, &TABS).show_at(ui.ctx, Id::new("demo tab bar"), center);
+            TabBar::new(&mut state.tab, &super::MUSIC_TABS).max_width(space.width()).show_at(
+                ui.ctx,
+                Id::new("demo tab bar"),
+                center,
+            );
             marks.set("tab bar", Rect::from_center_size(center, vec2(400.0, 62.0)));
         }
     });

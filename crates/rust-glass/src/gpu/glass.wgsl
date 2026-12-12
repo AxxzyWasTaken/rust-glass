@@ -71,7 +71,7 @@ struct GShape {
     half: vec2f,
     radius: vec2f,
     power: f32,
-    tint_a: f32,
+    corners: u32,
     tint: vec4f,
 };
 
@@ -119,10 +119,17 @@ struct Field {
 };
 
 // Union of the group's shapes with a smooth minimum, so nearby shapes merge
-// like drops of liquid.
+// like drops of liquid. The blend is widest where the outlines face each
+// other and falls to a plain union where they face the same way, so two
+// shapes bridge across the gap between them and keep the rest of their
+// outline: a narrow liquid neck instead of a swelling of both shapes.
+fn union_k(k: f32, na: vec2f, nb: vec2f) -> f32 {
+    return max(k * clamp(0.5 - 0.5 * dot(na, nb), 0.0, 1.0), 0.001);
+}
+
 fn field(start: u32, count: u32, k: f32, p: vec2f) -> Field {
     let s0 = gshapes[start];
-    let f0 = sd_squircle(p - s0.center, s0.half, s0.radius, s0.power);
+    let f0 = sd_squircle(p - s0.center, s0.half, s0.radius, s0.power, s0.corners);
     var f: Field;
     f.d = f0.x;
     f.n = f0.yz;
@@ -130,8 +137,8 @@ fn field(start: u32, count: u32, k: f32, p: vec2f) -> Field {
     f.half = min(s0.half.x, s0.half.y);
     for (var i = 1u; i < count; i++) {
         let s = gshapes[start + i];
-        let b = sd_squircle(p - s.center, s.half, s.radius, s.power);
-        let kk = max(k, 0.001);
+        let b = sd_squircle(p - s.center, s.half, s.radius, s.power, s.corners);
+        let kk = union_k(k, f.n, b.yz);
         let t = clamp(0.5 + 0.5 * (b.x - f.d) / kk, 0.0, 1.0);
         f.n = mix(b.yz, f.n, t);
         f.tint = mix(s.tint, f.tint, t);
@@ -144,13 +151,16 @@ fn field(start: u32, count: u32, k: f32, p: vec2f) -> Field {
 
 fn field_d(start: u32, count: u32, k: f32, p: vec2f) -> f32 {
     let s0 = gshapes[start];
-    var d = sd_squircle(p - s0.center, s0.half, s0.radius, s0.power).x;
+    let f0 = sd_squircle(p - s0.center, s0.half, s0.radius, s0.power, s0.corners);
+    var d = f0.x;
+    var n = f0.yz;
     for (var i = 1u; i < count; i++) {
         let s = gshapes[start + i];
-        let b = sd_squircle(p - s.center, s.half, s.radius, s.power).x;
-        let kk = max(k, 0.001);
-        let t = clamp(0.5 + 0.5 * (b - d) / kk, 0.0, 1.0);
-        d = mix(b, d, t) - kk * t * (1.0 - t);
+        let b = sd_squircle(p - s.center, s.half, s.radius, s.power, s.corners);
+        let kk = union_k(k, n, b.yz);
+        let t = clamp(0.5 + 0.5 * (b.x - d) / kk, 0.0, 1.0);
+        n = mix(b.yz, n, t);
+        d = mix(b.x, d, t) - kk * t * (1.0 - t);
     }
     return d;
 }

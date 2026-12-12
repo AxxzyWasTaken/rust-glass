@@ -31,14 +31,31 @@ impl Platform {
     }
 
     /// Returns where the primary button of a dialog goes. Windows puts it
-    /// first, as in WinUI's `ContentDialog`. macOS follows Apple's guidelines
-    /// and Linux the GNOME guidelines, which both put it last.
-    pub const fn button_order(self) -> ButtonOrder {
+    /// first, as in WinUI's `ContentDialog`, and macOS last, as in Apple's
+    /// guidelines. On Linux it follows the desktop the app runs in: first in
+    /// a KDE Plasma session, as Qt's `KdeLayout` does, and last everywhere
+    /// else, as in the GNOME guidelines. The desktop comes from
+    /// `XDG_CURRENT_DESKTOP` and `KDE_FULL_SESSION`.
+    pub fn button_order(self) -> ButtonOrder {
         match self {
             Platform::Windows => ButtonOrder::PrimaryFirst,
-            Platform::MacOs | Platform::Linux => ButtonOrder::PrimaryLast,
+            Platform::MacOs => ButtonOrder::PrimaryLast,
+            Platform::Linux => {
+                let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
+                let kde_session = std::env::var_os("KDE_FULL_SESSION").is_some();
+                linux_button_order(desktop.as_deref(), kde_session)
+            }
         }
     }
+}
+
+/// The button order of a Linux desktop, from the value of
+/// `XDG_CURRENT_DESKTOP`, a list of names separated by colons, and whether
+/// `KDE_FULL_SESSION` is set.
+fn linux_button_order(desktop: Option<&str>, kde_session: bool) -> ButtonOrder {
+    let kde =
+        kde_session || desktop.is_some_and(|d| d.split(':').any(|name| name.eq_ignore_ascii_case("kde")));
+    if kde { ButtonOrder::PrimaryFirst } else { ButtonOrder::PrimaryLast }
 }
 
 /// The kind of input an app is made for. It decides how large the area is
@@ -76,7 +93,7 @@ impl Idiom {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ButtonOrder {
     /// The primary button comes first and the cancel button last, as on
-    /// Windows.
+    /// Windows and KDE.
     PrimaryFirst,
     /// The cancel button comes first and the primary button last, as on macOS
     /// and GNOME.
@@ -103,5 +120,15 @@ mod tests {
         let order: Vec<_> = ButtonOrder::PrimaryLast.layout(3).collect();
         assert_eq!(order, [0, 1, 2]);
         assert_eq!(ButtonOrder::PrimaryFirst.layout(1).collect::<Vec<_>>(), [0]);
+    }
+
+    #[test]
+    fn kde_puts_the_primary_button_first() {
+        assert_eq!(linux_button_order(Some("KDE"), false), ButtonOrder::PrimaryFirst);
+        assert_eq!(linux_button_order(Some("X-Cinnamon:kde"), false), ButtonOrder::PrimaryFirst);
+        assert_eq!(linux_button_order(None, true), ButtonOrder::PrimaryFirst);
+        assert_eq!(linux_button_order(Some("ubuntu:GNOME"), false), ButtonOrder::PrimaryLast);
+        assert_eq!(linux_button_order(Some("KDEish"), false), ButtonOrder::PrimaryLast);
+        assert_eq!(linux_button_order(None, false), ButtonOrder::PrimaryLast);
     }
 }

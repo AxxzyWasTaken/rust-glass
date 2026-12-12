@@ -17,12 +17,20 @@ use crate::widgets::thumb::{ThumbFlex, drag_target, load_thumb, store_thumb, thu
 pub struct TabBar<'a> {
     selected: &'a mut usize,
     tabs: &'a [(Icon, &'a str)],
+    max_width: f32,
 }
 
 impl<'a> TabBar<'a> {
     /// Creates a tab bar with an icon and a label per tab.
     pub fn new(selected: &'a mut usize, tabs: &'a [(Icon, &'a str)]) -> Self {
-        Self { selected, tabs }
+        Self { selected, tabs, max_width: f32::INFINITY }
+    }
+
+    /// Keeps the bar at most `width` points wide: the tabs move closer
+    /// together when there is less room than the bar takes on a phone.
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.max_width = width;
+        self
     }
 
     /// Shows the bar centered on `center`, above the content. Returns `true`
@@ -31,9 +39,10 @@ impl<'a> TabBar<'a> {
         let n = self.tabs.len().max(1);
         // Neighbouring selections overlap a little, as the pill is wider than
         // the distance between tabs.
-        let pitch = 77.0;
-        let pill = vec2(86.0, 54.0);
         let pad = 4.0;
+        let squeezed = (self.max_width - 86.0 - pad * 2.0) / (n - 1).max(1) as f32;
+        let pitch = 77.0f32.min(squeezed.max(44.0));
+        let pill = vec2(86.0f32.min(pitch + 9.0), 54.0);
         let blob = vec2(112.0, 77.0);
         let size = vec2(pitch * (n - 1) as f32, 0.0) + pill + Vec2::splat(pad * 2.0);
         let bar = Rect::from_center_size(center, size).snap(ctx.pixels_per_point);
