@@ -116,6 +116,9 @@ struct Field {
     n: vec2f,
     tint: vec4f,
     half: f32,
+    // How fast `d` changes, 1 away from blends. Where two outlines that face
+    // each other blend it falls to 0 half way between them.
+    slope: f32,
 };
 
 // Union of the group's shapes with a smooth minimum, so nearby shapes merge
@@ -144,6 +147,11 @@ fn field(start: u32, count: u32, k: f32, p: vec2f) -> Field {
         f.tint = mix(s.tint, f.tint, t);
         f.half = mix(min(s.half.x, s.half.y), f.half, t);
         f.d = mix(b.x, f.d, t) - kk * t * (1.0 - t);
+    }
+    f.slope = 1.0;
+    if (count > 1u) {
+        // The mix of the normals is the gradient of the blended distance.
+        f.slope = min(length(f.n), 1.0);
     }
     f.n = f.n / max(length(f.n), 1e-4);
     return f;
@@ -300,7 +308,12 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
 
     var out = under;
     if (cov > 0.0) {
-        let depth = max(-d, 0.0);
+        // The blended distance grows more slowly than the real one inside a
+        // neck, and its direction flips in the middle. Divided by its slope
+        // it is the real distance to first order, so the bend runs out before
+        // the direction flips.
+        let inside = -d / max(f.slope, 0.02);
+        let depth = max(inside, 0.0);
         let op = g.opacity;
 
         // Virtual light in element space.
@@ -330,8 +343,14 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
             var sum = vec3f(0.0);
             var wsum = vec3f(0.0);
             let rr = max(select(blur, 0.0, blur < 1.2), min(foot * 0.09, 2.0));
-            // Wide rainbows need more steps to stay smooth.
-            let steps = select(8, 16, abs(corner) > 0.1);
+            // Wide rainbows need more steps to stay smooth: one for every
+            // pixel and a half they spread over, in powers of two.
+            var steps = select(8, 16, abs(corner) > 0.1);
+            let most = select(64, 16, G.quality > 0.5);
+            let wide = abs(shift * dispersion) * 1.34;
+            while (f32(steps) < wide && steps < most) {
+                steps *= 2;
+            }
             for (var i = 0; i < steps; i++) {
                 let t = (f32(i) + 0.5) / f32(steps);
                 // Wavelength and sub pixel depth run through different orders.
@@ -388,7 +407,7 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
         // are soft profiles of the signed distance, so they stay even around
         // corners. The rim is where rays turn the most, so the dark line takes
         // the color of the whole body behind it.
-        let sd = -d;
+        let sd = inside;
         let edge = gauss(max(sd - 0.18 * G.ppp, 0.0) / max(0.40 * G.ppp, 0.7));
         var line_k = 0.0;
         var line_c = vec3f(0.0);

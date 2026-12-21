@@ -161,3 +161,76 @@ fn frames_drawn_in_part_match_frames_drawn_in_full() {
     let differ = partial.chunks(4).zip(full.chunks(4)).filter(|(a, b)| a[..3] != b[..3]).count();
     assert_eq!(differ, 0, "{differ} pixels differ between the frame drawn in part and in full");
 }
+
+/// One glass element over a background that `paint` draws.
+struct Over<P: Fn(&mut Context), G: Fn() -> Glass> {
+    paint: P,
+    glass: G,
+}
+
+impl<P: Fn(&mut Context), G: Fn() -> Glass> App for Over<P, G> {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        (self.paint)(ctx);
+        let screen = ctx.screen;
+        let glass = (self.glass)();
+        region(ctx, "page", screen, |ui| ui.painter().glass(&glass));
+    }
+}
+
+/// Glass that only bends, so a test sees nothing but the bend.
+fn bend(refraction: f32, depth: f32, dispersion: f32) -> Material {
+    Material { refraction, depth, dispersion, ..Material::blur(0.0) }
+}
+
+/// The green of the pixels from `x0` to `x1` in row `y` of a 320 wide frame.
+fn row(host: &Headless, y: usize, x0: usize, x1: usize) -> Vec<i32> {
+    let p = host.pixels();
+    (x0..x1).map(|x| p[(y * 320 + x) * 4 + 1] as i32).collect()
+}
+
+fn largest_step(row: &[i32]) -> i32 {
+    row.windows(2).map(|w| (w[1] - w[0]).abs()).max().unwrap_or(0)
+}
+
+#[test]
+fn the_bend_is_smooth_through_the_neck_of_two_drops() {
+    let Some(mut host) = host() else { return };
+    // Two drops joined by a neck, over a gradient from left to right. The
+    // directions of the two sides cancel out in the middle of the neck.
+    let mut app = Over {
+        paint: |ctx: &mut Context| {
+            let r = ctx.screen;
+            ctx.background().gradient(r, 0.0, Color::BLACK, Color::WHITE, vec2(1.0, 0.0));
+        },
+        glass: || {
+            let drop = |x| GlassShape::new(Rect::from_center_size(vec2(x, 120.0), vec2(100.0, 100.0)), 50.0);
+            Glass::group([drop(98.0), drop(222.0)], bend(40.0, 40.0, 0.0)).fuse(80.0)
+        },
+    };
+    host.step(&mut app, 1.0 / 60.0, &[]);
+    for y in [114, 120, 126] {
+        let step = largest_step(&row(&host, y, 120, 200));
+        assert!(step < 14, "the picture jumps by {step} in row {y} of the neck");
+    }
+}
+
+#[test]
+fn a_wide_rainbow_has_no_steps() {
+    let Some(mut host) = host() else { return };
+    // A white bar behind an edge that spreads its colors over many pixels.
+    let mut app = Over {
+        paint: |ctx: &mut Context| {
+            let r = ctx.screen;
+            let mut p = ctx.background();
+            p.fill(r.expand(64.0), 0.0, Color::BLACK);
+            p.fill(Rect::from_min_size(vec2(130.0, 0.0), vec2(190.0, 240.0)), 0.0, Color::WHITE);
+        },
+        glass: || {
+            let r = Rect::from_min_size(vec2(20.0, 20.0), vec2(280.0, 200.0));
+            Glass::new(r, Corner::Radius(10.0), bend(120.0, 90.0, 0.5))
+        },
+    };
+    host.step(&mut app, 1.0 / 60.0, &[]);
+    let step = largest_step(&row(&host, 120, 22, 60));
+    assert!(step < 28, "the rainbow has a step of {step}");
+}
