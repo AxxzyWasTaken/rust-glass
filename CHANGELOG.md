@@ -64,6 +64,10 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- Breaking: `Material::range_slope`, how fast the brightness of glass follows its backdrop in the light and the dark appearance. A slope of 0 fills the range evenly, as `light_range` and `dark_range` did before.
+- Regular and thick glass show the colors iOS 27 shows, measured on 13 colors behind its bars and menus: brightness is remapped along a soft curve and color passes through at full strength, so dark glass follows what is behind it. A test pins the measured colors. `Material::saturation` scales the color that passes through, with 1 as full strength.
+- The edge of regular glass follows iOS 27: a bright line right on the outline, equal at the top and bottom, and a thin darker line on the sides. The held blob of a tab bar has that side line too, in light and dark.
+- The upper half of the `Theme::glass_tint` slider compresses highlights and color, and the lower half changes only the blur, as the transparency setting of iOS 27 does.
 - Breaking: `Options::min_size` is an `Option`, `None` by default, which takes the minimum size from the content. `Some((width, height))` sets a fixed minimum as before.
 - `Ui::allocate` counts only the height of a widget towards the minimum of its layout, so a widget that fills the width it is offered never holds the window at its size.
 - The showcase opens on the Ribbons wallpaper and takes its minimum window size from its pages. Four photo wallpapers from Unsplash join the drawn ones: Violet, Pastel, Lenses and Prism, at 3840 by 2160, credited in `examples/showcase/wallpapers/CREDITS.md`. `--capture` renders Glass Studio on each of them.
@@ -106,6 +110,13 @@ All notable changes are listed here. Format: Keep a Changelog.
 - Breaking: `Corner` has new variants, `Corner::Exact` and `Corner::Each`, so a `match` on it needs arms for them.
 
 ### Fixed
+- The keyboard stays inside an open alert, sheet or context menu with a preview, and focus returns to the control that opened it. Tab, Enter and Space reached the controls behind it.
+- Content pulled past the end of a scroll area returns at the same speed at any refresh rate; it came back about three times as fast at 240 Hz as at 60. The press glow and the throw of a dropped item follow time in the same way.
+- A tooltip draws no frames while it waits to appear.
+- The overflow menu of a bar takes over the glass of its button, which was drawn under it as well.
+- Text is laid out again when `TextEngine::sans` or `TextEngine::mono` changes.
+- A glyph larger than the whole atlas is left out; it emptied the atlas in every frame and kept the window drawing.
+- Closed popups are forgotten, so popups with ids made at run time take no memory after they close.
 - The bend of glass runs out smoothly in the middle of a neck between two merging shapes, where a fine swirl showed at strong refraction: the blended distance is corrected by its slope.
 - Wide rainbows at the edge of glass take up to 64 steps instead of 8, one for every pixel and a half they spread over, so strong dispersion over sharp edges is smooth. Narrow ones cost the same as before.
 - A sheet `within` an area dims only that area. The dimming reached 64 points past it, over a sidebar next to it.

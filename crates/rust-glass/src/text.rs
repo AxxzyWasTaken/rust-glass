@@ -380,7 +380,8 @@ impl TextEngine {
         text.hash(&mut h);
         st.size.to_bits().hash(&mut h);
         st.weight.hash(&mut h);
-        st.mono.hash(&mut h);
+        // The families are public, so an app may change them at any time.
+        if st.mono { &self.mono } else { &self.sans }.hash(&mut h);
         st.wrap.map(f32::to_bits).hash(&mut h);
         st.align.hash(&mut h);
         st.truncate.map(f32::to_bits).hash(&mut h);
@@ -548,9 +549,12 @@ impl TextEngine {
             self.grow_atlas();
             place = self.shelf.allocate(w, h);
         }
-        let size = if color { SPRITE_ATLAS_SIZE } else { self.atlas_size } as f32;
+        let side = if color { SPRITE_ATLAS_SIZE } else { self.atlas_size };
+        let size = side as f32;
         let Some((x, y)) = place else {
-            self.full = true;
+            // Starting over makes room, except for a glyph larger than the
+            // whole atlas, which would start it over in every frame.
+            self.full |= w + 2 <= side && h + 2 <= side;
             return None;
         };
         self.uploads.push(AtlasUpload { color, x, y, w, h, data });
@@ -589,6 +593,31 @@ impl TextEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_font_family_lays_text_out_again() {
+        let mut t = TextEngine::new();
+        let style = TextStyle::new(16.0);
+        let before = t.layout("Hello glass", &style);
+        t.sans = "a family that is not installed".into();
+        let after = t.layout("Hello glass", &style);
+        assert!(!Rc::ptr_eq(&before, &after));
+    }
+
+    #[test]
+    fn a_glyph_larger_than_the_atlas_does_not_start_it_over() {
+        let mut t = TextEngine::new();
+        t.begin_frame(1.0, 0.0);
+        let side = SPRITE_ATLAS_SIZE;
+        assert!(t.insert(true, side, side, vec![0; (side * side * 4) as usize], Vec2::ZERO).is_none());
+        assert!(!t.full);
+        // One that fits does, once the atlas has no room left.
+        let half = side - 10;
+        for _ in 0..2 {
+            t.insert(true, half, half, Vec::new(), Vec2::ZERO);
+        }
+        assert!(t.full);
+    }
 
     #[test]
     fn caret_and_hit_agree() {

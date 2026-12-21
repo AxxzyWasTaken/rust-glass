@@ -13,6 +13,13 @@ use crate::geometry::{Rect, Vec2, vec2};
 /// pixel at any scale.
 pub(crate) const POINTS: f32 = 0.01;
 
+/// The share of the way to a target that something covers in `dt` seconds
+/// when it covers `share` of it in a 60th of a second. It smooths a value the
+/// same way at any frame rate.
+pub(crate) fn follow(share: f32, dt: f32) -> f32 {
+    1.0 - (1.0 - share).powf(dt * 60.0)
+}
+
 /// How a spring moves, in the SwiftUI convention.
 ///
 /// `response` is the period of the undamped spring in seconds: smaller is

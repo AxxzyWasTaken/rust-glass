@@ -172,6 +172,9 @@ impl Sheet {
     fn grip(&self, ctx: &mut Context, s: &mut State, open: &mut bool, layer: usize, rect: Rect, area: Rect) {
         let id = self.id;
         let dim = ctx.interact(id.with("dim"), area, Rect::EVERYTHING, layer, Sense::Click);
+        if *open {
+            ctx.hold_focus(layer);
+        }
         ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
         let grip = Rect::from_min_size(rect.min, vec2(rect.width(), 34.0));
         let gr = ctx.interact(id.with("grip"), grip, Rect::EVERYTHING, layer, Sense::Drag);

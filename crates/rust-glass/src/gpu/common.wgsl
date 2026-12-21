@@ -25,8 +25,6 @@ struct Mask {
 @group(0) @binding(1) var<storage, read> masks: array<Mask>;
 @group(0) @binding(2) var samp: sampler;
 
-// Signed distance and outward normal of a rounded rectangle with continuous
-// curvature corners (a superellipse of exponent `n`). x = distance, yz = normal.
 // How much of the radius the corner of the quadrant of `p` keeps. `corners`
 // holds one byte per corner, top left to bottom left, with how much smaller
 // that corner is.
@@ -36,6 +34,8 @@ fn corner_share(p: vec2f, corners: u32) -> f32 {
     return select(select(k.x, k.y, right), select(k.w, k.z, right), p.y >= 0.0);
 }
 
+// Signed distance and outward normal of a rounded rectangle with continuous
+// curvature corners (a superellipse of exponent `n`). x = distance, yz = normal.
 fn sd_squircle(p: vec2f, half: vec2f, r_in: vec2f, n: f32, corners: u32) -> vec3f {
     let r = max(min(r_in * corner_share(p, corners), half), vec2f(0.001));
     let s = select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0));

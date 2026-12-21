@@ -388,6 +388,46 @@ fn content_behind_a_modal_is_out_of_reach() {
 }
 
 #[test]
+fn the_keyboard_stays_in_a_modal_and_returns_to_what_opened_it() {
+    let mut rig = Rig::new();
+    let (opened, behind) = (Cell::new(0), Cell::new(0));
+    let open = Cell::new(false);
+    let mut picked = Vec::new();
+    let mut ui = |ctx: &mut Context| {
+        let mut now = open.get();
+        page(ctx, |ui| {
+            if ui.button("Open").clicked() {
+                opened.set(opened.get() + 1);
+                now = true;
+            }
+            behind.set(behind.get() + ui.button("Behind").clicked() as u32);
+        });
+        picked.extend(alert(ctx, Id::new("a"), &mut now, "Title", "Message", &["Cancel", "OK"]));
+        open.set(now);
+    };
+    let key = |k: Key| [Event::Key(k)];
+    rig.idle(2, &mut ui);
+    rig.frame(&key(Key::Tab), &mut ui);
+    rig.frame(&key(Key::Enter), &mut ui);
+    rig.idle(40, &mut ui);
+    assert_eq!(opened.get(), 1);
+    // The button that opened the alert is below it now.
+    rig.frame(&key(Key::Enter), &mut ui);
+    assert_eq!((opened.get(), open.get()), (1, true));
+    // Tab only meets the two buttons of the alert.
+    for _ in 0..5 {
+        rig.frame(&key(Key::Tab), &mut ui);
+    }
+    rig.frame(&key(Key::Enter), &mut ui);
+    assert!(!open.get());
+    rig.idle(40, &mut ui);
+    // Back on the button that opened it.
+    rig.frame(&key(Key::Enter), &mut ui);
+    assert_eq!((opened.get(), behind.get(), open.get()), (2, 0, true));
+    assert_eq!(picked.len(), 1);
+}
+
+#[test]
 fn everything_comes_to_rest() {
     let mut rig = Rig::new();
     let (mut v, mut on, mut sel, mut tab) = (0.5, false, 0, 0);
@@ -1461,4 +1501,69 @@ fn the_target_or_its_preview_shows_in_every_frame() {
     rig.idle(60, &mut draw);
     assert!(!rig.ctx.wants_repaint());
     assert_eq!(missing.get(), 0, "frames with neither the target nor its preview");
+}
+
+/// How far a list is from its top after the wheel pulled it past it, every
+/// 30th of a second for a third of a second, at `rate` frames per second.
+fn pulled_past_the_top(rate: f64) -> Vec<f32> {
+    let mut ctx = Context::new();
+    let mut out = Vec::new();
+    let run = |ctx: &mut Context, t: f64, ev: &[Event]| {
+        let mut y = 0.0;
+        ctx.begin_frame(vec2(800.0, 600.0), 1.0, t, ev);
+        page(ctx, |ui| {
+            ScrollArea::new().height(200.0).show(ui, |ui| {
+                for i in 0..30 {
+                    let r = ui.label(&format!("Row {i}"));
+                    if i == 0 {
+                        y = r.rect.min.y;
+                    }
+                }
+            });
+        });
+        ctx.end_frame();
+        y
+    };
+    let mut rest = 0.0;
+    for i in 0..3 {
+        rest = run(&mut ctx, i as f64 / rate, &[Event::PointerMoved(vec2(100.0, 120.0))]);
+    }
+    let start = 3.0 / rate;
+    run(&mut ctx, start, &[Event::Scroll(vec2(0.0, 90.0))]);
+    let steps = (rate / 30.0) as usize;
+    for i in 1..=10 * steps {
+        let y = run(&mut ctx, start + i as f64 / rate, &[]);
+        if i % steps == 0 {
+            out.push(y - rest);
+        }
+    }
+    out
+}
+
+#[test]
+fn content_returns_from_the_end_alike_at_any_frame_rate() {
+    let slow = pulled_past_the_top(60.0);
+    assert!(slow.iter().any(|y| *y > 2.0), "it gives: {slow:?}");
+    for rate in [120.0, 240.0] {
+        let fast = pulled_past_the_top(rate);
+        for (a, b) in slow.iter().zip(&fast) {
+            assert!((a - b).abs() <= 2.0, "at {rate}: {fast:?} against {slow:?}");
+        }
+    }
+}
+
+#[test]
+fn a_tooltip_waits_without_drawing_frames() {
+    let mut rig = Rig::new();
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            ui.label("Rest here").on_hover_text(ui, "More about it");
+        })
+    };
+    rig.idle(3, &mut ui);
+    rig.frame(&[Event::PointerMoved(vec2(60.0, 58.0))], &mut ui);
+    rig.idle(2, &mut ui);
+    assert!(!rig.ctx.wants_repaint());
+    let wait = rig.ctx.repaint_deadline().expect("it wakes up to show the tooltip") - rig.t;
+    assert!(wait > 0.3 && wait < 0.46, "{wait}");
 }

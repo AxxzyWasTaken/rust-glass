@@ -4,7 +4,7 @@
 use std::any::Any;
 use std::hash::Hash;
 
-use crate::animation::{POINTS, Spring, SpringRect, Tuning};
+use crate::animation::{POINTS, Spring, SpringRect, Tuning, follow};
 use crate::context::{Cursor, Id, Order, Response, Sense};
 use crate::geometry::{Rect, Vec2, smoothstep, vec2};
 use crate::input::SLOP;
@@ -132,7 +132,7 @@ impl Ui<'_> {
             Some(at) => {
                 if grab.carried && dt > 0.0 {
                     let v = (at.center() - grab.shape.rect().center()) / dt;
-                    grab.velocity = grab.velocity.lerp(v, 0.35);
+                    grab.velocity = grab.velocity.lerp(v, follow(0.35, dt));
                 } else {
                     grab.velocity = Vec2::ZERO;
                 }

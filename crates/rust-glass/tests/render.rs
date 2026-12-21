@@ -264,3 +264,51 @@ fn a_sheet_dims_only_its_own_area() {
     );
     assert!(line[170..].iter().all(|v| *v < 240), "the area is not dimmed: {:?}", &line[160..180]);
 }
+
+/// The colors iOS 27 shows through its glass, read from screen recordings:
+/// Mail, Music, Safari and Maps. Each line is the content behind the glass
+/// and what the glass turns it into.
+#[test]
+fn glass_shows_the_colors_that_ios_27_shows() {
+    let Some(mut host) = host() else { return };
+    let (bar, sheet) = (Material::REGULAR, Material::THICK);
+    let cases = [
+        (bar, true, [0, 0, 0], [29, 29, 29]),
+        (bar, true, [11, 11, 11], [37, 37, 37]),
+        (bar, true, [26, 26, 26], [51, 51, 51]),
+        (bar, true, [63, 45, 62], [92, 70, 91]),
+        (bar, true, [242, 68, 116], [255, 71, 124]),
+        (bar, true, [137, 104, 218], [140, 107, 217]),
+        (bar, true, [97, 123, 142], [107, 129, 141]),
+        (bar, true, [221, 164, 0], [191, 139, 0]),
+        (sheet, true, [52, 71, 95], [65, 86, 111]),
+        (bar, false, [255, 255, 255], [248, 248, 248]),
+        (bar, false, [200, 200, 200], [229, 229, 229]),
+        (bar, false, [15, 15, 15], [129, 129, 129]),
+        (sheet, false, [22, 22, 22], [136, 136, 136]),
+    ];
+    let mut wrong = String::new();
+    for (material, dark, back, want) in cases {
+        let mut app = Over {
+            paint: move |ctx: &mut Context| {
+                let [r, g, b] = back.map(|v| v as f32 / 255.0);
+                let screen = ctx.screen;
+                ctx.background().fill(screen, 0.0, Color::rgb(r, g, b));
+            },
+            glass: move || {
+                let r = Rect::from_center_size(vec2(160.0, 120.0), vec2(200.0, 60.0));
+                let mut glass = Glass::new(r, Corner::Capsule, material);
+                glass.darkness = dark as u32 as f32;
+                glass
+            },
+        };
+        host.step(&mut app, 1.0 / 60.0, &[]);
+        let at = (120 * 320 + 160) * 4;
+        let got = &host.pixels()[at..at + 3];
+        let off = got.iter().zip(want).map(|(a, b)| (*a as i32 - b).abs()).max().unwrap_or(0);
+        if off > 12 {
+            wrong += &format!("{back:?} dark {dark}: {got:?}, iOS shows {want:?}\n");
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong}");
+}

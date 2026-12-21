@@ -1,7 +1,7 @@
 //! Press response shared by buttons and other controls: the surface swells and
 //! stretches towards the pointer.
 
-use crate::animation::{Spring, Spring2d, Tuning};
+use crate::animation::{Spring, Spring2d, Tuning, follow};
 use crate::context::{Context, Response};
 use crate::geometry::{Rect, Vec2, vec2};
 use crate::material::Glass;
@@ -84,7 +84,7 @@ impl PressEffect {
                 // Follows the finger a little, staying on the control.
                 let half = rest.size() * 0.5;
                 let to = (p - rest.center()).max(-half).min(half);
-                s.glow_at = s.glow_at.lerp(to, 0.25);
+                s.glow_at = s.glow_at.lerp(to, follow(0.25, dt));
             }
         }
         let glowing = s.glow.step(

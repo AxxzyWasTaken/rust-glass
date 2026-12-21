@@ -80,6 +80,9 @@ pub fn modal(ctx: &mut Context, id: Id, open: &mut bool, width: f32, f: impl FnO
     let layer = ctx.layer(id, Order::Modal);
     let screen = ctx.screen;
     ctx.interact(id.with("dim"), screen, Rect::EVERYTHING, layer, Sense::Click);
+    if *open {
+        ctx.hold_focus(layer);
+    }
     let h = s.h.max(80.0);
     let scale = lerp(1.16, 1.0, t);
     let r = Rect::from_center_size(screen.center(), vec2(width, h) * scale);

@@ -520,12 +520,15 @@ pub fn tooltip(ctx: &mut Context, id: Id, anchor: Rect, text: &str) {
     if ctx.input.down {
         return;
     }
-    let t = ((ctx.time - s.t - wait) / 0.16).clamp(0.0, 1.0) as f32;
+    let since = ctx.time - s.t - wait;
+    if since <= 0.0 {
+        // Nothing moves until the wait is over.
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(0.001 - since));
+        return;
+    }
+    let t = (since / 0.16).min(1.0) as f32;
     if t < 1.0 {
         ctx.request_repaint();
-    }
-    if t <= 0.0 {
-        return;
     }
     let l = ctx.text.layout(text, &TextStyle::new(12.0).weight(Weight::Medium));
     let size = l.size + vec2(22.0, 13.0);

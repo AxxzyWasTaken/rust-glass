@@ -31,6 +31,10 @@ pub struct ScrollArea {
     id: &'static str,
 }
 
+/// How fast content pulled past an end returns, as the rate of its decay per
+/// second.
+const RETURN: f32 = 47.0;
+
 #[derive(Clone, Copy, Default)]
 struct Axis {
     offset: Spring,
@@ -216,13 +220,14 @@ impl ScrollArea {
                 s.last_move = ui.ctx.time;
                 ui.ctx.add_scroll_energy(wheel[a] * 0.004);
             }
-            // Past the ends the target is pulled back, so it gives and returns.
-            let over = ax.target - ax.target.clamp(0.0, max[a]);
+            // Past the ends the target gives like rubber while the wheel
+            // turns, and returns at the same speed at any frame rate.
+            let end = ax.target.clamp(0.0, max[a]);
+            let over = ax.target - end;
             if over != 0.0 {
-                ax.target = ax.target.clamp(0.0, max[a]) + rubber_band(over, limit);
-                let back = (-dt * 11.0).exp();
-                let o = ax.target - ax.target.clamp(0.0, max[a]);
-                ax.target = ax.target.clamp(0.0, max[a]) + if o.abs() < 0.4 { 0.0 } else { o * back };
+                let over =
+                    if wheel[a] != 0.0 { rubber_band(over, limit) } else { over * (-dt * RETURN).exp() };
+                ax.target = end + if over.abs() < 0.4 { 0.0 } else { over };
                 ui.ctx.request_repaint();
             }
             if ax.offset.step_within(ax.target, Tuning::new(0.17, 1.0), dt, POINTS) {
@@ -309,7 +314,7 @@ impl ScrollArea {
         // Scroll bars.
         let recent = ui.ctx.time - s.last_move < 0.9;
         let mut engaged = false;
-        let mut bars = Vec::new();
+        let mut bars = [None; 2];
         for a in 0..2 {
             if !on[a] || max[a] <= 1.0 {
                 continue;
@@ -348,7 +353,7 @@ impl ScrollArea {
                 ax.offset.set(ax.target);
             }
             engaged |= r.hovered || r.held;
-            bars.push((a, r.id, r.hovered || r.held, start, len));
+            bars[a] = Some((a, r.id, r.hovered || r.held, start, len));
         }
         if s.bar.step((recent || engaged) as u32 as f32, Tuning::new(0.3, 1.0), dt) {
             ui.ctx.request_repaint();
@@ -359,7 +364,7 @@ impl ScrollArea {
         }
         let c = Color::black(0.38).lerp(Color::white(0.45), ui.surface.darkness());
         let alpha = s.bar.value;
-        for (a, bar_id, hot, start, len) in bars {
+        for (a, bar_id, hot, start, len) in bars.into_iter().flatten() {
             let wide = ui.ctx.animate_bool(bar_id.with("wide"), hot, Tuning::SNAP);
             let bw = 4.0 + 3.0 * wide;
             let i = self.bar_inset;

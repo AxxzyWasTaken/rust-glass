@@ -502,6 +502,9 @@ fn preview_menu(
     let t = k.min(1.0);
     // Nothing behind the menu takes input while it is shown.
     ctx.interact(id.with("block"), screen, Rect::EVERYTHING, layer, Sense::Hover);
+    if open {
+        ctx.hold_focus(layer);
+    }
 
     // The window behind dims and blurs.
     if !measuring {

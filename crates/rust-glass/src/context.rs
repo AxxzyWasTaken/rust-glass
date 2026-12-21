@@ -2,7 +2,7 @@
 //! measurements glass adapts to.
 
 use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use crate::accessibility::{Access, Action, LayerInfo, Node, Role};
@@ -304,7 +304,14 @@ pub struct Context {
     long_press_at: Option<f64>,
     pub(crate) focus: Option<Id>,
     focus_by_key: bool,
-    focus_list: Vec<Id>,
+    /// Widgets that take focus in this frame, with their layer.
+    focus_list: Vec<(Id, usize)>,
+    /// The layer of the last widget that asked for input.
+    input_layer: usize,
+    /// The layer that keeps the keyboard focus, see [`Self::hold_focus`].
+    focus_held: Option<usize>,
+    /// What had focus before a layer took hold of it.
+    focus_before: Option<Id>,
     focus_seen: bool,
     /// A widget that got focus from the keyboard or a screen reader and should
     /// be scrolled into view, with the frames left to find it.
@@ -318,7 +325,7 @@ pub struct Context {
     tilt: Vec2,
     scroll_energy: f32,
     toasts: Vec<crate::widgets::toast::ToastState>,
-    open_popups: HashMap<Id, bool>,
+    open_popups: HashSet<Id>,
     access: Access,
     drawn: Vec<usize>,
     drag: Option<Drag>,
@@ -403,6 +410,9 @@ impl Context {
             focus: None,
             focus_by_key: false,
             focus_list: Vec::new(),
+            input_layer: 0,
+            focus_held: None,
+            focus_before: None,
             focus_seen: false,
             reveal: None,
             reveal_rect: None,
@@ -413,7 +423,7 @@ impl Context {
             tilt: Vec2::ZERO,
             scroll_energy: 0.0,
             toasts: Vec::new(),
-            open_popups: HashMap::new(),
+            open_popups: HashSet::new(),
             access: Access::default(),
             drawn: Vec::new(),
             drag: None,
@@ -522,10 +532,12 @@ impl Context {
             self.drag = None;
             self.active = None;
         }
+        self.settle_focus();
         if self.input.take_key(Key::Tab) {
             self.move_focus(if self.input.modifiers.shift { -1 } else { 1 });
         }
         self.focus_list.clear();
+        self.focus_held = None;
         self.focus_seen = false;
 
         // The virtual light stays put, except for device tilt and a hint of
@@ -1016,6 +1028,7 @@ impl Context {
         if self.hidden > 0 {
             return Response::idle(id, rect, None);
         }
+        self.input_layer = layer;
         if self.reveal.is_some_and(|(wanted, _)| wanted == id) {
             self.reveal_rect = Some(rect);
         }
@@ -1072,7 +1085,7 @@ impl Context {
         if self.hidden > 0 {
             return;
         }
-        self.focus_list.push(id);
+        self.focus_list.push((id, self.input_layer));
         if self.access.on
             && let Some(n) = self.access.nodes.iter_mut().rev().find(|n| n.id == id)
         {
@@ -1092,18 +1105,52 @@ impl Context {
     pub fn shows_focus(&self, id: Id) -> bool {
         self.focus == Some(id) && self.focus_by_key
     }
+    /// Keeps the keyboard focus on `layer` and the layers above it. Something
+    /// that blocks the window below it calls this in every frame it is open,
+    /// so the keyboard reaches no more than the pointer does. What had focus
+    /// before gets it back afterwards.
+    pub(crate) fn hold_focus(&mut self, layer: usize) {
+        let above = |i: usize| (self.layers[i].order, self.layers[i].z, i);
+        if self.focus_held.is_none_or(|held| above(layer) > above(held)) {
+            self.focus_held = Some(layer);
+        }
+    }
+
+    /// Applies [`Self::hold_focus`] of the last frame: leaves only the widgets
+    /// in reach, and moves the focus off a widget below them or back to it.
+    fn settle_focus(&mut self) {
+        let Some(held) = self.focus_held else {
+            if let Some(before) = self.focus_before.take()
+                && self.focus.is_none()
+                && !self.input.pressed
+            {
+                self.focus = Some(before);
+            }
+            return;
+        };
+        let above = |i: usize| (self.layers[i].order, self.layers[i].z, i);
+        let floor = above(held);
+        if let Some(focus) = self.focus
+            && self.focus_list.iter().any(|&(id, layer)| id == focus && above(layer) < floor)
+        {
+            self.focus_before.get_or_insert(focus);
+            self.focus = None;
+        }
+        self.focus_list.retain(|&(_, layer)| above(layer) >= floor);
+    }
+
     fn move_focus(&mut self, dir: i32) {
         if self.focus_list.is_empty() {
             return;
         }
         let n = self.focus_list.len() as i32;
-        let at = self.focus.and_then(|f| self.focus_list.iter().position(|x| *x == f));
+        let at = self.focus.and_then(|f| self.focus_list.iter().position(|x| x.0 == f));
         let next = match at {
             Some(i) => (i as i32 + dir).rem_euclid(n),
             None if dir > 0 => 0,
             None => n - 1,
         };
-        self.focus = Some(self.focus_list[next as usize]);
+        self.focus = Some(self.focus_list[next as usize].0);
         self.focus_by_key = true;
         self.reveal = self.focus.map(|id| (id, 3));
     }
@@ -1240,7 +1287,7 @@ impl Context {
         }
         let mut n = Node::new(id, role, rect);
         n.layer = layer;
-        n.focusable = self.focus_list.contains(&id);
+        n.focusable = self.focus_list.iter().any(|f| f.0 == id);
         self.access.nodes.push(n);
         self.access.nodes.last_mut()
     }
@@ -1545,11 +1592,15 @@ impl Context {
 
     /// Returns `true` if the popup `id` is open.
     pub fn popup_open(&self, id: Id) -> bool {
-        self.open_popups.get(&id).copied().unwrap_or(false)
+        self.open_popups.contains(&id)
     }
     /// Opens or closes the popup `id`.
     pub fn set_popup(&mut self, id: Id, open: bool) {
-        self.open_popups.insert(id, open);
+        if open {
+            self.open_popups.insert(id);
+        } else {
+            self.open_popups.remove(&id);
+        }
         self.repaint = true;
     }
     /// Opens the popup `id` if it is closed, and closes it if it is open.

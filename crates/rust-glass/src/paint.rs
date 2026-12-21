@@ -97,11 +97,18 @@ pub(crate) struct GlassInst {
     pub glow: f32,
     pub glow_radius: f32,
     pub edge_sides: f32,
-    pub pad: [f32; 3],
+    pub face_slope: f32,
+    pub pad: [f32; 2],
     /// The inside of the body drawn at half resolution, in pixels. Set by the
     /// renderer; empty when the glass is drawn at full resolution.
     pub interior: [f32; 4],
 }
+
+/// What black and white turn into on fully tinted glass, and how much color
+/// it keeps. The dark numbers are measured on the settings page of iOS 27.
+const TINTED_LIGHT: (f32, f32) = (0.83, 0.99);
+const TINTED_DARK: (f32, f32) = (0.145, 0.42);
+const TINTED_COLOR: f32 = 0.42;
 
 const RRECT: u32 = 0;
 const GLYPH: u32 = 1;
@@ -756,7 +763,8 @@ impl Painter<'_> {
         // The setting runs from clear over the preset to fully tinted.
         let setting = self.paint.glass_tint.clamp(0.0, 1.0);
         let preset = crate::theme::Theme::DEFAULT_GLASS_TINT;
-        let frost = ((setting - preset) / (1.0 - preset)).max(0.0) * m.glass_tint_response;
+        let frost = crate::theme::tint_amount(setting) * m.glass_tint_response;
+        let more_blur = ((setting - preset) / (1.0 - preset)).max(0.0) * m.glass_tint_response;
         let clear = ((preset - setting) / preset).max(0.0) * m.glass_tint_response;
         let solid_ui = if self.paint.reduce_transparency { m.glass_tint_response } else { 0.0 };
         let presence = g.presence * self.opacity;
@@ -789,18 +797,19 @@ impl Painter<'_> {
         let d = g.darkness;
         let mut lo = lerp(m.light_range.0, m.dark_range.0, d);
         let mut hi = lerp(m.light_range.1, m.dark_range.1, d);
-        let solid = (solid_ui * 0.9).max(frost * 0.72);
-        let target = lerp(0.97, 0.13, d);
-        if m.tint.is_none() {
-            lo *= 1.0 - 0.05 * clear;
-            hi = lerp(hi, 1.0, 0.25 * clear);
-        }
-        // The frost setting moves from clear to fully tinted.
+        let mut slope = lerp(m.range_slope.0, m.range_slope.1, d);
+        // The setting moves towards fully tinted, reduced transparency almost
+        // to a solid surface.
         if m.tint.is_none() || m.tint_follow > 0.5 {
-            lo = lerp(lo, target, solid);
+            lo = lerp(lo, lerp(TINTED_LIGHT.0, TINTED_DARK.0, d), frost);
+            hi = lerp(hi, lerp(TINTED_LIGHT.1, TINTED_DARK.1, d), frost);
+            slope *= 1.0 - frost;
+            let solid = solid_ui * 0.9;
+            lo = lerp(lo, lerp(0.97, 0.13, d), solid);
             hi = lerp(hi, lerp(1.0, 0.18, d), solid);
+            slope *= 1.0 - solid;
         }
-        let blur = m.blur * (1.0 + frost * 1.5) * (1.0 - 0.62 * clear) + 12.0 * solid_ui;
+        let blur = m.blur * (1.0 + more_blur * 1.5) * (1.0 - 0.62 * clear) + 12.0 * solid_ui;
         let bounds = g.bounds();
         let grow = m.shadow_radius * 2.0 + m.shadow_y.abs() + 3.0;
         let shadow = (m.shadow * (1.0 + g.shadow_boost)).min(0.6);
@@ -829,7 +838,7 @@ impl Painter<'_> {
             opacity: presence,
             face_lo: lo,
             face_hi: hi,
-            saturation: m.saturation,
+            saturation: m.saturation * lerp(1.0, TINTED_COLOR, frost),
             light_bend: g.light_bend,
             rim: (m.rim * lerp(1.0, 0.72, d)).min(1.0),
             rim_width: m.rim_width * s.max(1.0),
@@ -850,7 +859,8 @@ impl Painter<'_> {
             glow: glow * presence,
             glow_radius: glow_radius * s,
             edge_sides: m.edge_sides,
-            pad: [0.0; 3],
+            face_slope: slope,
+            pad: [0.0; 2],
             interior: [0.0; 4],
         };
         Some(inst)

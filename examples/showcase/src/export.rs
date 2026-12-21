@@ -55,6 +55,8 @@ pub const GROUPS: &[(&str, &[Field])] = &[
             "Light ceiling" light_range.1 => 0.0..1.0,
             "Dark floor" dark_range.0 => 0.0..1.0,
             "Dark ceiling" dark_range.1 => 0.0..1.0,
+            "Light slope" range_slope.0 => 0.0..2.0,
+            "Dark slope" range_slope.1 => 0.0..2.0,
             "Tint follows" tint_follow => 0.0..1.0,
             "Tint setting" glass_tint_response => 0.0..1.0,
         ],
@@ -403,8 +405,8 @@ mod tests {
             (f.set)(&mut m, v);
         }
         let lines = material_lines(&m, &Material::REGULAR, "");
-        // The two pairs come out as one line each, and the tint is left.
-        let numbers = GROUPS.iter().map(|g| g.1.len()).sum::<usize>() - 2;
+        // The three pairs come out as one line each, and the tint is left.
+        let numbers = GROUPS.iter().map(|g| g.1.len()).sum::<usize>() - 3;
         assert_eq!(lines.lines().count(), numbers);
         // Every field is named here, so a new one does not compile until it
         // has a slider above and a line in this list.
@@ -422,6 +424,7 @@ mod tests {
             magnify: _,
             light_range: _,
             dark_range: _,
+            range_slope: _,
             saturation: _,
             rim: _,
             rim_width: _,
@@ -440,7 +443,7 @@ mod tests {
             glass_tint_response: _,
             liquidity: _,
         } = m;
-        // 30 fields: 27 numbers, two pairs and the tint.
-        assert_eq!(numbers, 29);
+        // 31 fields: 27 numbers, three pairs and the tint.
+        assert_eq!(numbers, 30);
     }
 }

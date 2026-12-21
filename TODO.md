@@ -101,7 +101,18 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] Per-corner give for a landing drop: iOS menus land lopsided for a frame or two, ours stay symmetric
 - [ ] The album and `Context::morph` could squeeze and stretch with their change of speed like thumbs
 
+### Keyboard
+- [ ] Arrow keys, Home, End and type to select in menus and combo boxes, with focus on the first item when a menu opens from the keyboard
+- [ ] Default button in alerts that Enter presses
+
+### Look
+- [ ] Soft bright lip along the top and bottom of light glass over white, about 20 pixels wide at 3x on iOS 27
+- [ ] Size of the held tab bar blob: 228 pixels wide on iOS 27, 210 here
+- [ ] Rainbow on the outline of a lifted slider thumb, brighter and more cyan on iOS 27
+- [ ] Tinted light glass and large light panels over dark content (waiting on recordings)
+
 ### Speed
+- [ ] Bench: repeat each page and interaction and keep the fastest, since single runs differ by up to 50 percent on a laptop GPU
 - [ ] Several damage rectangles instead of one, for two things that animate far apart. Partial frames now match full redraws, so each area can be checked with `--exact`
 
 ## Backlog
@@ -110,6 +121,8 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] egui integration (the approach is in the roadmap)
 
 ## Done (recent)
+- [x] Glass tone and edge rebuilt from iOS 27 measurements (2026-12-21): brightness curve with full color, level rim, side line, transparency slider; `glass_shows_the_colors_that_ios_27_shows` pins the colors
+- [x] Audit fixes (2026-12-21): keyboard focus inside alerts and sheets, scrolling and press glow independent of the refresh rate, idle tooltips, one glass for the overflow menu, text cache by font family, oversized glyphs
 - [x] Overlay fixes (2026-12-21): a sheet dims only its own area, and the target of a context menu with a preview stays visible in every frame as it closes
 - [x] Glass shader fixes (2026-12-21): the bend runs out smoothly in the neck between merging shapes, and wide rainbows take a step for every pixel and a half
 - [x] Speed and cleanup pass (2026-12-03): a glass container keeps its lists from frame to frame, `Context::take` keeps the stored entry, springs at rest return at once, shared column layout code in `Ui`; the renderer grows its buffers for adaptive glass and glass levels on demand; `Corner::Each` for concentric corners per corner; README with a feature list and performance table, how the glass is drawn moved to the guide

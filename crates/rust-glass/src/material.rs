@@ -137,11 +137,16 @@ pub struct Material {
     pub blur: f32,
     /// Magnification of the backdrop. 1 shows it at its real size.
     pub magnify: f32,
-    /// Range the backdrop brightness is mapped to on light glass, as
-    /// `(darkest, brightest)`.
+    /// Brightness that black and white behind light glass turn into. Color
+    /// keeps its strength, see [`saturation`](Self::saturation).
     pub light_range: (f32, f32),
-    /// Range the backdrop brightness is mapped to on dark glass.
+    /// Brightness that black and white behind dark glass turn into.
     pub dark_range: (f32, f32),
+    /// How fast the brightness rises at the dark end of the range, on light
+    /// and on dark glass. When this is steeper than the range, dark content
+    /// keeps its contrast and bright content flattens out. 0 spreads the
+    /// range evenly.
+    pub range_slope: (f32, f32),
     /// Color saturation of the backdrop. 1 keeps it unchanged.
     pub saturation: f32,
     /// Strength of the bright edge that catches the light.
@@ -154,8 +159,8 @@ pub struct Material {
     /// Strength of the thin dark line just inside the outline.
     pub dark_edge: f32,
     /// Where the dark line shows. At 0 it fades on the side away from the
-    /// light. At 1 it is strongest on the left and right edges and about a
-    /// third as strong at the top and bottom, as iOS 27 draws buttons and
+    /// light. At 1 it is strongest on the left and right edges, and the bright
+    /// edge sits evenly at the top and bottom, as iOS 27 draws buttons and
     /// bars.
     pub edge_sides: f32,
     /// Light from the surroundings that spills onto the edge.
@@ -202,16 +207,17 @@ impl Material {
         corner_dispersion: 0.0,
         blur: 4.2,
         magnify: 1.0,
-        light_range: (0.62, 1.0),
-        dark_range: (0.17, 0.52),
-        saturation: 1.45,
-        rim: 0.75,
+        light_range: (0.464, 0.973),
+        dark_range: (0.114, 0.585),
+        range_slope: (0.65, 0.92),
+        saturation: 1.1,
+        rim: 0.42,
         rim_width: 0.8,
         rim_base: 0.34,
         dark_edge: 0.74,
         edge_sides: 1.0,
-        light_spill: 0.18,
-        inner_glow: 0.16,
+        light_spill: 0.0,
+        inner_glow: 0.2,
         inner_shadow: 0.0,
         shadow: 0.0,
         shadow_radius: 16.0,
@@ -233,10 +239,12 @@ impl Material {
         blur: 0.5,
         light_range: (0.10, 1.0),
         dark_range: (0.04, 0.92),
-        saturation: 1.25,
+        range_slope: (0.0, 0.0),
+        saturation: 1.12,
         rim: 0.85,
         dark_edge: 0.22,
         edge_sides: 0.0,
+        light_spill: 0.18,
         inner_glow: 0.12,
         inner_shadow: 0.07,
         shadow: 0.16,
@@ -252,12 +260,11 @@ impl Material {
         outer_depth: 5.0,
         dispersion: 0.10,
         blur: 11.0,
-        light_range: (0.68, 1.0),
-        dark_range: (0.09, 0.44),
-        saturation: 1.6,
+        dark_range: (0.114, 0.44),
         shadow: 0.26,
         shadow_radius: 34.0,
         shadow_y: 14.0,
+        rim: 0.75,
         light_spill: 0.26,
         inner_glow: 0.10,
         dark_edge: 0.22,
@@ -275,7 +282,8 @@ impl Material {
         blur: 0.0,
         light_range: (0.15, 1.0),
         dark_range: (0.06, 1.0),
-        saturation: 1.06,
+        range_slope: (0.0, 0.0),
+        saturation: 0.9,
         rim: 1.0,
         rim_width: 0.75,
         rim_base: 0.06,
@@ -310,10 +318,11 @@ impl Material {
         rim: 0.55,
         rim_width: 0.6,
         rim_base: 0.12,
-        dark_edge: 0.0,
+        dark_edge: 0.5,
+        edge_sides: 1.0,
         inner_glow: 0.05,
         inner_shadow: 0.0,
-        shadow: 0.13,
+        shadow: 0.06,
         shadow_radius: 11.0,
         shadow_y: 5.0,
         shadow_tint: 0.2,
@@ -351,6 +360,7 @@ impl Material {
             magnify: 1.0,
             light_range: (0.0, 1.0),
             dark_range: (0.0, 1.0),
+            range_slope: (0.0, 0.0),
             saturation: 1.0,
             rim: 0.0,
             rim_base: 0.0,
@@ -410,6 +420,7 @@ impl Material {
             magnify: l(self.magnify, o.magnify),
             light_range: l2(self.light_range, o.light_range),
             dark_range: l2(self.dark_range, o.dark_range),
+            range_slope: l2(self.range_slope, o.range_slope),
             saturation: l(self.saturation, o.saturation),
             rim: l(self.rim, o.rim),
             rim_width: l(self.rim_width, o.rim_width),

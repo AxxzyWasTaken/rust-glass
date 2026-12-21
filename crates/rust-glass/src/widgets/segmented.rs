@@ -196,7 +196,7 @@ impl Widget for Segmented<'_> {
         glass.material.dispersion *= 0.06;
         glass.material.dark_edge *= 0.10;
         glass.material.inner_glow *= 1.9;
-        glass.material.shadow *= 0.48;
+        glass.material.shadow *= lerp(0.17, 0.30, lift);
         glass.material.shadow_radius *= 1.0 + 0.7 * lift;
         glass.material.shadow_y *= 1.0 + 0.9 * lift;
         glass.material.shadow_tint *= 0.3;
@@ -205,7 +205,7 @@ impl Widget for Segmented<'_> {
         glass.material.dark_range.0 = 0.0;
         let grow = 1.0 + 0.15 * lift;
         // How much of the platter stays under the lifted lens.
-        let clear = lerp(0.68, 0.92, ui.ctx.theme.tint_above_default());
+        let clear = lerp(0.68, 0.92, ui.ctx.theme.tint_amount());
 
         let mut p = ui.painter();
         p.fill(rect, Corner::Capsule, track_c);

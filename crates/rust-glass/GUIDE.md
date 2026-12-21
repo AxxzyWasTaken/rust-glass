@@ -756,7 +756,9 @@ Parameters that change the look the most:
 - `refraction` and `depth`: how far the edge bends light, and how wide the bent zone is.
 - `dispersion`: color fringes, as a fraction of the bend.
 - `blur`: blur radius of the backdrop.
-- `light_range` and `dark_range`: the brightness range the backdrop is squeezed into. A narrow range near white keeps dark text legible over anything.
+- `light_range` and `dark_range`: the brightness range the backdrop is mapped into. A narrow range near white keeps dark text legible over anything.
+- `range_slope`: how fast the brightness follows the backdrop within that range, for light and dark glass. Small values keep the glass even, 0 fills the range evenly.
+- `saturation`: how much of the color behind the glass passes through. 1 is all of it.
 - `rim`, `dark_edge`, `inner_glow`: light on the edge.
 - `shadow`, `shadow_radius`, `shadow_tint`: the shadow, and how much color it carries.
 - `glass_tint_response`: how much the `glass_tint` setting applies. Set it to 0 for a lens that sits above its own label, or the label turns milky.

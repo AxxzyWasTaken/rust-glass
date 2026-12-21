@@ -1683,7 +1683,6 @@ impl Renderer {
         self.full_redraw = on;
     }
 
-    /// Measurements are still in flight.
     /// Draws the inside of large blurred glass at half resolution when `on`,
     /// the default.
     pub fn set_half_resolution(&mut self, on: bool) {
@@ -1709,6 +1708,7 @@ impl Renderer {
         if self.quality == Quality::Auto { self.auto.step } else { self.quality.step() }
     }
 
+    /// Measurements are still in flight.
     pub fn stats_pending(&self) -> bool {
         self.readbacks.iter().any(|r| r.state.load(Ordering::Acquire) != 0)
     }

@@ -147,13 +147,9 @@ impl Theme {
         self.button_order = platform.button_order();
     }
 
-    /// How far the tint setting is past the default, from 0 to 1.
-    pub(crate) fn tint_above_default(&self) -> f32 {
-        if self.reduce_transparency {
-            1.0
-        } else {
-            ((self.glass_tint - Self::DEFAULT_GLASS_TINT) / (1.0 - Self::DEFAULT_GLASS_TINT)).clamp(0.0, 1.0)
-        }
+    /// How tinted glass is with the current settings, from 0 to 1.
+    pub(crate) fn tint_amount(&self) -> f32 {
+        if self.reduce_transparency { 1.0 } else { tint_amount(self.glass_tint) }
     }
 
     /// How milky the lifted tab bar selection is, from 0 to 1.
@@ -168,6 +164,13 @@ impl Theme {
     pub fn background_color(&self) -> Color {
         if self.dark { Color::gray(0.07) } else { Color::gray(0.95) }
     }
+}
+
+/// How tinted glass is at a value of [`Theme::glass_tint`], from 0 to 1. As
+/// on iOS 27, the lower half of the setting only changes the blur, and the
+/// brightness and color of glass change over the upper half.
+pub(crate) fn tint_amount(setting: f32) -> f32 {
+    (setting * 2.0 - 1.0).clamp(0.0, 1.0)
 }
 
 /// What a widget is drawn on. It decides the colors of labels and fills.

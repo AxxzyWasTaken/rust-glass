@@ -142,6 +142,8 @@ fn store(dir: &str, dark: bool) {
     let (w, hh) = (1180, 330);
     let mut h = Headless::new(w, hh, STORE_PPP).expect("gpu");
     h.ctx.theme.adaptive = false;
+    // The clips were recorded at the clearest setting.
+    h.ctx.theme.glass_tint = 0.0;
     h.ctx.theme.accent = Color::hex(0x0A84FF);
     let mut app = StoreScene { sel: 2, dark };
     let name = if dark { "dark" } else { "light" };

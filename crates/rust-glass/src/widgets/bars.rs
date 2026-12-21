@@ -14,7 +14,7 @@ use crate::paint::Feather;
 use crate::theme::Surface;
 use crate::ui::{Ui, Widget};
 use crate::widgets::menu::MenuItem;
-use crate::widgets::popup::{GlassSource, popup};
+use crate::widgets::popup::{GlassSource, popup_from};
 use crate::widgets::press::PressEffect;
 use crate::widgets::text_edit::TextEdit;
 
@@ -650,12 +650,13 @@ fn overflow(
     scale: f32,
     hidden: &[(usize, BarItem)],
 ) -> Option<usize> {
-    let (r, _, _) = bar_button(ctx, layer, id, rect, BarItem::Icon(Icon::ChevronsRight), scale, 1.0, true);
+    let (r, _, source) =
+        bar_button(ctx, layer, id, rect, BarItem::Icon(Icon::ChevronsRight), scale, 1.0, true);
     if r.clicked() && !ctx.popup_open(id) {
         ctx.set_popup(id, true);
     }
     let mut picked = None;
-    popup(ctx, id, rect, 220.0, |ui| {
+    popup_from(ctx, id, source.into(), 220.0, |ui| {
         for &(i, item) in hidden {
             let entry = match item {
                 BarItem::Icon(icon) => MenuItem::new(icon.name()).icon(icon),
@@ -786,5 +787,36 @@ fn glyph(icon: Icon) -> (f32, f32) {
         Icon::Ellipsis => (29.3, 2.64),
         Icon::Search => (21.6, 3.2),
         _ => (25.0, 2.9),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::Event;
+
+    #[test]
+    fn an_open_overflow_menu_has_the_glass_of_its_button() {
+        let mut ctx = Context::new();
+        let items = [BarItem::Text("Phone"), BarItem::Text("Select"), BarItem::Icon(Icon::Ellipsis)];
+        let screen = Rect::from_min_size(Vec2::ZERO, vec2(200.0, 600.0));
+        let mut t = 0.0;
+        let mut frame = |ctx: &mut Context, ev: &[Event]| {
+            t += 1.0 / 60.0;
+            ctx.begin_frame(vec2(200.0, 600.0), 1.0, t, ev);
+            let bar = NavigationBar::new("bar").back(true).trailing(&items).show(ctx, screen);
+            ctx.end_frame();
+            (bar.item(0).unwrap_or(Rect::NOTHING), ctx.paint.data.glasses.len())
+        };
+        let (more, closed) = frame(&mut ctx, &[]);
+        frame(&mut ctx, &[Event::PointerMoved(more.center())]);
+        frame(&mut ctx, &[Event::PointerDown]);
+        frame(&mut ctx, &[Event::PointerUp]);
+        let mut open = 0;
+        for _ in 0..90 {
+            open = frame(&mut ctx, &[]).1;
+        }
+        // The menu took the glass over, so there is as much of it as before.
+        assert_eq!((closed, open), (3, 3));
     }
 }
