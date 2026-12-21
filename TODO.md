@@ -110,6 +110,7 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] egui integration (the approach is in the roadmap)
 
 ## Done (recent)
+- [x] Overlay fixes (2026-12-21): a sheet dims only its own area, and the target of a context menu with a preview stays visible in every frame as it closes
 - [x] Glass shader fixes (2026-12-21): the bend runs out smoothly in the neck between merging shapes, and wide rainbows take a step for every pixel and a half
 - [x] Speed and cleanup pass (2026-12-03): a glass container keeps its lists from frame to frame, `Context::take` keeps the stored entry, springs at rest return at once, shared column layout code in `Ui`; the renderer grows its buffers for adaptive glass and glass levels on demand; `Corner::Each` for concentric corners per corner; README with a feature list and performance table, how the glass is drawn moved to the guide
 - [x] Foundations (2026-11-30): `GlassContainer` with blending, unions and glass that flows in and out by id; `Fill`, `Ui::spacer` and `Ui::concentric`; inline glass shapes; KDE button order; `SettingsRow` controls that can grow; ids for equal items in `Ui::reorder`; warnings at the renderer's limits; a frame budget that tolerates a drifting runner; the Lists & Drag page down from about 960 to 310 allocations per frame

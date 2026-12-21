@@ -487,6 +487,9 @@ fn preview_menu(
     let home = (shape.min - target.rect.min).abs().max((shape.max - target.rect.max).abs());
     if !open && (home.x.max(home.y) < 0.5 || !moving) {
         // Back in place: the target draws itself again from the next frame.
+        // It left itself out of this one, so the preview stands in for it.
+        let layer = ctx.layer(id, Order::Popup);
+        draw(&mut ctx.painter(layer, Rect::EVERYTHING), target.rect);
         s.live = false;
         ctx.set(id, s);
         ctx.request_repaint();

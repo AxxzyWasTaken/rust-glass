@@ -108,6 +108,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 ### Fixed
 - The bend of glass runs out smoothly in the middle of a neck between two merging shapes, where a fine swirl showed at strong refraction: the blended distance is corrected by its slope.
 - Wide rainbows at the edge of glass take up to 64 steps instead of 8, one for every pixel and a half they spread over, so strong dispersion over sharp edges is smooth. Narrow ones cost the same as before.
+- A sheet `within` an area dims only that area. The dimming reached 64 points past it, over a sidebar next to it.
+- The target of a context menu with a preview no longer disappears for one frame when the menu closes.
 - A frame drawn in part matches the same frame drawn in full on every page. Each level of the blur chain fills only the texels whose filter stays inside the capture, so glass next to a change no longer picks up the last frame from past the edge of the redrawn area (1 to 2 steps of 8 bit color on the Segments & Tabs and Windows & Sheets pages). It costs nothing: the same pixels are captured.
 - Clear glass with a lens captures as far and as many blur levels as its rim reads. The rim blurs by up to 6 pixels more where the lens bends steeply, and glass with `Material::magnify` under 1 reads past its body; neither was counted, so the rim of the tab bar lens could read blur levels left from an earlier frame.
 - Equal items in `Ui::reorder` get ids of their own, numbered by their order among each other, so they no longer share state.

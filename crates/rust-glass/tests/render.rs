@@ -234,3 +234,33 @@ fn a_wide_rainbow_has_no_steps() {
     let step = largest_step(&row(&host, 120, 22, 60));
     assert!(step < 28, "the rainbow has a step of {step}");
 }
+
+/// A sheet in the right half of a white window.
+struct Half {
+    open: bool,
+}
+
+impl App for Half {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        let screen = ctx.screen;
+        ctx.background().fill(screen.expand(64.0), 0.0, Color::WHITE);
+        let right = Rect { min: vec2(160.0, 0.0), max: screen.max };
+        Sheet::new("half").size(100.0, 90.0).within(right).show(ctx, &mut self.open, |ui| {
+            ui.label("Half");
+        });
+    }
+}
+
+#[test]
+fn a_sheet_dims_only_its_own_area() {
+    let Some(mut host) = host() else { return };
+    let mut app = Half { open: true };
+    host.settle(&mut app, 2.0);
+    let line = row(&host, 20, 0, 320);
+    assert!(
+        line[..159].iter().all(|v| *v == 255),
+        "the dimming reaches out of the area: {:?}",
+        &line[90..160]
+    );
+    assert!(line[170..].iter().all(|v| *v < 240), "the area is not dimmed: {:?}", &line[160..180]);
+}

@@ -1430,3 +1430,35 @@ fn context_menu_with_a_preview_lifts_its_target_and_drops_it_back() {
     assert!(!shown.get(), "the target draws itself again once the preview is back");
     assert!(!rig.ctx.wants_repaint());
 }
+
+#[test]
+fn the_target_or_its_preview_shows_in_every_frame() {
+    let mut rig = Rig::new();
+    let missing = Cell::new(0);
+    let previews = Cell::new(0);
+    let mut draw = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            let r = ui.allocate_response(vec2(120.0, 120.0), Sense::Click);
+            // The widget leaves itself out while its preview shows.
+            let target = !ContextMenu::shown(ui.ctx, &r);
+            let before = previews.get();
+            ContextMenu::new(&r).preview(vec2(200.0, 260.0), |_, _| previews.set(previews.get() + 1)).show(
+                ui.ctx,
+                |ui| {
+                    ui.label("Copy");
+                },
+            );
+            if !target && previews.get() == before {
+                missing.set(missing.get() + 1);
+            }
+        });
+    };
+    rig.idle(2, &mut draw);
+    rig.frame(&[Event::PointerMoved(vec2(60.0, 60.0)), Event::SecondaryDown], &mut draw);
+    rig.idle(40, &mut draw);
+    assert!(previews.get() > 0, "the preview shows");
+    rig.click(vec2(780.0, 20.0), &mut draw);
+    rig.idle(60, &mut draw);
+    assert!(!rig.ctx.wants_repaint());
+    assert_eq!(missing.get(), 0, "frames with neither the target nor its preview");
+}

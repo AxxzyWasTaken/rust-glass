@@ -77,6 +77,27 @@ struct State {
     born: u64,
 }
 
+/// `area` to dim: where it ends at the edge of the window it goes on past it,
+/// so glass at that edge has dimmed content to bend. Everywhere else it ends
+/// where it is.
+fn past_window(area: Rect, window: Rect) -> Rect {
+    let beyond = 64.0;
+    let mut r = area;
+    if area.min.x <= window.min.x {
+        r.min.x -= beyond;
+    }
+    if area.min.y <= window.min.y {
+        r.min.y -= beyond;
+    }
+    if area.max.x >= window.max.x {
+        r.max.x += beyond;
+    }
+    if area.max.y >= window.max.y {
+        r.max.y += beyond;
+    }
+    r
+}
+
 impl Sheet {
     /// Creates a sheet 480 by 360 points.
     pub fn new(id: impl std::hash::Hash) -> Self {
@@ -197,8 +218,9 @@ impl Sheet {
         let body = Rect { min: r.min, max: vec2(r.max.x, r.max.y + stretch) };
         let mut g = Glass::new(body, Corner::Radius(self.corner), ctx.theme.thick).presence(k.max(0.4));
         let a = ctx.prepare_glass(id, &mut g, false);
+        let screen = ctx.screen;
         let mut p = ctx.painter(layer, area.expand(64.0));
-        p.fill(area.expand(64.0), 0.0, Color::black(0.22 * k));
+        p.fill(past_window(area, screen), 0.0, Color::black(0.22 * k));
         p.glass(&g);
         let mut surface = a.surface();
         if self.opaque {
@@ -307,8 +329,9 @@ impl Sheet {
         a.darkness = lerp(source.darkness, a.darkness, k);
         g.darkness = a.darkness;
         g.glow = source.glow.map(|(at, glow)| (at, glow * (1.0 - k)));
+        let screen = ctx.screen;
         let mut p = ctx.painter(layer, area.expand(64.0));
-        p.fill(area.expand(64.0), 0.0, Color::black(0.22 * k));
+        p.fill(past_window(area, screen), 0.0, Color::black(0.22 * k));
         p.glass(&g);
         let mut surface = a.surface();
         if self.opaque {
