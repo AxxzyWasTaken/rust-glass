@@ -832,10 +832,10 @@ impl Painter<'_> {
         // Stronger edges, except on glass that has no edge at all.
         let hc = if self.paint.increase_contrast && m.rim > 0.0 { 0.5 } else { 0.0 };
         let c = bounds.center();
-        // The light of a press covers small controls and stays a spot on
-        // large ones.
+        // The light of a press covers small controls and is a fainter spot on
+        // wide ones, measured on iOS 27 from 48 to 340 points.
         let (glow_at, glow) = g.glow.unwrap_or((c, 0.0));
-        let glow_radius = (bounds.width().max(bounds.height()) * 0.5).clamp(22.0, 70.0);
+        let glow = glow * 1.7 * (115.0 / bounds.width().max(bounds.height()).max(1.0)).min(1.0);
         let inst = GlassInst {
             bounds: self.px(bounds.expand(grow + g.fuse * 0.3)),
             clip: self.px(self.clip),
@@ -873,7 +873,7 @@ impl Painter<'_> {
             shadow_tint: m.shadow_tint,
             glow_pos: [glow_at.x * s, glow_at.y * s],
             glow: glow * presence,
-            glow_radius: glow_radius * s,
+            glow_radius: 73.0 * s,
             edge_sides: m.edge_sides,
             face_slope: slope,
             across: m.across_dispersion,

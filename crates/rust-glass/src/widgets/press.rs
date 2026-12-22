@@ -89,7 +89,7 @@ impl PressEffect {
         }
         let glowing = s.glow.step(
             held as u32 as f32,
-            if held { Tuning::new(0.16, 1.0) } else { Tuning::new(0.55, 1.0) },
+            if held { Tuning::new(0.16, 1.0) } else { Tuning::new(0.34, 0.9) },
             dt,
         );
         let moving = s.hover.step(r.hovered as u32 as f32, Tuning::SNAP, dt) | shaped | glowing;

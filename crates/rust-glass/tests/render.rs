@@ -299,6 +299,41 @@ fn glass_shows_the_colors_that_ios_27_shows() {
     assert_shows(&mut host, cases.map(|(material, dark, back, want)| (material, dark, preset, back, want)));
 }
 
+/// A press lights glass like an exposure, read from the page dots, a round
+/// button and the search field of iOS 27 Weather. Each line is the size of the
+/// glass, how far from the touch it was read, and how much brighter it is.
+#[test]
+fn a_press_lights_glass_as_on_ios_27() {
+    let Some(mut host) = host() else { return };
+    host.ctx.theme.dark = true;
+    let cases = [
+        (vec2(121.0, 55.0), 0.0, 2.62),
+        (vec2(121.0, 55.0), 30.0, 2.34),
+        (vec2(121.0, 55.0), 50.0, 1.98),
+        (vec2(56.0, 56.0), 0.0, 2.70),
+        (vec2(300.0, 48.0), 0.0, 1.63),
+        (vec2(300.0, 48.0), 70.0, 1.31),
+    ];
+    for (size, away, gain) in cases {
+        let mut read = |glow: f32| {
+            let mut app = Over {
+                paint: |ctx: &mut Context| {
+                    let r = ctx.screen;
+                    ctx.background().fill(r, 0.0, Color::hex(0x282828));
+                },
+                glass: || {
+                    let r = Rect::from_center_size(vec2(160.0, 120.0), size);
+                    Glass::new(r, Corner::Capsule, Material::REGULAR).glow(vec2(160.0 - away, 120.0), glow)
+                },
+            };
+            host.step(&mut app, 1.0 / 60.0, &[]);
+            row(&host, 120, 160, 161)[0] as f32
+        };
+        let got = read(1.0) / read(0.0);
+        assert!((got - gain).abs() < 0.08, "{size:?} at {away}: {got} instead of {gain}");
+    }
+}
+
 /// Glass has the appearance of the theme over any backdrop, as on iOS 27:
 /// dark glass over white, light glass over black, for a button and for glass
 /// an app draws itself.

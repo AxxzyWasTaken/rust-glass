@@ -491,12 +491,15 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
 
         c = mix(c, vec3f(1.0), g.brightness * op);
 
-        // Press light: spreads from the touch through the body and catches
-        // the rim nearby.
+        // Press light: an exposure, strongest at the touch, with a part that
+        // covers the whole glass. Fitted to iOS 27 Weather within 4 of 255.
         if (g.glow > 0.001) {
             let q = (p - g.glow_pos) / max(g.glow_radius, 1.0);
-            let w = g.glow * exp(-dot(q, q) * 1.6);
-            c = mix(c, vec3f(1.0), clamp(w * mix(0.42, 0.30, g.tint.z) + w * line * 0.6, 0.0, 1.0) * op);
+            let w = g.glow * (0.27 + 0.73 * exp(-dot(q, q) * 1.6));
+            let lit = (1.0 + w) * (c + 0.42 * w * (c - vec3f(luma(c))));
+            // Glass with a color of its own keeps it.
+            let pale = mix(c, vec3f(1.0), 0.25 * w);
+            c = mix(c, clamp(mix(lit, pale, f.tint.a), vec3f(0.0), vec3f(1.0)), op);
         }
 
         let fade = smoothstep(0.0, 0.25, op);

@@ -89,6 +89,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- A press lights glass like an exposure, as on iOS 27: colors behind it get brighter and richer instead of milky, up to 2.7 times at the pointer, and less on wide glass. It fades out a little faster.
 - Check marks lead the rows of a menu, separators in menus start at the labels, and check marks and chevrons are bolder, as on iOS 27.
 - Breaking: glass is light or dark with the theme over any backdrop, as on iOS 27. `Theme::adaptive`, which switches small glass with what is behind it, is an option and off by default. `Glass::darkness` is an `Option`, and `None` follows `Theme::dark`, so glass an app draws itself is dark in a dark theme.
 - The edge of glass follows iOS 27 more closely, in light and dark: the thin dark line runs around the glass instead of inside it, and the light inside it keeps the color of the glass. Held thumbs are 1.2 points smaller, so their edge stays where it was.
