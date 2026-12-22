@@ -2,6 +2,8 @@ use rust_glass::prelude::*;
 
 use super::{Marks, hint, section};
 
+const ALBUMS: [&str; 6] = ["Favorites", "Lyon", "Map", "Recents", "Screenshots", "Selfies"];
+
 /// Pages below the page dots.
 const PLACES: usize = 4;
 
@@ -11,6 +13,8 @@ pub struct State {
     period: usize,
     filter: usize,
     tab: usize,
+    photo_tab: usize,
+    query: String,
     place: usize,
     on_glass_period: usize,
     on_glass_level: f32,
@@ -37,6 +41,43 @@ pub fn show(state: &mut State, marks: &mut Marks, covers: &[ImageId], ui: &mut U
                 center,
             );
             marks.set("tab bar", Rect::from_center_size(center, vec2(400.0, 62.0)));
+        }
+    });
+
+    section(ui, "Search beside the tabs", |ui| {
+        hint(ui, "Click the magnifier. It stretches into a field, and the close button parts from it.");
+        let space = ui.allocate(vec2(ui.available_width(), 150.0));
+        let mask = ui.mask;
+        ui.mask = ui.painter().add_mask(space, 18.0, false, Default::default());
+        if let Some(image) = covers.first() {
+            let part = (space.height() / space.width()).min(1.0) * 0.5;
+            let uv = Rect { min: vec2(0.0, 0.5 - part), max: vec2(1.0, 0.5 + part) };
+            ui.painter().image(space, 0.0, *image, uv, Color::WHITE);
+        }
+        ui.mask = mask;
+        let center = vec2(space.center().x, space.max.y - 48.0);
+        if ui.clip.contains(center) {
+            let tabs = [(Icon::Photo, "Library"), (Icon::Layers, "Collections")];
+            let bar = TabBar::new(&mut state.photo_tab, &tabs)
+                .max_width(space.width() - 28.0)
+                .search(&mut state.query, "Search your library...")
+                .show(ui.ctx, Id::new("photo tabs"), center);
+            let title = if bar.searching {
+                let query = state.query.to_lowercase();
+                let found: Vec<_> =
+                    ALBUMS.into_iter().filter(|a| a.to_lowercase().contains(&query)).collect();
+                if found.is_empty() { "No Results".to_string() } else { found.join(", ") }
+            } else {
+                tabs[state.photo_tab].1.to_string()
+            };
+            let style = TextStyle::new(17.0).weight(Weight::Semibold).truncate(space.width() - 36.0);
+            let title = ui.layout_text(&title, &style);
+            ui.painter().text(space.min + vec2(18.0, 16.0), &title, Color::WHITE);
+            let row = (space.width() - 28.0).min(352.0);
+            marks.set(
+                "photo search",
+                Rect::from_center_size(center + vec2(row * 0.5 - 31.0, 0.0), vec2(62.0, 62.0)),
+            );
         }
     });
 

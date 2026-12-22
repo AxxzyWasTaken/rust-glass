@@ -461,7 +461,7 @@ A `Response` tells what happened: `clicked()`, `changed()`, `hovered()`, and fie
 
 ## Bars
 
-`TabBar` can keep an accessory, such as a mini player, and minimize while content scrolls down, as tab bars do on iOS 27. `accessory(height)` keeps room above the bar, and `TabBarResponse::accessory` says where to draw it this frame. `minimize_on_scroll(offset)` shrinks the bar into a round button with the icon of the current tab once the content has scrolled down a little over 70 points, drops the accessory into the row beside it, and expands it again when the content scrolls back up or reaches the top. `search_tab()` makes the last tab a search tab that splits off into a round button at the other end. Draw a compact form of the accessory once `TabBarResponse::minimized` is past one half.
+`TabBar` can keep an accessory, such as a mini player, and minimize while content scrolls down, as tab bars do on iOS 27. `accessory(height)` keeps room above the bar, and `TabBarResponse::accessory` says where to draw it this frame. `minimize_on_scroll(offset)` shrinks the bar into a round button with the icon of the current tab once the content has scrolled down a little over 70 points, drops the accessory into the row beside it, and expands it again when the content scrolls back up or reaches the top. `search_tab()` makes the last tab a search tab that splits off into a round button at the other end. `search(&mut query, hint)` keeps the search out of the tabs: a round button beside the bar turns into a field over it, and while `TabBarResponse::searching` is `true` you show results in place of the content. Draw a compact form of the accessory once `TabBarResponse::minimized` is past one half.
 
 ```rust
 use rust_glass::prelude::*;

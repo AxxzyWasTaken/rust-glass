@@ -2062,6 +2062,42 @@ fn a_finger_scrolls_throws_and_refreshes() {
 }
 
 #[test]
+fn the_search_circle_opens_into_a_field_and_closes() {
+    let mut rig = Rig::new();
+    let (mut tab, mut query) = (0, String::new());
+    let mut run = |rig: &mut Rig, events: &[Event], frames: usize| {
+        let mut searching = false;
+        let mut ui = |ctx: &mut Context| {
+            let tabs = [(Icon::Photo, "Library"), (Icon::Layers, "Collections")];
+            let bar = TabBar::new(&mut tab, &tabs).search(&mut query, "Search");
+            searching = bar.show(ctx, Id::new("tabs"), vec2(400.0, 300.0)).searching;
+        };
+        rig.frame(events, &mut ui);
+        rig.idle(frames, &mut ui);
+        (searching, tab, query.clone())
+    };
+    // The row is 352 wide: tabs from 224, the circle up to 576.
+    let click = |rig: &mut Rig, run: &mut Run, x: f32| {
+        run(rig, &[Event::PointerMoved(vec2(x, 300.0)), Event::PointerDown], 3);
+        run(rig, &[Event::PointerUp], 60)
+    };
+    type Run<'a> = dyn FnMut(&mut Rig, &[Event], usize) -> (bool, usize, String) + 'a;
+    run(&mut rig, &[], 3);
+    assert_eq!(click(&mut rig, &mut run, 345.0), (false, 1, String::new()));
+    assert!(click(&mut rig, &mut run, 545.0).0, "the circle opens the search");
+
+    // The field has the keyboard, and covers the tabs.
+    assert_eq!(run(&mut rig, &[Event::Text("sea".into())], 1).2, "sea");
+    assert_eq!(click(&mut rig, &mut run, 265.0), (true, 1, "sea".into()));
+
+    // The close button is where the circle was. Escape closes it as well.
+    assert_eq!(click(&mut rig, &mut run, 552.0), (false, 1, String::new()));
+    assert!(click(&mut rig, &mut run, 545.0).0);
+    assert!(!run(&mut rig, &[Event::Key(Key::Escape)], 60).0);
+    assert_eq!(click(&mut rig, &mut run, 265.0).1, 0, "the tabs are back");
+}
+
+#[test]
 fn wheels_drag_throw_click_and_step() {
     let mut rig = Rig::new();
     let (mut hour, mut size) = (17, 0);

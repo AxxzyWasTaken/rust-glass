@@ -300,6 +300,15 @@ pub fn pages(dir: &str) -> Result<(), String> {
     rig.drag(tabs - vec2(154.0, 0.0), tabs - vec2(30.0, 0.0), 14);
     shot(&mut rig, "tabs")?;
 
+    // The search circle beside the tabs, on its way and open.
+    rig.open(Page::Selection, RIBBONS);
+    rig.scroll(rig.mark("segmented control"), 200.0);
+    rig.click(rig.mark("photo search"));
+    rig.wait(6);
+    shot(&mut rig, "tab_search_opening")?;
+    rig.wait(70);
+    shot(&mut rig, "tab_search")?;
+
     // Page dots in the middle of a drag, over the page they slide to.
     rig.open(Page::Selection, RIBBONS);
     rig.scroll(rig.mark("segmented control"), 420.0);

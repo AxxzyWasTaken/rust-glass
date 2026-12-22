@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `TabBar::search` puts a round search button beside the tabs that stretches into a field over them, with a close button that parts from its end like a drop, measured on iOS 27 Photos. `TabBarResponse::searching` says when it is open.
 - `WheelPicker` with `WheelColumn`s: rows on a turning wheel with a lens over the chosen one, that can be dragged, thrown, clicked and stepped with the arrow keys, measured on iOS 27.
 - `DatePicker` shows a calendar whose title turns into month and year wheels, `TimePicker` picks an hour and a minute, and `DateTimeRow` opens either below a settings row. They edit the new `Date` and `Time`.
 - A finger drags scroll areas: content follows it, glides on after the release and gives at the ends, with the bounce of iOS 27. A press stops a glide without a click.

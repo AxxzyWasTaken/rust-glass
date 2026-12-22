@@ -585,30 +585,12 @@ impl<'a> Toolbar<'a> {
 
         if let Some(query) = self.query {
             if let Some((rect, surface)) = field {
-                // The text sits where the hint was, up to the microphone.
-                let room = Rect {
-                    min: vec2(rect.min.x + 43.0, rect.min.y),
-                    max: vec2(rect.max.x - 48.0, rect.max.y),
-                };
-                let height = ctx.theme.control_height;
-                let room = Rect::from_center_size(room.center(), vec2(room.width().max(1.0), height));
                 let hint = self.items.iter().find_map(|i| match i {
                     BarItem::Search(h) => Some(*h),
                     _ => None,
                 });
-                let mut ui = Ui::new(ctx, layer, id.with("field"), room);
-                ui.surface = surface;
-                let style = ui.ctx.theme.typography.search_hint;
-                let edit = TextEdit::new(query)
-                    .hint(hint.unwrap_or(""))
-                    .frameless()
-                    .style(style)
-                    .width(room.width());
-                let r = ui.add(edit);
-                if state.focus {
-                    ui.ctx.set_focus(Some(r.id));
-                    state.focus = false;
-                }
+                let hint = hint.unwrap_or("");
+                search_edit(ctx, layer, id.with("field"), rect, surface, query, hint, &mut state.focus);
             }
             if open > 0.001 || state.open {
                 let rect = Rect::from_min_size(vec2(left + span - TOOL_ITEM, top), Vec2::splat(TOOL_ITEM));
@@ -629,6 +611,31 @@ impl<'a> Toolbar<'a> {
         ctx.set(id.with("search"), state);
         response.searching = state.open;
         response
+    }
+}
+
+/// The text of an open search field on the glass `rect`: where its hint was,
+/// up to the microphone. It takes the keyboard once if `focus` asks for it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn search_edit(
+    ctx: &mut Context,
+    layer: usize,
+    id: Id,
+    rect: Rect,
+    surface: Surface,
+    query: &mut String,
+    hint: &str,
+    focus: &mut bool,
+) {
+    let room = Rect { min: vec2(rect.min.x + 43.0, rect.min.y), max: vec2(rect.max.x - 48.0, rect.max.y) };
+    let height = ctx.theme.control_height;
+    let room = Rect::from_center_size(room.center(), vec2(room.width().max(1.0), height));
+    let mut ui = Ui::new(ctx, layer, id, room);
+    ui.surface = surface;
+    let style = ui.ctx.theme.typography.search_hint;
+    let r = ui.add(TextEdit::new(query).hint(hint).frameless().style(style).width(room.width()));
+    if std::mem::take(focus) {
+        ui.ctx.set_focus(Some(r.id));
     }
 }
 
@@ -767,7 +774,7 @@ fn overflow(
     picked
 }
 
-fn lerp_rect(a: Rect, b: Rect, t: f32) -> Rect {
+pub(crate) fn lerp_rect(a: Rect, b: Rect, t: f32) -> Rect {
     Rect { min: a.min.lerp(b.min, t), max: a.max.lerp(b.max, t) }
 }
 
@@ -911,7 +918,7 @@ fn bar_glass(
 /// 3 points wide, measured on iOS 27 Mail at 3x (the back chevron 20 points
 /// tall, the ellipsis dots 5.3 points wide and 8.3 apart, the magnifier 17.3
 /// points).
-fn glyph(icon: Icon) -> (f32, f32) {
+pub(crate) fn glyph(icon: Icon) -> (f32, f32) {
     match icon {
         Icon::ChevronLeft | Icon::ChevronRight => (27.4, 3.76),
         Icon::Ellipsis => (29.3, 2.64),

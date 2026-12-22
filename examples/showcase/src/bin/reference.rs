@@ -536,6 +536,52 @@ fn dots(dir: &str) {
     }
 }
 
+/// The tabs of Photos with the search circle beside them.
+struct SearchScene {
+    dark: bool,
+    tab: usize,
+    query: String,
+}
+
+impl App for SearchScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = self.dark;
+        ctx.clear_color = if self.dark { Color::BLACK } else { Color::WHITE };
+        let tabs = [(Icon::Photo, "Library"), (Icon::Layers, "Collections")];
+        TabBar::new(&mut self.tab, &tabs).search(&mut self.query, "Search your library...").show(
+            ctx,
+            Id::new("tabs"),
+            vec2(197.0, 314.0),
+        );
+    }
+}
+
+/// The circle pressed, then every frame it takes to open and to close.
+fn search(dir: &str) {
+    let (w, hh) = (1180, 1100);
+    for (tone, dark) in [("light", false), ("dark", true)] {
+        let mut h = Headless::new(w, hh, 3.0).expect("gpu");
+        let mut app = SearchScene { dark, tab: 1, query: String::new() };
+        h.settle(&mut app, 1.0);
+        save(&h, w, hh, &format!("{dir}/search_{tone}_rest.png"));
+        for name in ["open", "close"] {
+            let at = Event::PointerMoved(vec2(347.0, 314.0));
+            h.step(&mut app, 1.0 / 60.0, &[at, Event::PointerDown]);
+            for _ in 0..14 {
+                h.step(&mut app, 1.0 / 60.0, &[]);
+            }
+            save(&h, w, hh, &format!("{dir}/search_{tone}_{name}_held.png"));
+            h.step(&mut app, 1.0 / 60.0, &[Event::PointerUp]);
+            for n in 0..24 {
+                save(&h, w, hh, &format!("{dir}/search_{tone}_{name}_{n:02}.png"));
+                h.step(&mut app, 1.0 / 60.0, &[]);
+            }
+            h.settle(&mut app, 1.0);
+            save(&h, w, hh, &format!("{dir}/search_{tone}_{name}_done.png"));
+        }
+    }
+}
+
 /// The date and time pickers of a new event in Calendar.
 struct PickerScene {
     dark: bool,
@@ -671,6 +717,10 @@ fn main() {
     }
     if std::env::args().nth(2).as_deref() == Some("swipe") {
         swipe(&dir);
+        return;
+    }
+    if std::env::args().nth(2).as_deref() == Some("search") {
+        search(&dir);
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("picker") {

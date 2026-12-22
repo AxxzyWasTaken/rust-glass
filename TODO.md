@@ -31,7 +31,8 @@ Several shapes that merge and split as one surface, with ids that morph between 
 - [x] Menus that melt into the glass of a bar group, measured on iOS 27 Calendar
 - [x] Calendar page in the showcase with groups in both bars
 - [x] Press light as an exposure, measured on iOS 27 Weather: `a_press_lights_glass_as_on_ios_27` pins it
-- [ ] Glass that merges and splits elsewhere, as in the Photos search circle and the Safari bar
+- [x] Search circle beside the tabs that turns into a field: `TabBar::search`, measured on iOS 27 Photos
+- [ ] Glass that merges and splits elsewhere, as in the Safari bar
 - [x] Search tab that splits off the tab bar: `TabBar::search_tab`
 
 #### 3. Layout constraints and concentric corners
