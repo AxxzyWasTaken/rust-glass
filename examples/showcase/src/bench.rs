@@ -22,11 +22,12 @@ use crate::pages::Page;
 /// How much worse a value may get before the comparison fails.
 const ALLOWED: f64 = 0.15;
 
-/// Frames timed per round, and rounds per page. A page keeps the median of
-/// each round and the fastest of the rounds, which is steady even on a busy
-/// machine.
+/// Frames timed per page and pass. A page keeps their median.
 const FRAMES: usize = 15;
-const ROUNDS: usize = 3;
+/// How often everything is measured. Every time keeps its fastest pass. The
+/// passes are seconds apart, so a machine that is busy for a moment slows
+/// down one of them and not the result.
+const PASSES: usize = 3;
 
 /// The longest an interaction may take to come to rest, in seconds.
 const MAX_SECONDS: f64 = 6.0;
@@ -59,6 +60,15 @@ impl Sheet {
     fn add(&mut self, kind: &str, name: &str, value: f64) {
         self.lines.push((kind.into(), name.into(), value));
     }
+
+    /// Takes over every time that was faster in `pass`. The counts are the
+    /// same in every pass.
+    fn keep_fastest(&mut self, pass: &Sheet) {
+        for (kind, name, value) in self.lines.iter_mut().filter(|l| l.0.ends_with("_ms")) {
+            let again = pass.lines.iter().find(|l| (&l.0, &l.1) == (&*kind, &*name));
+            *value = again.map_or(*value, |l| value.min(l.2));
+        }
+    }
 }
 
 /// Runs frames until the window would sleep and returns how many frames a
@@ -90,7 +100,6 @@ fn interaction(sheet: &mut Sheet, rig: &mut Rig, name: &str, events: &[Event]) {
     let (frames, ms) = until_rest(rig);
     sheet.add("frames", name, frames);
     sheet.add("motion_ms", name, ms);
-    println!("{name:<20} {frames:4} frames, {ms:7.1} ms");
 }
 
 /// Presses `offset` away from the middle of the marked widget and returns
@@ -103,10 +112,31 @@ fn click(rig: &mut Rig, mark: &str, offset: Vec2) -> [Event; 1] {
 
 /// Writes the frame budget of the showcase to `path`.
 pub fn run(path: &str) -> Result<(), String> {
-    let mut rig = Rig::new(1770, 1170, 1.5)?;
+    let mut gpu = String::new();
     let mut sheet = Sheet::default();
-    println!("{} at 1770 x 1170", rig.host.describe());
+    for pass in 0..PASSES {
+        // A new showcase, since the interactions leave the old one changed.
+        let mut rig = Rig::new(1770, 1170, 1.5)?;
+        let now = measure(&mut rig);
+        if pass == 0 {
+            gpu = rig.host.describe();
+            sheet = now;
+        } else {
+            sheet.keep_fastest(&now);
+        }
+    }
+    println!("{gpu} at 1770 x 1170, the fastest of {PASSES} passes");
+    let mut out = format!("# {gpu}\n");
+    for (kind, name, value) in &sheet.lines {
+        println!("{kind:<14} {name:<20} {value:>10.2}");
+        out += &format!("{kind}\t{name}\t{value}\n");
+    }
+    std::fs::write(path, out).map_err(|e| e.to_string())
+}
 
+/// Measures every page and every interaction once.
+fn measure(rig: &mut Rig) -> Sheet {
+    let mut sheet = Sheet::default();
     for page in Page::ALL {
         rig.open(page, wallpaper_for(page));
         let name = page.title();
@@ -117,9 +147,7 @@ pub fn run(path: &str) -> Result<(), String> {
         for _ in 0..4 {
             rig.step(&[]);
         }
-        let ms = (0..ROUNDS)
-            .map(|_| median((0..FRAMES).map(|_| step_timed(&mut rig, &[])).collect()))
-            .fold(f64::MAX, f64::min);
+        let ms = median((0..FRAMES).map(|_| step_timed(rig, &[])).collect());
         let gpu = rig.host.info.gpu;
         rig.host.set_full_redraw(false);
         // Allocations of a frame that runs the UI and draws the page in full.
@@ -130,51 +158,44 @@ pub fn run(path: &str) -> Result<(), String> {
         rig.host.set_full_redraw(false);
         let allocs = crate::allocations() - before;
         sheet.add("allocs", name, allocs as f64);
-        eprintln!("{name:<20} {allocs} allocations");
         sheet.add("page_ms", name, ms);
         sheet.add("passes", name, gpu.passes as f64);
         sheet.add("captured_kpx", name, (gpu.captured_px / 1000) as f64);
         sheet.add("shapes", name, gpu.shapes as f64);
-        println!("{name:<20} {ms:6.2} ms, {} passes, {} kpx captured", gpu.passes, gpu.captured_px / 1000);
     }
 
     rig.open(Page::Buttons, PETALS);
     rig.app.page = Page::Menus;
-    interaction(&mut sheet, &mut rig, "page switch", &[]);
+    interaction(&mut sheet, rig, "page switch", &[]);
 
     rig.open(Page::Buttons, PETALS);
-    let up = click(&mut rig, "regular button", Vec2::ZERO);
-    interaction(&mut sheet, &mut rig, "button click", &up);
+    let up = click(rig, "regular button", Vec2::ZERO);
+    interaction(&mut sheet, rig, "button click", &up);
 
     rig.open(Page::Controls, AURORA);
-    let up = click(&mut rig, "wifi switch", Vec2::ZERO);
-    interaction(&mut sheet, &mut rig, "switch", &up);
+    let up = click(rig, "wifi switch", Vec2::ZERO);
+    interaction(&mut sheet, rig, "switch", &up);
 
     rig.open(Page::Selection, RIBBONS);
-    let up = click(&mut rig, "tab bar", vec2(77.0, 0.0));
-    interaction(&mut sheet, &mut rig, "tab tap", &up);
+    let up = click(rig, "tab bar", vec2(77.0, 0.0));
+    interaction(&mut sheet, rig, "tab tap", &up);
 
     rig.open(Page::Menus, PETALS);
-    let up = click(&mut rig, "options menu", Vec2::ZERO);
-    interaction(&mut sheet, &mut rig, "menu open", &up);
-    interaction(&mut sheet, &mut rig, "menu close", &[Event::Key(Key::Escape)]);
+    let up = click(rig, "options menu", Vec2::ZERO);
+    interaction(&mut sheet, rig, "menu open", &up);
+    interaction(&mut sheet, rig, "menu close", &[Event::Key(Key::Escape)]);
 
     rig.open(Page::Windows, AURORA);
-    let up = click(&mut rig, "sheet button", Vec2::ZERO);
-    interaction(&mut sheet, &mut rig, "sheet open", &up);
+    let up = click(rig, "sheet button", Vec2::ZERO);
+    interaction(&mut sheet, rig, "sheet open", &up);
 
     rig.open(Page::Player, DUNES);
     rig.scroll(rig.mark("player content"), -1000.0);
-    let up = click(&mut rig, "first album", Vec2::ZERO);
-    interaction(&mut sheet, &mut rig, "album open", &up);
-    let up = click(&mut rig, "album back", Vec2::ZERO);
-    interaction(&mut sheet, &mut rig, "album close", &up);
-
-    let mut out = format!("# {}\n", rig.host.describe());
-    for (kind, name, value) in &sheet.lines {
-        out += &format!("{kind}\t{name}\t{value}\n");
-    }
-    std::fs::write(path, out).map_err(|e| e.to_string())
+    let up = click(rig, "first album", Vec2::ZERO);
+    interaction(&mut sheet, rig, "album open", &up);
+    let up = click(rig, "album back", Vec2::ZERO);
+    interaction(&mut sheet, rig, "album close", &up);
+    sheet
 }
 
 /// The best and the worst value of each kind and name over several runs.
@@ -266,7 +287,21 @@ pub fn compare(base: &str, head: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::compare;
+    use super::{Sheet, compare};
+
+    #[test]
+    fn a_time_keeps_its_fastest_pass_and_a_count_its_first() {
+        let sheet = |ms, allocs| {
+            let mut s = Sheet::default();
+            s.add("page_ms", "Buttons", ms);
+            s.add("allocs", "Buttons", allocs);
+            s
+        };
+        let mut all = sheet(3.0, 300.0);
+        all.keep_fastest(&sheet(2.0, 290.0));
+        all.keep_fastest(&sheet(4.0, 290.0));
+        assert_eq!(all.lines.iter().map(|l| l.2).collect::<Vec<_>>(), [2.0, 300.0]);
+    }
 
     fn sheet(dir: &std::path::Path, name: &str, buttons: f64, settings: f64, allocs: f64) -> String {
         let path = dir.join(name);

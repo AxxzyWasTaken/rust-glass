@@ -112,7 +112,7 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] Tinted light glass and large light panels over dark content (waiting on recordings)
 
 ### Speed
-- [ ] Bench: repeat each page and interaction and keep the fastest, since single runs differ by up to 50 percent on a laptop GPU
+- [x] Bench repeats each page and interaction and keeps the fastest pass (2026-12-21)
 - [ ] Several damage rectangles instead of one, for two things that animate far apart. Partial frames now match full redraws, so each area can be checked with `--exact`
 
 ## Backlog
