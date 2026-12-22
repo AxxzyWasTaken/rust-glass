@@ -859,17 +859,63 @@ fn fit_on_screen(window: &Window) {
     window.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
 }
 
-fn open_url(u: &str) {
-    if !(u.starts_with("https://") || u.starts_with("http://")) {
-        return;
+/// The web address `url` as it is handed to the system: `None` for anything
+/// that is not `http` or `https`, such as a path or a program, and with every
+/// character that an address cannot hold percent encoded.
+fn web_address(url: &str) -> Option<String> {
+    let scheme = ["https://", "http://"].into_iter().find(|s| {
+        url.get(..s.len()).is_some_and(|start| start.eq_ignore_ascii_case(s)) && url.len() > s.len()
+    })?;
+    let mut out = String::from(scheme);
+    for b in url[scheme.len()..].bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&'()*+,;=%".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
     }
+    Some(out)
+}
+
+fn open_url(url: &str) {
+    let Some(u) = web_address(url) else {
+        log::warn!("not a web address: {url}");
+        return;
+    };
+    // Explorer would read a comma as the end of the address.
     #[cfg(target_os = "windows")]
-    let r = std::process::Command::new("explorer").arg(u).spawn();
+    let r = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &u]).spawn();
     #[cfg(target_os = "macos")]
-    let r = std::process::Command::new("open").arg(u).spawn();
+    let r = std::process::Command::new("open").arg(&u).spawn();
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let r = std::process::Command::new("xdg-open").arg(u).spawn();
-    if let Err(e) = r {
-        log::warn!("could not open {u}: {e}");
+    let r = std::process::Command::new("xdg-open").arg(&u).spawn();
+    match r {
+        // Waiting for it keeps no finished process around on Linux.
+        Ok(mut child) => {
+            std::thread::spawn(move || child.wait());
+        }
+        Err(e) => log::warn!("could not open {u}: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::web_address;
+
+    #[test]
+    fn only_web_addresses_are_opened() {
+        for bad in
+            ["", "https://", "file:///c:/x.exe", "calc.exe", "javascript:alert(1)", " https://a.b", "é"]
+        {
+            assert_eq!(web_address(bad), None, "{bad}");
+        }
+        for (url, opened) in [
+            ("https://a.b/c?d=e,f&g=%20#h", "https://a.b/c?d=e,f&g=%20#h"),
+            ("HTTPS://a.b", "https://a.b"),
+            ("http://a.b/\" & calc |^<x>", "http://a.b/%22%20&%20calc%20%7C%5E%3Cx%3E"),
+            ("https://a.b/é\n", "https://a.b/%C3%A9%0A"),
+        ] {
+            assert_eq!(web_address(url).as_deref(), Some(opened));
+        }
     }
 }

@@ -237,6 +237,9 @@ impl Widget for TextEdit<'_> {
             st = st.wrap(inner.width());
         }
 
+        // What a field takes, from the keyboard, the clipboard or a screen
+        // reader.
+        let allowed = |c: &char| !c.is_control() || (multi && *c == '\n');
         let before = self.text.clone();
         e.clamp(self.text);
         if r.pressed {
@@ -246,7 +249,7 @@ impl Widget for TextEdit<'_> {
         }
         if let Some(v) = ui.ctx.take_access_text(id) {
             hist.record(Kind::Other, self.text, &e, now);
-            *self.text = v;
+            *self.text = v.chars().filter(allowed).collect();
             e.cursor = self.text.len();
             e.anchor = e.cursor;
         }
@@ -254,8 +257,7 @@ impl Widget for TextEdit<'_> {
         let preedit = if r.focused && !self.password { ui.ctx.input.preedit.clone() } else { None };
         if r.focused && preedit.is_none() {
             let keys = ui.ctx.input.keys.clone();
-            let typed: String =
-                ui.ctx.input.text.chars().filter(|c| !c.is_control() || (multi && *c == '\n')).collect();
+            let typed: String = ui.ctx.input.text.chars().filter(allowed).collect();
             for (k, m) in keys {
                 e.blink = now;
                 let word = m.ctrl || m.alt;
@@ -447,7 +449,9 @@ impl Widget for TextEdit<'_> {
                 ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64(next.max(0.001)));
             }
             let c = origin + vec2(cx, cy);
-            ui.ctx.ime_area = Some(Rect { min: c, max: c + vec2(1.0, ch) });
+            if !self.password {
+                ui.ctx.ime_area = Some(Rect { min: c, max: c + vec2(1.0, ch) });
+            }
         }
         let hint = ui.layout_text(self.hint, &st);
         let old_clip = ui.clip;

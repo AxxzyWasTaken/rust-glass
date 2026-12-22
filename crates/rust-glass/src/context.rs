@@ -284,7 +284,9 @@ pub struct Context {
     pub(crate) uploads: Vec<ImageUpload>,
     pub(crate) removed_images: Vec<ImageId>,
     /// Caret of the focused text field, where an input method shows its
-    /// candidates. The field sets it every frame it has focus.
+    /// candidates. The field sets it every frame it has focus. A password
+    /// field leaves it empty, which turns the input method off, so it does not
+    /// learn the password.
     pub ime_area: Option<Rect>,
     next_image: u32,
     /// State by id: the value, and the frame and time it was last used.
