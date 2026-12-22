@@ -1567,3 +1567,33 @@ fn a_tooltip_waits_without_drawing_frames() {
     let wait = rig.ctx.repaint_deadline().expect("it wakes up to show the tooltip") - rig.t;
     assert!(wait > 0.3 && wait < 0.46, "{wait}");
 }
+
+#[test]
+fn losing_the_window_lets_go_of_a_button_without_a_click() {
+    let mut rig = Rig::new();
+    let mut n = 0;
+    let mut ui = |ctx: &mut Context| page(ctx, |ui| n += ui.button("Press").clicked() as u32);
+    rig.idle(2, &mut ui);
+    for end in [Event::Focus(false), Event::PointerCancel] {
+        rig.frame(&[Event::PointerMoved(vec2(60.0, 60.0))], &mut ui);
+        rig.frame(&[Event::PointerDown], &mut ui);
+        rig.frame(&[end], &mut ui);
+        rig.frame(&[Event::Focus(true), Event::PointerUp], &mut ui);
+        rig.idle(3, &mut ui);
+    }
+    assert_eq!(n, 0);
+}
+
+#[test]
+fn a_drag_that_ends_outside_the_window_leaves_nothing_hovered() {
+    let mut rig = Rig::new();
+    let mut ui = |ctx: &mut Context| page(ctx, |_| {});
+    rig.frame(&[Event::PointerMoved(vec2(60.0, 60.0))], &mut ui);
+    rig.frame(&[Event::PointerDown], &mut ui);
+    rig.frame(&[Event::PointerLeft], &mut ui);
+    rig.frame(&[Event::PointerMoved(vec2(-40.0, 60.0))], &mut ui);
+    assert!(rig.ctx.input.pointer.is_some());
+    rig.frame(&[Event::PointerUp], &mut ui);
+    rig.idle(2, &mut ui);
+    assert!(rig.ctx.input.pointer.is_none());
+}

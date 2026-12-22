@@ -5,6 +5,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `Event::PointerCancel` ends a press without a click. Losing the window focus does the same, and only the first finger moves the pointer.
+- A held key repeats as `Event::KeyRepeat`, and `Input::key_once` ignores repeats.
 - A covered window no longer redraws at full speed, and backdrops unused for a while are freed.
 - The window recovers when the graphics device is lost, for example after a driver update. `App::images_lost` is called so the app can add its images again.
 - Images of any size are accepted: larger ones than the GPU takes are stored smaller, and removed or empty ones draw nothing.

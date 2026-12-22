@@ -457,6 +457,19 @@ impl Context {
         self.ime_area = None;
         self.reveal_rect = None;
         self.input.begin(events, time);
+        if self.input.cancelled {
+            // What was pressed or dragged goes back to where it was.
+            self.active = None;
+            self.drag = None;
+            self.repaint = true;
+        }
+        // Let go outside the window, the pointer is over nothing.
+        if self.input.left && !self.input.down && !self.input.released {
+            self.input.left = false;
+            if self.input.pointer.is_some_and(|p| !self.screen.contains(p)) {
+                self.input.pointer = None;
+            }
+        }
         self.access.nodes.clear();
         self.access.requests.clear();
         for e in events {
@@ -1049,7 +1062,7 @@ impl Context {
         let key_click = (focused
             && self.focus_by_key
             && matches!(sense, Sense::Click | Sense::Press)
-            && (self.input.key(Key::Enter) || self.input.key(Key::Space)))
+            && (self.input.key_once(Key::Enter) || self.input.key_once(Key::Space)))
             || (sense != Sense::Hover && self.access_requested(id, &Action::Click));
         let pointer_click = match sense {
             Sense::Hover => false,

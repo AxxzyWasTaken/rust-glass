@@ -235,6 +235,8 @@ struct Live {
     access: accesskit_winit::Adapter,
     /// Caret rectangle given to the input method, `None` while no field has focus.
     ime: Option<Rect>,
+    /// The touch that moves the pointer. Other fingers do nothing.
+    finger: Option<u64>,
 }
 
 /// What is drawn with: gone as a whole when the graphics device is lost.
@@ -363,7 +365,7 @@ impl<A: App> Host<A> {
         fit_on_screen(&window);
         let graphics = Some(Graphics::new(&window, o)?);
         let cursor = Cursor::Default;
-        Ok(Live { window, graphics, failed: 0, cursor, access, ime: None })
+        Ok(Live { window, graphics, failed: 0, cursor, access, ime: None, finger: None })
     }
 
     /// Replaces a lost graphics device and everything made with it. A driver
@@ -720,13 +722,22 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                 _ => dirty = false,
             },
             WindowEvent::Touch(t) => {
-                let p = t.location.to_logical::<f32>(ppp);
-                self.events.push(Event::PointerMoved(vec2(p.x, p.y)));
-                match t.phase {
-                    winit::event::TouchPhase::Started => self.events.push(Event::TouchDown),
-                    winit::event::TouchPhase::Moved => {}
-                    _ => {
-                        self.events.push(Event::PointerUp);
+                use winit::event::TouchPhase as P;
+                let Some(live) = &mut self.live else { return };
+                if t.phase == P::Started && live.finger.is_none() {
+                    live.finger = Some(t.id);
+                }
+                if live.finger == Some(t.id) {
+                    let p = t.location.to_logical::<f32>(ppp);
+                    self.events.push(Event::PointerMoved(vec2(p.x, p.y)));
+                    match t.phase {
+                        P::Started => self.events.push(Event::TouchDown),
+                        P::Moved => {}
+                        P::Ended => self.events.push(Event::PointerUp),
+                        P::Cancelled => self.events.push(Event::PointerCancel),
+                    }
+                    if matches!(t.phase, P::Ended | P::Cancelled) {
+                        live.finger = None;
                         self.events.push(Event::PointerLeft);
                     }
                 }
@@ -760,6 +771,8 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                         if let Some(t) = self.clipboard.as_mut().and_then(|c| c.get_text().ok()) {
                             self.events.push(Event::Paste(t));
                         }
+                    } else if event.repeat {
+                        self.events.push(Event::KeyRepeat(k));
                     } else {
                         self.events.push(Event::Key(k));
                     }

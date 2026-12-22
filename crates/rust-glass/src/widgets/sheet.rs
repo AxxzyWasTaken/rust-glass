@@ -182,10 +182,10 @@ impl Sheet {
             let d = ctx.pointer_or(Vec2::ZERO).y - ctx.input.press_origin.y;
             s.drag = if d < 0.0 { rubber_band(d, 24.0) } else { d };
         }
-        if gr.released {
-            if s.drag > rect.height() * 0.28 {
-                *open = false;
-            }
+        if gr.released && s.drag > rect.height() * 0.28 {
+            *open = false;
+        }
+        if !gr.held {
             s.drag = 0.0;
         }
         if dim.clicked {
