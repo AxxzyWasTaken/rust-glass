@@ -9,7 +9,7 @@ use crate::color::Color;
 use crate::geometry::{Rect, Vec2, lerp, vec2};
 use crate::icon::Icon;
 use crate::material::{Corner, Glass, Material};
-use crate::text::{TextEngine, TextLayout};
+use crate::text::{MAX_RASTER_PX, TextEngine, TextLayout};
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, Debug)]
@@ -618,8 +618,14 @@ impl Painter<'_> {
         let ppp = self.paint.ppp;
         let moving = (scale - 1.0).abs() > 1e-3;
         let want = l.font_size * ppp * scale;
+        if !want.is_finite() {
+            return;
+        }
         let px = if moving { (want * 2.0).round().max(2.0) * 0.5 } else { l.font_size * ppp };
-        let residual = if moving { want / px } else { 1.0 };
+        let px = px.min(MAX_RASTER_PX);
+        // Glyphs that are not rasterized at their final size are scaled to it.
+        let resized = moving || px == MAX_RASTER_PX;
+        let residual = if resized { want / px } else { 1.0 };
         let about_px = about * ppp;
         // Text wholly outside the clip is not rasterized at all, and glyphs
         // outside it are skipped before they reach the atlas.
@@ -643,8 +649,12 @@ impl Painter<'_> {
             let mut rest = (pos + g.pos) * ppp;
             rest.y = rest.y.round();
             let at = if moving { about_px + (rest - about_px) * scale } else { rest };
+            // Past any window, or not a number.
+            if !(at.x.abs() < 1e8 && at.y.abs() < 1e8) {
+                continue;
+            }
             let Some((e, o)) = self.text.glyph(g, px, at) else { continue };
-            let min = if moving { at + (o - at + e.offset) * residual } else { o + e.offset };
+            let min = if resized { at + (o - at + e.offset) * residual } else { o + e.offset };
             let max = min + e.size * residual;
             let mut s = self.base(Rect::default(), c);
             s.rect = [min.x, min.y, max.x, max.y];
@@ -678,7 +688,9 @@ impl Painter<'_> {
         let c = color;
         let want = size * self.paint.ppp;
         // Even pixel sizes; small residual scale while animating.
-        let px = ((want / 2.0).round() * 2.0).max(4.0);
+        // `max` turns NaN into the lower limit, where `clamp` would keep it.
+        #[allow(clippy::manual_clamp)]
+        let px = ((want / 2.0).round() * 2.0).max(4.0).min(MAX_RASTER_PX);
         let Some(e) = self.text.icon(icon, px as u32, stroke) else { return };
         let at = center * self.paint.ppp;
         let mut min = at - Vec2::splat(want * 0.5);

@@ -136,7 +136,7 @@ impl Widget for Gauge<'_> {
         }
         let v = ui.ctx.animate(r.id, self.value.clamp(0.0, 1.0), Tuning::new(0.6, 0.85));
         let radius = self.size * 0.5;
-        let w = self.thickness.unwrap_or(self.size * 0.11).clamp(1.0, radius * 0.6);
+        let w = self.thickness.unwrap_or(self.size * 0.11).min(radius * 0.6).max(1.0);
         let pad = self.padding.unwrap_or(self.size * 0.09).max(0.0);
         let room = (radius - w - pad).max(1.0);
         let l = fit_label(ui, self.label, self.label_size.unwrap_or(self.size * 0.22), room);

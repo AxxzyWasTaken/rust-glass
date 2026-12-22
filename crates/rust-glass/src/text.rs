@@ -18,6 +18,37 @@ pub(crate) const ATLAS_SIZE: u32 = 2048;
 /// The glyph atlas grows to this size before it is ever cleared.
 pub(crate) const MAX_ATLAS_SIZE: u32 = 4096;
 pub(crate) const SPRITE_ATLAS_SIZE: u32 = 1024;
+/// Largest glyph and icon rasterized for the atlas, in pixels. Larger ones
+/// are drawn from this size, scaled up.
+pub(crate) const MAX_RASTER_PX: f32 = 768.0;
+
+/// The font size text is laid out at, in pixels: `px`, within limits the
+/// shaper works with, whatever an app or an animation passes. `max` turns NaN
+/// into the lower limit, where `clamp` would keep it.
+#[allow(clippy::manual_clamp)]
+fn layout_px(px: f32) -> f32 {
+    px.max(0.5).min(16_384.0)
+}
+
+/// Byte offset of each line of `text`, split where cosmic-text splits it: at
+/// `\n`, `\r`, and the two of them in either order.
+fn line_starts(text: &str) -> Vec<usize> {
+    let bytes = text.as_bytes();
+    let mut starts = vec![0];
+    let mut i = 0;
+    while i < bytes.len() {
+        i += match (bytes[i], bytes.get(i + 1)) {
+            (b'\n', Some(b'\r')) | (b'\r', Some(b'\n')) => 2,
+            (b'\n' | b'\r', _) => 1,
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        starts.push(i);
+    }
+    starts
+}
 
 /// Font weight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -422,7 +453,7 @@ impl TextEngine {
 
     fn shape(&mut self, text: &str, st: &TextStyle) -> TextLayout {
         let ppp = self.ppp;
-        let px = st.size * ppp;
+        let px = layout_px(st.size * ppp);
         let line_h = (px * 1.28).round();
         let family = if st.mono { self.mono.clone() } else { self.sans.clone() };
         let attrs = Attrs::new().family(Family::Name(&family)).weight(CtWeight(st.weight.value()));
@@ -434,17 +465,12 @@ impl TextEngine {
         let b = &mut self.buffer;
         b.set_metrics(Metrics::new(px, line_h));
         b.set_wrap(if st.wrap.is_some() { Wrap::WordOrGlyph } else { Wrap::None });
-        b.set_size(st.wrap.map(|w| w * ppp), None);
+        b.set_size(st.wrap.map(|w| (w * ppp).max(0.0)), None);
         b.set_text(text, &attrs, Shaping::Advanced, align);
         b.shape_until_scroll(&mut self.fonts, false);
 
         // Byte offset of each source line in the full text.
-        let mut line_start = vec![0usize];
-        for (i, c) in text.char_indices() {
-            if c == '\n' {
-                line_start.push(i + 1);
-            }
-        }
+        let line_start = line_starts(text);
         let mut glyphs = Vec::new();
         let mut lines: Vec<Line> = Vec::new();
         let mut width = 0f32;
@@ -482,7 +508,7 @@ impl TextEngine {
         }
         // cosmic-text lays out the empty line after a final newline itself;
         // add it only when it did not.
-        if text.ends_with('\n') && last_line.is_none_or(|i| i + 1 < line_start.len()) {
+        if text.ends_with(['\n', '\r']) && last_line.is_none_or(|i| i + 1 < line_start.len()) {
             let top = lines.last().map_or(0.0, |l| l.top + l.height);
             lines.push(Line {
                 top,
@@ -502,7 +528,7 @@ impl TextEngine {
         // Only a layout without any run gets here; its baseline is a rough
         // place in the line, nothing is drawn on it.
         let baseline = baseline.unwrap_or(line_h / ppp * 0.8);
-        TextLayout { size: vec2(width, height), font_size: st.size, baseline, glyphs, lines }
+        TextLayout { size: vec2(width, height), font_size: px / ppp, baseline, glyphs, lines }
     }
 
     /// Rasterize (or fetch) a glyph drawn at pixel position `pos`. Returns the

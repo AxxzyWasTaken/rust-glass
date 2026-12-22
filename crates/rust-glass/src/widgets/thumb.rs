@@ -4,7 +4,7 @@
 use crate::animation::{POINTS, Spring, Tuning};
 use crate::color::Color;
 use crate::context::{Context, Id, Response};
-use crate::geometry::{Rect, Vec2, lerp, vec2};
+use crate::geometry::{Rect, Vec2, lerp, vec2, within};
 use crate::material::{Corner, Glass};
 use crate::widgets::press::rubber_band;
 
@@ -39,7 +39,8 @@ pub(crate) fn drag_target(
         }
         if g.on {
             let x = p.x - ox - g.off;
-            out = Some(x.clamp(lo, hi) + rubber_band(x - x.clamp(lo, hi), limit));
+            let inside = within(x, lo, hi);
+            out = Some(inside + rubber_band(x - inside, limit));
         }
     } else {
         g.on = false;

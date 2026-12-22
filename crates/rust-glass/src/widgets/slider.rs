@@ -6,7 +6,7 @@ use crate::accessibility::{Action, Role};
 use crate::animation::Tuning;
 use crate::color::Color;
 use crate::context::{Cursor, Response, Sense};
-use crate::geometry::{Rect, smoothstep, vec2};
+use crate::geometry::{Rect, smoothstep, vec2, within};
 use crate::input::Key;
 use crate::material::Corner;
 use crate::paint::Feather;
@@ -76,12 +76,19 @@ impl Widget for Slider<'_> {
         let mut r = ui.allocate_response_min(vec2(w, h), vec2(w.min(80.0), h), Sense::Drag);
         ui.ctx.focusable(r.id);
         let (lo, hi) = (*self.range.start(), *self.range.end());
-        let span = (hi - lo).max(1e-6);
+        // A range may run from high to low; its start is on the left.
+        let span = match hi - lo {
+            s if s.is_finite() && s.abs() > 1e-6 => s,
+            _ => 1e-6,
+        };
+        let step = self.step.filter(|s| s.is_finite() && *s > 0.0);
         let mut d = load_thumb(ui.ctx, r.id);
         // The thumb travels inside the track. All x values are relative to it.
+        // The layout may give the slider less width than it asked for.
         let ox = r.rect.min.x;
+        let w = r.rect.width();
         let x0 = rest.x * 0.5;
-        let x1 = r.rect.width() - rest.x * 0.5;
+        let x1 = (w - rest.x * 0.5).max(x0);
         let to_x = |v: f32| x0 + (x1 - x0) * ((v - lo) / span).clamp(0.0, 1.0);
 
         // Grabbing the thumb keeps the offset to the pointer.
@@ -98,28 +105,29 @@ impl Widget for Slider<'_> {
                 grab = Grab(if (p.x - at).abs() < lifted.x * 0.6 { p.x - at } else { 0.0 });
             }
             let x = p.x - ox - grab.0;
-            over = rubber_band(x - x.clamp(x0, x1), 10.0 * k);
+            over = rubber_band(x - within(x, x0, x1), 10.0 * k);
             let mut v = lo + span * ((x - x0) / (x1 - x0).max(1.0)).clamp(0.0, 1.0);
-            if let Some(s) = self.step {
-                v = (lo + ((v - lo) / s).round() * s).clamp(lo, hi);
+            if let Some(s) = step {
+                v = lo + ((v - lo) / s).round() * s;
             }
-            *self.value = v;
+            *self.value = within(v, lo, hi);
         }
         ui.ctx.set(r.id, grab);
         if r.focused {
-            let s = self.step.unwrap_or(span / 40.0);
+            // Right and up go towards the end of the range.
+            let s = step.map_or(span / 40.0, |s| s * span.signum());
             if ui.ctx.input.take_key(Key::Right) || ui.ctx.input.take_key(Key::Up) {
-                *self.value = (*self.value + s).min(hi);
+                *self.value = within(*self.value + s, lo, hi);
             }
             if ui.ctx.input.take_key(Key::Left) || ui.ctx.input.take_key(Key::Down) {
-                *self.value = (*self.value - s).max(lo);
+                *self.value = within(*self.value - s, lo, hi);
             }
         }
         if let Some(v) = ui.ctx.take_access_number(r.id) {
-            *self.value = (v as f32).clamp(lo, hi);
+            *self.value = within(v as f32, lo, hi);
         }
         if let Some(n) = ui.access(r.id, Role::Slider, r.rect) {
-            n.numeric(*self.value as f64, lo as f64, hi as f64, self.step.map(|s| s as f64));
+            n.numeric(*self.value as f64, lo.min(hi) as f64, lo.max(hi) as f64, step.map(|s| s as f64));
         }
         r.changed = before != *self.value;
         if r.hovered || r.held {
@@ -129,7 +137,7 @@ impl Widget for Slider<'_> {
         let target = to_x(*self.value) + over;
         // Tight under the finger, loose while catching up after a press elsewhere.
         let gap = (d.pos.value - target).abs() / lifted.x;
-        let follow = if r.held && self.step.is_none() {
+        let follow = if r.held && step.is_none() {
             Tuning::new(0.085 + 0.16 * smoothstep(0.4, 1.6, gap), 0.92)
         } else {
             Tuning::new(0.30, 0.82)
@@ -148,7 +156,6 @@ impl Widget for Slider<'_> {
         let track = Rect::from_center_size(r.rect.center(), vec2(w - 2.0 * reach, track_h));
         let thumb = thumb_rect(ui.ctx, vec2(px, cy), &f);
         let glass = thumb_glass(ui.ctx, thumb, &f, knob, k);
-        let step = self.step;
         let mut p = ui.painter();
         p.fill(track, Corner::Circular(track_h), track_c);
         // The fill ends under the middle of the thumb. Only once the edge of
@@ -165,10 +172,10 @@ impl Widget for Slider<'_> {
             p.with_mask(m, |p| p.fill(cap, Corner::Circular(track_h), accent));
         }
         if let Some(s) = step {
-            let n = (span / s).round() as i32;
+            let n = (span.abs() / s).round() as i32;
             if (1..=12).contains(&n) {
                 for i in 0..=n {
-                    let x = ox + to_x(lo + s * i as f32);
+                    let x = ox + to_x(lo + s * span.signum() * i as f32);
                     let c = Color::black(0.16);
                     p.fill(
                         Rect::from_center_size(vec2(x, cy), vec2(2.0, 2.0) * k),
@@ -204,7 +211,7 @@ fn fill_end(c: f32, track: Rect, x0: f32, x1: f32, half: f32) -> f32 {
         if (c - x) * gap.signum() <= 0.0 { end } else { c - gap * (1.0 - u) * (1.0 - u) }
     };
     let e = if c - x0 < x1 - c { ease(c, x0, track.min.x) } else { ease(c, x1, track.max.x) };
-    e.clamp(track.min.x, track.max.x)
+    within(e, track.min.x, track.max.x)
 }
 
 /// Drag left and right, or use the arrows, to change a number.
@@ -257,17 +264,18 @@ impl Widget for DragValue<'_> {
         let (lo, hi) = (*self.range.start(), *self.range.end());
         let before = *self.value;
         if r.held {
-            *self.value = (*self.value + r.delta.x * self.speed).clamp(lo, hi);
+            *self.value = within(*self.value + r.delta.x * self.speed, lo, hi);
         }
         if r.focused {
             let d = ui.ctx.input.key(Key::Right) as i32 - ui.ctx.input.key(Key::Left) as i32;
-            *self.value = (*self.value + d as f32 * self.speed).clamp(lo, hi);
+            *self.value = within(*self.value + d as f32 * self.speed, lo, hi);
         }
         if let Some(v) = ui.ctx.take_access_number(r.id) {
-            *self.value = (v as f32).clamp(lo, hi);
+            *self.value = within(v as f32, lo, hi);
         }
         if let Some(n) = ui.access(r.id, Role::SpinButton, r.rect) {
-            n.numeric(*self.value as f64, lo as f64, hi as f64, Some(self.speed as f64)).value(text.clone());
+            let (least, most) = (lo.min(hi) as f64, lo.max(hi) as f64);
+            n.numeric(*self.value as f64, least, most, Some(self.speed as f64)).value(text.clone());
         }
         r.changed = before != *self.value;
         let gel = crate::widgets::press::PressEffect::update(ui.ctx, &r, 0.6);
@@ -306,18 +314,19 @@ impl Widget for Stepper<'_> {
         let b = ui.interact(id.with(1), rr, Sense::Click);
         let before = *self.value;
         if a.clicked || ui.ctx.access_requested(id, &Action::Decrement) {
-            *self.value -= 1;
+            *self.value = self.value.saturating_sub(1);
         }
         if b.clicked || ui.ctx.access_requested(id, &Action::Increment) {
-            *self.value += 1;
+            *self.value = self.value.saturating_add(1);
         }
         if let Some(v) = ui.ctx.take_access_number(id) {
             *self.value = v.round() as i32;
         }
-        *self.value = (*self.value).clamp(*self.range.start(), *self.range.end());
-        let (lo, hi) = (*self.range.start() as f64, *self.range.end() as f64);
+        let (lo, hi) = (*self.range.start(), *self.range.end());
+        let (lo, hi) = (lo.min(hi), lo.max(hi));
+        *self.value = (*self.value).clamp(lo, hi);
         if let Some(n) = ui.access(id, Role::SpinButton, rect) {
-            n.numeric(*self.value as f64, lo, hi, Some(1.0));
+            n.numeric(*self.value as f64, lo as f64, hi as f64, Some(1.0));
         }
         if let Some(n) = ui.access(a.id, Role::Button, l) {
             n.label("Decrease");
@@ -334,7 +343,7 @@ impl Widget for Stepper<'_> {
                 bar = bar.union(g.rect);
             }
         }
-        let can = (*self.value > *self.range.start(), *self.value < *self.range.end());
+        let can = (*self.value > lo, *self.value < hi);
         let mut color = ui.surface.text_color();
         if ui.surface.is_glass() {
             let c = ui.surface.fill_color();

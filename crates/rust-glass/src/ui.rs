@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::accessibility::{Node, Role};
 use crate::color::Color;
 use crate::context::{Context, Id, Response, Sense};
-use crate::geometry::{Rect, Vec2, vec2};
+use crate::geometry::{Rect, Vec2, vec2, within};
 use crate::material::{Corner, Glass, Material};
 use crate::paint::Painter;
 use crate::text::{TextLayout, TextStyle, Weight};
@@ -287,7 +287,7 @@ impl<'a> Ui<'a> {
             Some(m) if index < m.items.len() && total < 1e5 => share(total - m.fixed, &m.items, index),
             _ => min,
         };
-        let length = length.clamp(min, max);
+        let length = within(length, min, max);
         self.ctx.flex_now[slot].taken = before + length;
         length
     }
@@ -788,6 +788,9 @@ impl<'a> Ui<'a> {
     pub fn grid(&mut self, columns: usize, gap: f32, mut f: impl FnMut(&mut Ui, usize)) {
         let n = columns;
         let id = self.next_id();
+        if n == 0 {
+            return;
+        }
         let w = ((self.available_width() - gap * (n as f32 - 1.0)) / n as f32).max(1.0);
         let g = if self.first { 0.0 } else { self.spacing };
         let top = self.cursor.y + g;

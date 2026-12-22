@@ -4,7 +4,7 @@ use crate::accessibility::{Action, Role};
 use crate::animation::Tuning;
 use crate::color::Color;
 use crate::context::{Context, Cursor, Id, Order, Sense};
-use crate::geometry::{Rect, Vec2, lerp, vec2};
+use crate::geometry::{Rect, Vec2, lerp, vec2, within};
 use crate::icon::Icon;
 use crate::input::Key;
 use crate::material::{Corner, Glass};
@@ -339,7 +339,7 @@ impl<'a> TabBar<'a> {
         if r.held
             && let Some(p) = r.pointer
         {
-            glow_at = vec2(p.x.clamp(body.min.x, body.max.x), p.y.clamp(body.min.y, body.max.y)) - center;
+            glow_at = vec2(within(p.x, body.min.x, body.max.x), within(p.y, body.min.y, body.max.y)) - center;
             ctx.set(id.with("glow at"), glow_at);
         }
         let glow_at = center + glow_at;

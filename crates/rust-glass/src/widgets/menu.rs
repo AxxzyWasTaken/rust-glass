@@ -4,7 +4,7 @@ use crate::accessibility::Role;
 use crate::animation::Tuning;
 use crate::color::Color;
 use crate::context::{Context, Cursor, Order, Response, Sense};
-use crate::geometry::{Rect, Vec2, lerp, vec2};
+use crate::geometry::{Rect, Vec2, lerp, vec2, within};
 use crate::icon::Icon;
 use crate::input::Key;
 use crate::material::{Corner, Glass};
@@ -430,10 +430,10 @@ fn preview_layout(screen: Rect, target: Rect, size: Vec2, menu: Vec2) -> (Rect, 
     let top = (target.center().y - preview.y * 0.5).min(room.max.y - total).max(room.min.y);
     let left_side = target.center().x <= screen.center().x;
     let (px, mx) = if left_side {
-        let x = target.min.x.clamp(room.min.x, room.max.x - preview.x.max(menu.x));
+        let x = within(target.min.x, room.min.x, room.max.x - preview.x.max(menu.x));
         (x, x)
     } else {
-        let right = target.max.x.clamp(room.min.x + preview.x.max(menu.x), room.max.x);
+        let right = within(target.max.x, room.min.x + preview.x.max(menu.x), room.max.x);
         (right - preview.x, right - menu.x)
     };
     let p = Rect::from_min_size(vec2(px, top), preview);

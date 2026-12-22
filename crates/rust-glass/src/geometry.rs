@@ -127,6 +127,13 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+/// Keeps `value` from `a` to `b`, in whichever order the two come, for
+/// limits that a caller passes. Unlike [`f32::clamp`] it takes any numbers:
+/// a value that is not a number becomes the lower limit.
+pub(crate) fn within(value: f32, a: f32, b: f32) -> f32 {
+    value.max(a.min(b)).min(a.max(b))
+}
+
 /// Returns 0 below `edge0`, 1 above `edge1`, and a smooth S curve between.
 pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);

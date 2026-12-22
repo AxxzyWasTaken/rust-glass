@@ -40,7 +40,7 @@ use std::hash::Hash;
 
 use crate::animation::{POINTS, Spring, SpringRect, Tuning};
 use crate::context::{Context, Id};
-use crate::geometry::{Rect, Vec2, vec2};
+use crate::geometry::{Rect, Vec2, vec2, within};
 use crate::material::{Glass, GlassShape};
 use crate::paint::{Collected, Collector, ImageId, Paint, ShapeInst};
 use crate::ui::Ui;
@@ -501,8 +501,8 @@ fn tucked(rect: Rect, into: Rect) -> Rect {
     let half = size * 0.5;
     let c = rect.center();
     let mut at = vec2(
-        c.x.clamp(into.min.x + half.x, into.max.x - half.x),
-        c.y.clamp(into.min.y + half.y, into.max.y - half.y),
+        within(c.x, into.min.x + half.x, into.max.x - half.x),
+        within(c.y, into.min.y + half.y, into.max.y - half.y),
     );
     match facing(into, rect) {
         0 => at.x = into.min.x + half.x,

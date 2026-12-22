@@ -61,7 +61,11 @@ impl Widget for Segmented<'_> {
         let k = self.scale;
         let h = 34.0 * k;
         let font = 12.8 * k;
-        let n = self.labels.len().max(1);
+        if self.labels.is_empty() {
+            let h = 34.0 * self.scale;
+            return ui.allocate_response(vec2(self.width.unwrap_or(0.0), h), Sense::Hover);
+        }
+        let n = self.labels.len();
         let quiet = TextStyle::new(font).weight(Weight::Medium);
         let loud = TextStyle::new(font).weight(Weight::Semibold);
         let texts: Vec<_> =
@@ -82,11 +86,8 @@ impl Widget for Segmented<'_> {
         let id = ui.next_id();
         let mut r = ui.interact(id, rect, Sense::Drag);
         let w = r.rect.width();
-        let mut widths: Vec<f32> =
+        let widths: Vec<f32> =
             if self.fit { natural.iter().map(|x| x * w / total).collect() } else { vec![w / n as f32; n] };
-        if widths.is_empty() {
-            widths.push(w);
-        }
         let texts: Vec<_> = texts
             .into_iter()
             .enumerate()
