@@ -178,6 +178,11 @@ pub struct Material {
     pub shadow_radius: f32,
     /// Downward offset of the drop shadow.
     pub shadow_y: f32,
+    /// How hollow the drop shadow is. At 0 the whole body casts it. At 1 only
+    /// the edge does, as with clear glass that lets the light through: the
+    /// shadow is a soft ring that also shows inside the glass, below its top
+    /// edge.
+    pub shadow_hollow: f32,
     /// How much of the color of the light passing through the shadow carries,
     /// from 0 (gray) to 1.
     pub shadow_tint: f32,
@@ -227,6 +232,7 @@ impl Material {
         shadow_radius: 16.0,
         shadow_y: 6.0,
         shadow_tint: 0.35,
+        shadow_hollow: 0.0,
         tint: None,
         tint_follow: 1.0,
         glass_tint_response: 1.0,
@@ -278,28 +284,29 @@ impl Material {
 
     /// The lens a slider, switch or segment thumb turns into while it is held.
     pub const LENS: Material = Material {
-        refraction: 20.0,
-        depth: 9.4,
+        refraction: 17.4,
+        depth: 7.4,
         outer_refraction: 6.0,
         outer_depth: 1.6,
-        dispersion: 0.17,
+        dispersion: 0.0,
         blur: 0.0,
-        light_range: (0.15, 1.0),
-        dark_range: (0.06, 1.0),
+        light_range: (0.09, 1.0),
+        dark_range: (0.083, 1.0),
         range_slope: (0.0, 0.0),
-        saturation: 0.9,
-        rim: 1.0,
+        saturation: 1.0,
+        rim: 0.35,
         rim_width: 0.75,
         rim_base: 0.06,
-        dark_edge: 0.92,
-        edge_sides: 0.0,
+        dark_edge: 0.8,
+        edge_sides: 1.0,
         light_spill: 0.0,
-        inner_glow: 0.20,
-        inner_shadow: 0.09,
-        shadow: 0.17,
-        shadow_radius: 9.0,
-        shadow_y: 5.0,
-        shadow_tint: 0.95,
+        inner_glow: 0.14,
+        inner_shadow: 0.0,
+        shadow: 0.1,
+        shadow_radius: 8.3,
+        shadow_y: 7.7,
+        shadow_tint: 0.0,
+        shadow_hollow: 1.0,
         glass_tint_response: 0.0,
         ..Material::REGULAR
     };
@@ -331,6 +338,7 @@ impl Material {
         shadow_radius: 11.0,
         shadow_y: 5.0,
         shadow_tint: 0.2,
+        shadow_hollow: 0.0,
         ..Material::LENS
     };
 
@@ -443,6 +451,7 @@ impl Material {
             shadow_radius: l(self.shadow_radius, o.shadow_radius),
             shadow_y: l(self.shadow_y, o.shadow_y),
             shadow_tint: l(self.shadow_tint, o.shadow_tint),
+            shadow_hollow: l(self.shadow_hollow, o.shadow_hollow),
             tint: match (self.tint, o.tint) {
                 (None, None) => None,
                 (Some(a), Some(b)) => Some(a.lerp(b, t)),

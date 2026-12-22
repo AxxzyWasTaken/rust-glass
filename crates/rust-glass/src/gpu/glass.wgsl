@@ -59,7 +59,7 @@ struct Glass {
     edge_sides: f32,    // 1: the dark line follows the left and right edges
     face_slope: f32,    // how fast brightness rises from face_lo
     across: f32,        // part of the dispersion that runs along the outline
-    pad: f32,
+    shadow_hollow: f32, // 1: only the edge casts the shadow, also inside
 
     // The inside of the body that is drawn at half resolution, in pixels.
     // Empty (zero size) when the whole element is drawn here.
@@ -300,6 +300,14 @@ fn fs(in: VOut) -> @location(0) vec4f {
 }
 
 // The glass at pixel `p`, premultiplied, before masks and clip.
+// Shadow cast by the edge alone, at the distance `ds` from the outline of the
+// shadow. It is a soft ring just inside that outline, a little stronger on
+// dark glass. Measured on the slider thumb of iOS 27.
+fn hollow_shadow(g: Glass, ds: f32) -> f32 {
+    let x = (ds + 0.2 * g.shadow_radius) / max(0.44 * g.shadow_radius, 1.0);
+    return exp(-0.5 * x * x) * (1.0 + 0.6 * g.tint.z);
+}
+
 fn shade(g: Glass, p: vec2f) -> vec4f {
     let f = field(g.shape_start, g.shape_count, g.fuse, p);
     let d = f.d;
@@ -308,10 +316,13 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
 
     // Shadow, under the glass and tinted by the light that passed through it.
     var under = vec4f(0.0);
-    if (cov < 1.0 && g.shadow > 0.001) {
+    var ring = 0.0;
+    if ((cov < 1.0 || g.shadow_hollow > 0.0) && g.shadow > 0.001) {
         let ds = field_d(g.shape_start, g.shape_count, g.fuse, p - vec2f(0.0, g.shadow_y));
-        let soft = 1.0 / (1.0 + exp(ds / (g.shadow_radius * 0.38)));
-        let contact = exp(-max(d, 0.0) / (1.2 * G.ppp)) * min(g.dark_edge, 0.3) * 0.30;
+        ring = hollow_shadow(g, ds) * g.shadow_hollow;
+        let full = 1.0 / (1.0 + exp(ds / (g.shadow_radius * 0.38)));
+        let soft = full * (1.0 - g.shadow_hollow) + ring;
+        let contact = exp(-max(d, 0.0) / (1.2 * G.ppp)) * min(g.dark_edge, 0.3) * 0.30 * (1.0 - g.shadow_hollow);
         let a = clamp(g.shadow * soft + contact * g.opacity, 0.0, 1.0);
         var rgb = vec3f(0.0);
         if (g.shadow_tint > 0.0 && a > 0.004 && G.quality < 1.5) {
@@ -430,6 +441,9 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
         let e = 1.0 - smoothstep(0.0, body, depth);
         c = c * (1.0 - g.inner_shadow * e * e * near * (1.0 - strip) * op);
         c = mix(c, vec3f(1.0), g.inner_glow * e * e * far * op * (1.0 - g.edge_sides));
+
+        // The hollow shadow of clear glass, seen through the glass itself.
+        c *= 1.0 - g.shadow * ring * op;
 
         // Dark line just inside the outline, then the specular rim on top. Both
         // are soft profiles of the signed distance, so they stay even around

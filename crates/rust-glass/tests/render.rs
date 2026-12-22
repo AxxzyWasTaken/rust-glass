@@ -2,6 +2,7 @@
 //! graphics adapter.
 
 use rust_glass::headless::Headless;
+use rust_glass::input::Event;
 use rust_glass::paint::{Feather, Painter};
 use rust_glass::prelude::*;
 
@@ -347,6 +348,51 @@ fn assert_shows<const N: usize>(host: &mut Headless, cases: [Shown; N]) {
         }
     }
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// A gray slider on a card, as on the Audio page of iOS 27 Settings.
+struct Balance {
+    value: f32,
+    dark: bool,
+}
+
+impl App for Balance {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = self.dark;
+        let screen = ctx.screen;
+        let (card, track) = if self.dark { (0x19191B, 0x2C2C2E) } else { (0xFFFFFF, 0xE0E0E0) };
+        ctx.background().fill(screen, 0.0, Color::hex(card));
+        let r = Rect::from_center_size(screen.center(), vec2(280.0, 32.0));
+        region(ctx, "balance", r, |ui| {
+            ui.add(
+                Slider::new(&mut self.value, 0.0..=1.0)
+                    .width(280.0)
+                    .tint(Color::hex(0x9D9D9D))
+                    .track_color(Color::hex(track)),
+            );
+        });
+    }
+}
+
+/// The held thumb of a slider, read from a recording of iOS 27 Settings: how
+/// bright it is at points measured from its center.
+#[test]
+fn held_slider_thumb_matches_ios_27() {
+    let points = [(13, -25), (13, -12), (13, -9), (13, 0), (13, 10), (13, 14), (13, 24), (-15, 0)];
+    let shown =
+        [(false, [255, 238, 230, 226, 255, 255, 233, 166]), (true, [25, 40, 35, 60, 44, 45, 22, 165])];
+    for (dark, want) in shown {
+        let Some(mut host) = host() else { return };
+        let mut app = Balance { value: 0.5, dark };
+        host.settle(&mut app, 1.0);
+        host.step(&mut app, 1.0 / 60.0, &[Event::PointerMoved(vec2(160.0, 120.0))]);
+        host.step(&mut app, 1.0 / 60.0, &[Event::PointerDown]);
+        host.settle(&mut app, 2.0);
+        let px = host.pixels();
+        let got = points.map(|(x, y): (i32, i32)| px[((120 + y) * 320 + 160 + x) as usize * 4 + 1] as i32);
+        let far = got.iter().zip(want).any(|(a, b)| (a - b).abs() > 8);
+        assert!(!far, "dark {dark}: {got:?}, iOS shows {want:?}");
+    }
 }
 
 /// Draws `image` over the whole window, on white.

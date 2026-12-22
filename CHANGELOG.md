@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `Material::shadow_hollow` lets only the edge of clear glass cast a shadow, which also shows inside the glass.
 - `Ui::reorder` tells equal items apart in one pass, which keeps long lists fast.
 - Masks nested more than eight deep all apply.
 - Links open only for `http` and `https`, with unsafe characters encoded. Password fields turn the input method off.
@@ -81,6 +82,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- The held thumb of sliders and switches matches iOS 27: neutral edges, a soft shade under the top edge and a hollow shadow. Slider thumbs lift to 59 by 38 points over a 6 point track.
 - Light glass takes on more of the color behind it, and tinted light glass is less white over dark content. Both match iOS 27 recordings of Maps and Settings.
 - Breaking: `Material::range_slope`, how fast the brightness of glass follows its backdrop in the light and the dark appearance. A slope of 0 fills the range evenly, as `light_range` and `dark_range` did before.
 - Regular and thick glass show the colors iOS 27 shows, measured on 13 colors behind its bars and menus: brightness is remapped along a soft curve and color passes through at full strength, so dark glass follows what is behind it. A test pins the measured colors. `Material::saturation` scales the color that passes through, with 1 as full strength.

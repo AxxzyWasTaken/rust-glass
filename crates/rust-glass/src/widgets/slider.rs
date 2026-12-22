@@ -69,8 +69,8 @@ impl Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let k = self.scale;
         let rest = vec2(37.0, 24.0) * k;
-        let lifted = vec2(50.4, 34.6) * k;
-        let track_h = 7.2 * k;
+        let lifted = vec2(59.0, 38.2) * k;
+        let track_h = 6.0 * k;
         let w = self.width.unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
         let h = (rest.y + 8.0 * k).max(ui.ctx.theme.control_height.min(32.0));
         let mut r = ui.allocate_response_min(vec2(w, h), vec2(w.min(80.0), h), Sense::Drag);

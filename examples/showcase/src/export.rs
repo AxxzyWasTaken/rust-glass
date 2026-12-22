@@ -82,6 +82,7 @@ pub const GROUPS: &[(&str, &[Field])] = &[
             "Size" shadow_radius => 2.0..60.0,
             "Offset" shadow_y => 0.0..30.0,
             "Color" shadow_tint => 0.0..1.0,
+            "Hollow shadow" shadow_hollow => 0.0..1.0,
         ],
     ),
     ("Motion", fields!["Liquidity" liquidity => 0.0..1.0]),
@@ -440,12 +441,13 @@ mod tests {
             shadow_radius: _,
             shadow_y: _,
             shadow_tint: _,
+            shadow_hollow: _,
             tint: _,
             tint_follow: _,
             glass_tint_response: _,
             liquidity: _,
         } = m;
-        // 32 fields: 28 numbers, three pairs and the tint.
-        assert_eq!(numbers, 31);
+        // 33 fields: 29 numbers, three pairs and the tint.
+        assert_eq!(numbers, 32);
     }
 }

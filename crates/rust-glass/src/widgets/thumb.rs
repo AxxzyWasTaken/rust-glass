@@ -218,6 +218,7 @@ pub fn thumb_glass(ctx: &Context, rect: Rect, f: &ThumbFrame, knob: Color, k: f3
     rest.inner_glow = 0.0;
     rest.inner_shadow = 0.0;
     rest.dark_edge = 0.0;
+    rest.edge_sides = 0.0;
     rest.rim = 1.0;
     rest.rim_base = 0.3;
     rest.rim_width = 0.6 * k.max(1.0).sqrt();
@@ -226,6 +227,7 @@ pub fn thumb_glass(ctx: &Context, rect: Rect, f: &ThumbFrame, knob: Color, k: f3
     rest.shadow_radius = 9.0 * k;
     rest.shadow_y = 2.5 * k;
     rest.shadow_tint = 0.0;
+    rest.shadow_hollow = 0.0;
     rest.tint = Some(knob);
     rest.tint_follow = 0.0;
     let t = f.lift.clamp(0.0, 1.0);

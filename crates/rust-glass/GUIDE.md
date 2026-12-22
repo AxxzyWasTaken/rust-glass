@@ -762,6 +762,7 @@ Parameters that change the look the most:
 - `saturation`: how much of the color behind the glass passes through. 1 is all of it.
 - `rim`, `dark_edge`, `inner_glow`: light on the edge.
 - `shadow`, `shadow_radius`, `shadow_tint`: the shadow, and how much color it carries.
+- `shadow_hollow`: how far the shadow is a ring cast by the edge alone, as under the clear thumb of a slider. The ring also shows inside the glass.
 - `glass_tint_response`: how much the `glass_tint` setting applies. Set it to 0 for a lens that sits above its own label, or the label turns milky.
 - `liquidity`: how liquid the glass feels in motion, from 0 (rigid) to 1. Thumbs read it from `theme.lens`, the tab bar from `theme.blob`. Liquid glass stretches more as it speeds up and slows down, and wobbles longer before it settles.
 

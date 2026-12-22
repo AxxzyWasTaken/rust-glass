@@ -31,6 +31,53 @@ impl App for SliderScene {
     }
 }
 
+/// The Balance slider of iOS 27 Settings at its real scale, with a gray fill.
+struct SettingsScene {
+    v: f32,
+    dark: bool,
+    tint: Color,
+}
+
+impl App for SettingsScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        let dark = self.dark;
+        ctx.theme.dark = dark;
+        ctx.clear_color = Color::hex(if dark { 0x000000 } else { 0xEFEFF4 });
+        let screen = ctx.screen;
+        let card = Rect { min: vec2(16.0, -40.0), max: vec2(screen.max.x - 16.0, 154.0 / 3.0) };
+        ctx.background().fill(card, 0.0, Color::hex(if dark { 0x19191B } else { 0xFFFFFF }));
+        let w = screen.width() - 74.0;
+        let r = Rect::from_center_size(vec2(screen.center().x, 26.3), vec2(w, 32.0));
+        region(ctx, "s", r, |ui| {
+            ui.add(
+                Slider::new(&mut self.v, 0.0..=1.0)
+                    .width(w)
+                    .tint(self.tint)
+                    .track_color(Color::hex(if dark { 0x2C2C2E } else { 0xE0E0E0 })),
+            );
+        });
+    }
+}
+
+/// Holds the thumb of the Settings slider still and saves it lifted.
+fn settings(dir: &str) {
+    for (name, dark, tint) in
+        [("light", false, 0x9D9D9D), ("dark", true, 0x9D9D9D), ("blue", false, 0x007AFF)]
+    {
+        let (w, hh) = (1180, 200);
+        let mut h = Headless::new(w, hh, 3.0).expect("gpu");
+        let mut app = SettingsScene { v: 0.5, dark, tint: Color::hex(tint) };
+        h.settle(&mut app, 1.0);
+        let at = vec2(590.0, 79.0) / 3.0;
+        h.step(&mut app, 1.0 / 60.0, &[Event::PointerMoved(at)]);
+        h.step(&mut app, 1.0 / 60.0, &[Event::PointerDown]);
+        for _ in 0..90 {
+            h.step(&mut app, 1.0 / 60.0, &[]);
+        }
+        save(&h, w, hh, &format!("{dir}/settings_{name}.png"));
+    }
+}
+
 struct SegmentScene {
     sel: usize,
 }
@@ -247,6 +294,10 @@ fn save(h: &Headless, w: u32, hgt: u32, path: &str) {
 fn main() {
     let dir = std::env::args().nth(1).unwrap_or_else(|| "captures".into());
     std::fs::create_dir_all(&dir).expect("create output directory");
+    if std::env::args().nth(2).as_deref() == Some("settings") {
+        settings(&dir);
+        return;
+    }
     if std::env::args().nth(2).as_deref() == Some("store") {
         store(&dir, false);
         store(&dir, true);
