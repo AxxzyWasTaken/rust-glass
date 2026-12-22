@@ -84,7 +84,7 @@ fn one_mask(index: u32, p: vec2f) -> f32 {
 fn mask_coverage(index: u32, p: vec2f) -> f32 {
     var a = 1.0;
     var i = index;
-    for (var depth = 0; depth < 8 && i != 0u && a > 0.0; depth++) {
+    while (i != 0u && a > 0.0) {
         a *= one_mask(i, p);
         i = masks[i - 1u].parent;
     }

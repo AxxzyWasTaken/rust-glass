@@ -2,6 +2,7 @@
 //! graphics adapter.
 
 use rust_glass::headless::Headless;
+use rust_glass::paint::{Feather, Painter};
 use rust_glass::prelude::*;
 
 /// Paints `count` small adaptive glass elements on a black background, or
@@ -349,4 +350,38 @@ fn images_of_any_size_are_drawn() {
         host.step(&mut app, 1.0 / 60.0, &[]);
         assert_eq!(middle(&host), [255, 255, 255], "{size:?} removed");
     }
+}
+
+/// Fills the window white inside `depth` masks, where only the outermost one
+/// leaves something out: the right half.
+struct Nested {
+    depth: usize,
+}
+
+impl App for Nested {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        fn nest(p: &mut Painter, screen: Rect, depth: usize) {
+            if depth == 0 {
+                p.fill(screen, 0.0, Color::WHITE);
+                return;
+            }
+            let mask = p.add_mask(screen.expand(8.0), 0.0, false, Feather::default());
+            p.with_mask(mask, |p| nest(p, screen, depth - 1));
+        }
+        let screen = ctx.screen;
+        let mut p = ctx.background();
+        p.fill(screen, 0.0, Color::BLACK);
+        let left = Rect::from_min_size(screen.min, vec2(screen.width() * 0.5, screen.height()));
+        let mask = p.add_mask(left, 0.0, false, Feather::default());
+        p.with_mask(mask, |p| nest(p, screen, self.depth - 1));
+    }
+}
+
+#[test]
+fn masks_nested_deeply_all_apply() {
+    let Some(mut host) = host() else { return };
+    host.step(&mut Nested { depth: 20 }, 1.0 / 60.0, &[]);
+    let row = row(&host, 120, 80, 241);
+    assert!(row[0] > 200, "the left half is painted: {}", row[0]);
+    assert!(row[160] < 30, "the outermost mask hides the right half: {}", row[160]);
 }

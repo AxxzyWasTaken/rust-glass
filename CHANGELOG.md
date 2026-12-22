@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Masks nested more than eight deep all apply.
 - Links open only for `http` and `https`, with unsafe characters encoded. Password fields turn the input method off.
 - Long labels in tables, menus, toggles, checkboxes, lists, toasts and window titles end in an ellipsis inside their widget.
 - Menus, combo boxes and confirmations work from the keyboard: the arrow keys, Home and End move between the rows, typing goes to a row, and Up or Down opens a menu button. The focus stays in an open popup and returns to its button.
