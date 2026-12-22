@@ -144,13 +144,13 @@ pub fn show(app: &mut Showcase, ctx: &mut Context, info: &FrameInfo, area: Rect)
         Page::Inbox => inbox::show(&mut state.inbox, &mut state.marks, ctx, area, app.phone),
         Page::Calendar => calendar::show(&mut state.calendar, &mut state.marks, ctx, area),
         Page::Studio => studio::show(&mut state.studio, &mut app.appearance, ctx, info, area),
-        page => scrolling_page(state, ctx, area, page),
+        page => scrolling_page(state, &app.covers, ctx, area, page),
     }
     windows::overlays(&mut state.windows, ctx, area, app.page == Page::Windows);
 }
 
 /// A page that is a title and a column of sections.
-fn scrolling_page(state: &mut State, ctx: &mut Context, area: Rect, page: Page) {
+fn scrolling_page(state: &mut State, covers: &[ImageId], ctx: &mut Context, area: Rect, page: Page) {
     // A new page forms out of nothing: it slides up a little and fades in.
     if state.shown != Some(page) {
         state.shown = Some(page);
@@ -173,7 +173,7 @@ fn scrolling_page(state: &mut State, ctx: &mut Context, area: Rect, page: Page) 
             match page {
                 Page::Buttons => buttons::show(&mut state.buttons, marks, ui),
                 Page::Controls => controls::show(&mut state.controls, marks, ui),
-                Page::Selection => selection::show(&mut state.selection, marks, ui),
+                Page::Selection => selection::show(&mut state.selection, marks, covers, ui),
                 Page::Text => text::show(&mut state.text, ui),
                 Page::Menus => menus::show(&mut state.menus, marks, ui),
                 Page::Feedback => feedback::show(&mut state.feedback, marks, ui),

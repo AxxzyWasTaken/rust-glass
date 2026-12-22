@@ -372,6 +372,7 @@ struct Form {
     choice: usize,
     range: usize,
     quality: usize,
+    page: usize,
     tags: usize,
 }
 
@@ -417,6 +418,7 @@ fn form(ui: &mut Ui, f: &mut Form, color: &mut Color) {
     ui.segmented(&mut f.range, &["Day", "Week", "Month"]);
     ui.add(Segmented::new(&mut f.tags, &["All", "Photos", "Links"]).fit());
     ComboBox::new(&mut f.quality, &["Low", "High"]).width(160.0).show(ui);
+    ui.add(PageDots::new(&mut f.page, 4));
 
     // Text input
     ui.text_edit(&mut f.name, "Name");

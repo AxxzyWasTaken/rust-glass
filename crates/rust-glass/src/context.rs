@@ -1324,7 +1324,6 @@ impl Context {
     /// in `area` of `layer` on something that only takes clicks. Returns
     /// `true` in the frame it does.
     pub(crate) fn take_swipe(&mut self, id: Id, area: Rect, layer: usize) -> bool {
-        const SLOP: f32 = 8.0;
         let (Some(active), Some(p)) = (self.active, self.input.pointer) else { return false };
         let by = (p - self.input.press_origin).abs();
         if !self.input.down || by.x < SLOP || by.x < by.y * 1.2 || !area.contains(self.input.press_origin) {

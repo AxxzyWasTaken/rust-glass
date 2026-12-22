@@ -1994,6 +1994,31 @@ fn a_group_cut_off_by_a_narrow_bar_goes_into_the_overflow_menu() {
 }
 
 #[test]
+fn page_dots_step_and_follow_a_drag() {
+    let mut rig = Rig::new();
+    let (mut page, mut dots) = (0, Rect::default());
+    let step = |rig: &mut Rig, page: &mut usize, dots: &mut Rect, from: f32, to: f32| {
+        let mut ui = |ctx: &mut Context| self::page(ctx, |ui| *dots = ui.add(PageDots::new(page, 4)).rect);
+        rig.idle(2, &mut ui);
+        // Pages are 18 points apart, the first one 25 from the end.
+        let at = |i: f32| vec2(50.0 + 25.0 + 18.0 * i, 74.0);
+        if from == to { rig.click(at(from), &mut ui) } else { rig.drag(at(from), at(to), &mut ui) }
+    };
+    // A click goes one page, however far away it is.
+    for want in [1, 2, 3, 3] {
+        step(&mut rig, &mut page, &mut dots, 3.6, 3.6);
+        assert_eq!(page, want);
+    }
+    step(&mut rig, &mut page, &mut dots, 0.0, 0.0);
+    assert_eq!(page, 2);
+    step(&mut rig, &mut page, &mut dots, 3.0, 1.0);
+    assert_eq!(page, 1);
+    step(&mut rig, &mut page, &mut dots, 1.0, 9.0);
+    assert_eq!(page, 3);
+    assert_eq!(dots.size(), vec2(104.0, 48.0));
+}
+
+#[test]
 fn swipe_uncovers_actions_and_deletes_a_row() {
     #[derive(Default)]
     struct Seen {

@@ -300,6 +300,16 @@ pub fn pages(dir: &str) -> Result<(), String> {
     rig.drag(tabs - vec2(154.0, 0.0), tabs - vec2(30.0, 0.0), 14);
     shot(&mut rig, "tabs")?;
 
+    // Page dots in the middle of a drag, over the page they slide to.
+    rig.open(Page::Selection, RIBBONS);
+    rig.scroll(rig.mark("segmented control"), 420.0);
+    let dots = rig.mark("page dots");
+    rig.press(dots);
+    rig.wait(8);
+    rig.drag(dots, dots + vec2(27.0, 0.0), 8);
+    rig.wait(70);
+    shot(&mut rig, "page_dots")?;
+
     rig.open(Page::Controls, AURORA);
     let switch = rig.rect("wifi switch");
     let thumb = vec2(switch.max.x - 20.0, switch.center().y);

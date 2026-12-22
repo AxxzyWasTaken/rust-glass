@@ -69,7 +69,7 @@ More pictures are in the [preview folder](https://github.com/MasterKPG/rust-glas
 - Lists of any length that only lay out the visible rows
 - A window minimum size worked out from the content, so nothing is pushed out of its panel
 
-Widgets: buttons, button groups, split button, slider, stepper, drag value, switch, checkbox, radio button, segmented control, tab bar, text fields, menus, combo box, context menu, color picker, progress bar, gauge, spinner, tooltip, toast, alert, modal, sheet, window, panel, navigation list, settings row, swipe actions, scroll area, drag source, drop zone, reorderable list, collapsing section, table, card, image and link.
+Widgets: buttons, button groups, split button, slider, stepper, drag value, switch, checkbox, radio button, segmented control, tab bar, page dots, text fields, menus, combo box, context menu, color picker, progress bar, gauge, spinner, tooltip, toast, alert, modal, sheet, window, panel, navigation list, settings row, swipe actions, scroll area, drag source, drop zone, reorderable list, collapsing section, table, card, image and link.
 
 ## Performance
 

@@ -2,18 +2,22 @@ use rust_glass::prelude::*;
 
 use super::{Marks, hint, section};
 
+/// Pages below the page dots.
+const PLACES: usize = 4;
+
 #[derive(Default)]
 pub struct State {
     library: usize,
     period: usize,
     filter: usize,
     tab: usize,
+    place: usize,
     on_glass_period: usize,
     on_glass_level: f32,
     on_glass_switch: bool,
 }
 
-pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
+pub fn show(state: &mut State, marks: &mut Marks, covers: &[ImageId], ui: &mut Ui) {
     section(ui, "Segmented controls", |ui| {
         hint(ui, "Click a segment, or drag the selection. It lifts into a lens on the way.");
         let library = ui.segmented(&mut state.library, &["For You", "Library"]);
@@ -34,6 +38,30 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
             );
             marks.set("tab bar", Rect::from_center_size(center, vec2(400.0, 62.0)));
         }
+    });
+
+    section(ui, "Page dots", |ui| {
+        hint(ui, "Click beside the current dot, or hold the glass and drag across it.");
+        let width = ui.available_width();
+        let view = ui.allocate(vec2(width, 190.0));
+        // The pages lie side by side and slide under the dots.
+        let slide = ui.ctx.animate(Id::new("place"), state.place as f32, Tuning::new(0.45, 1.0));
+        let clip = ui.clip;
+        ui.clip = clip.intersect(view);
+        let mask = ui.mask;
+        ui.mask = ui.painter().add_mask(view, 18.0, false, Default::default());
+        for (i, image) in covers.iter().take(PLACES).enumerate() {
+            let page = view.translate(vec2((i as f32 - slide) * width, 0.0));
+            let part = (view.height() / width).min(1.0) * 0.5;
+            let uv = Rect { min: vec2(0.0, 0.5 - part), max: vec2(1.0, 0.5 + part) };
+            ui.painter().image(page, 0.0, *image, uv, Color::WHITE);
+        }
+        (ui.clip, ui.mask) = (clip, mask);
+        let dots = Rect::from_center_size(vec2(view.center().x, view.max.y - 36.0), vec2(104.0, 48.0));
+        ui.in_rect("dots", dots, |ui| {
+            ui.add(PageDots::new(&mut state.place, PLACES).first_icon(Icon::Location));
+        });
+        marks.set("page dots", dots);
     });
 
     section(ui, "On a glass panel", |ui| {

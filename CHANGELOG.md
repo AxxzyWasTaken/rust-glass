@@ -5,8 +5,9 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `PageDots` shows which of several pages is open, on glass, with the size, springs and light of iOS 27 Weather. A click steps, a drag runs through the pages, and the first page can show an icon.
 - `SwipeActions` puts actions behind a row, with the look and motion of iOS 27 Mail: buttons grow as a drag or a touchpad uncovers them, a long swipe picks the one at the edge, and the rows below close over a deleted one. The Inbox page of the showcase uses it.
-- `Icon::Flag` and `Icon::Clock`.
+- `Icon::Flag`, `Icon::Clock` and `Icon::Location`.
 - `MenuItem::submenu` opens a menu inside a menu, with the look and motion of iOS 27 Safari: the row lifts into a brighter panel, its chevron turns, and the menu steps back and dims. It works in menu buttons, context menus and previews, and from the keyboard.
 - Showcase: a Calendar page with groups of bar buttons in the navigation bar and the toolbar, and a menu and a search that grow out of them.
 - `NavigationBar::group` and `Toolbar::group` put several items on one piece of glass, with the spacing of iOS 27 Calendar and Photos. A press lights the whole group, and a menu from one of its items takes the whole glass. `GlassSource` holds up to eight icons and the point an overlay sets off from.

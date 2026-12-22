@@ -504,6 +504,38 @@ fn safari(dir: &str) {
     }
 }
 
+/// The page dots of Weather over a flat color.
+struct DotsScene {
+    back: u32,
+    page: usize,
+}
+
+impl App for DotsScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = true;
+        ctx.clear_color = Color::hex(self.back);
+        region(ctx, "dots", rust_glass::geometry::rect(31.0, 9.3, 104.0, 48.0), |ui| {
+            ui.add(PageDots::new(&mut self.page, 4).first_icon(Icon::Location));
+        });
+    }
+}
+
+/// At rest and held over warm and dark colors, cut like the device frames.
+fn dots(dir: &str) {
+    for (name, back, page) in [("warm", 0xA39080, 0), ("dark", 0x334254, 2)] {
+        let mut h = Headless::new(500, 200, 3.0).expect("gpu");
+        let mut app = DotsScene { back, page };
+        h.settle(&mut app, 1.0);
+        save(&h, 500, 200, &format!("{dir}/dots_{name}.png"));
+        let at = vec2(31.0 + 25.0 + 18.0 * page as f32, 33.3);
+        h.step(&mut app, 1.0 / 60.0, &[Event::PointerMoved(at), Event::PointerDown]);
+        for _ in 0..40 {
+            h.step(&mut app, 1.0 / 60.0, &[]);
+        }
+        save(&h, 500, 200, &format!("{dir}/dots_{name}_held.png"));
+    }
+}
+
 /// Three rows of Mail with actions behind them.
 struct SwipeScene {
     dark: bool,
@@ -588,6 +620,10 @@ fn main() {
     }
     if std::env::args().nth(2).as_deref() == Some("swipe") {
         swipe(&dir);
+        return;
+    }
+    if std::env::args().nth(2).as_deref() == Some("dots") {
+        dots(&dir);
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("flat") {
