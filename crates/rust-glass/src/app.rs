@@ -90,6 +90,10 @@ impl Peaks {
 pub trait App {
     /// Called once, before the first frame. Load images here.
     fn setup(&mut self, _ctx: &mut Context) {}
+    /// Called when the GPU was reset, for example by a driver update. The
+    /// window goes on by itself, but images added with
+    /// [`Context::add_image`] are gone: add them again and use the new ids.
+    fn images_lost(&mut self, _ctx: &mut Context) {}
     /// Describes the whole interface for this frame. Runs only when something
     /// changed or an animation is running.
     fn update(&mut self, ctx: &mut Context, info: &FrameInfo);
@@ -223,14 +227,50 @@ pub(crate) fn run_ui(
 
 struct Live {
     window: Arc<Window>,
-    gpu: Gpu,
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
-    renderer: Renderer,
+    /// `None` only while a lost device is replaced.
+    graphics: Option<Graphics>,
+    /// How often in a row a new device could not be made.
+    failed: u32,
     cursor: Cursor,
     access: accesskit_winit::Adapter,
     /// Caret rectangle given to the input method, `None` while no field has focus.
     ime: Option<Rect>,
+}
+
+/// What is drawn with: gone as a whole when the graphics device is lost.
+struct Graphics {
+    gpu: Gpu,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    renderer: Renderer,
+}
+
+impl Graphics {
+    fn new(window: &Arc<Window>, o: &Options) -> Result<Self, String> {
+        let instance = Gpu::instance();
+        let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        let gpu = Gpu::new(instance, Some(&surface), o.low_power)?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
+            .or(caps.formats.first().copied())
+            .ok_or("the surface is not supported by the adapter")?;
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .ok_or("the surface is not supported by the adapter")?;
+        config.format = format;
+        config.present_mode =
+            if o.vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
+        config.desired_maximum_frame_latency = 1;
+        surface.configure(&gpu.device, &config);
+        let renderer = Renderer::new(&gpu, format);
+        log::info!("rendering on {}", gpu.describe());
+        Ok(Self { gpu, surface, config, renderer })
+    }
 }
 
 struct Host<A: App> {
@@ -321,40 +361,55 @@ impl<A: App> Host<A> {
         // Must exist before the window is shown.
         let access = accesskit_winit::Adapter::with_event_loop_proxy(el, &window, self.proxy.clone());
         fit_on_screen(&window);
-        let instance = Gpu::instance();
-        let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
-        let gpu = Gpu::new(instance, Some(&surface), o.low_power)?;
-        let caps = surface.get_capabilities(&gpu.adapter);
-        let format = caps
-            .formats
-            .iter()
-            .copied()
-            .find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
-            .unwrap_or(caps.formats[0]);
-        let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .ok_or("the surface is not supported by the adapter")?;
-        config.format = format;
-        config.present_mode =
-            if o.vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
-        config.desired_maximum_frame_latency = 1;
-        surface.configure(&gpu.device, &config);
-        let renderer = Renderer::new(&gpu, format);
-        log::info!("rendering on {}", gpu.describe());
-        Ok(Live { window, gpu, surface, config, renderer, cursor: Cursor::Default, access, ime: None })
+        let graphics = Some(Graphics::new(&window, o)?);
+        let cursor = Cursor::Default;
+        Ok(Live { window, graphics, failed: 0, cursor, access, ime: None })
+    }
+
+    /// Replaces a lost graphics device and everything made with it. A driver
+    /// that restarts may take a while, so it tries again for some seconds
+    /// before it gives up. Returns `false` while there is nothing to draw
+    /// with.
+    fn restore_graphics(&mut self) -> bool {
+        let Some(live) = &mut self.live else { return false };
+        if live.graphics.as_ref().is_some_and(|g| !g.gpu.lost()) {
+            return true;
+        }
+        // The old surface has to go before the window can have a new one.
+        live.graphics = None;
+        match Graphics::new(&live.window, &self.options) {
+            Ok(g) => {
+                live.graphics = Some(g);
+                live.failed = 0;
+                self.ctx.graphics_lost();
+                self.app.images_lost(&mut self.ctx);
+                true
+            }
+            Err(e) if live.failed < 20 => {
+                log::warn!("no new graphics device yet: {e}");
+                live.failed += 1;
+                self.wake_at = Some(Instant::now() + Duration::from_millis(500));
+                false
+            }
+            Err(e) => {
+                self.error = Some(e);
+                false
+            }
+        }
     }
 
     fn frame(&mut self) {
-        let Some(live) = &mut self.live else { return };
+        let Some(live) = &self.live else { return };
         let PhysicalSize { width, height } = live.window.inner_size();
-        if width == 0 || height == 0 {
+        if width == 0 || height == 0 || !self.restore_graphics() {
             return;
         }
-        if (width, height) != (live.config.width, live.config.height) {
-            live.config.width = width;
-            live.config.height = height;
-            live.surface.configure(&live.gpu.device, &live.config);
+        let Some(live) = &mut self.live else { return };
+        let Some(g) = &mut live.graphics else { return };
+        if (width, height) != (g.config.width, g.config.height) {
+            g.config.width = width;
+            g.config.height = height;
+            g.surface.configure(&g.gpu.device, &g.config);
         }
         let now = Instant::now();
         let mut interval = 0.0;
@@ -369,8 +424,12 @@ impl<A: App> Host<A> {
         self.last = now;
         self.wake_at = None;
 
-        let stats = live.renderer.poll_stats();
+        let stats = g.renderer.poll_stats();
         self.ctx.apply_stats(stats);
+        if g.gpu.lost() {
+            self.redraw = true;
+            return;
+        }
         let ppp = live.window.scale_factor() as f32;
         let size = vec2(width as f32, height as f32) / ppp;
         let events = std::mem::take(&mut self.events);
@@ -418,23 +477,29 @@ impl<A: App> Host<A> {
         self.info.ui_ms = smooth(self.info.ui_ms, ui_ms);
 
         for u in self.ctx.uploads.drain(..) {
-            live.renderer.add_image(u.id, u.w, u.h, &u.rgba);
+            g.renderer.add_image(u.id, u.w, u.h, &u.rgba);
         }
         for id in self.ctx.removed_images.drain(..) {
-            live.renderer.remove_image(id);
+            g.renderer.remove_image(id);
         }
-        live.renderer.upload_atlas(&mut self.ctx.text);
+        g.renderer.upload_atlas(&mut self.ctx.text);
 
         use wgpu::CurrentSurfaceTexture as C;
-        let frame = match live.surface.get_current_texture() {
+        let frame = match g.surface.get_current_texture() {
             C::Success(t) => t,
             C::Suboptimal(t) => {
                 // Use it now, reconfigure on the next frame.
-                live.config.width = 0;
+                g.config.width = 0;
                 t
             }
-            C::Outdated | C::Lost => {
-                live.surface.configure(&live.gpu.device, &live.config);
+            lost @ (C::Outdated | C::Lost) => {
+                if matches!(lost, C::Lost) && !g.gpu.lost() {
+                    match g.gpu.instance.create_surface(live.window.clone()) {
+                        Ok(surface) => g.surface = surface,
+                        Err(e) => self.error = Some(e.to_string()),
+                    }
+                }
+                g.surface.configure(&g.gpu.device, &g.config);
                 self.redraw = true;
                 return;
             }
@@ -445,12 +510,12 @@ impl<A: App> Host<A> {
         };
         let enc = Instant::now();
         let view = frame.texture.create_view(&Default::default());
-        live.renderer.render(&self.ctx.paint.data, &view, width, height);
+        g.renderer.render(&self.ctx.paint.data, &view, width, height);
         live.window.pre_present_notify();
-        live.gpu.queue.present(frame);
+        g.gpu.queue.present(frame);
         let encode_ms = enc.elapsed().as_secs_f32() * 1000.0;
         self.info.encode_ms = smooth(self.info.encode_ms, encode_ms);
-        self.info.gpu = live.renderer.frame_stats;
+        self.info.gpu = g.renderer.frame_stats;
         let last = FrameTimes { ui_ms, encode_ms, gpu_ms: self.info.gpu.gpu_ms_last, interval_ms: interval };
         self.info.last = last;
         self.info.peak = self.peaks.add(time, last);
@@ -728,6 +793,10 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         self.run_commands(el);
+        if self.error.is_some() {
+            el.exit();
+            return;
+        }
         let Some(live) = &mut self.live else { return };
         let now = Instant::now();
         if self.wake_at.is_some_and(|at| at <= now) {
@@ -741,8 +810,10 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
         }
         // Nothing to draw, but measurements may still be on their way.
         let mut until = self.wake_at;
-        if live.renderer.stats_pending() {
-            let stats = live.renderer.poll_stats();
+        if let Some(g) = &mut live.graphics
+            && g.renderer.stats_pending()
+        {
+            let stats = g.renderer.poll_stats();
             if self.ctx.apply_stats(stats) {
                 live.window.request_redraw();
             }

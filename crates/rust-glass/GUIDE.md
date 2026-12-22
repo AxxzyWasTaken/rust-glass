@@ -77,6 +77,7 @@ opt-level = 3
 Implement `App` for your state and pass it to `run`.
 
 - `setup(&mut self, ctx)` runs once before the first frame. Upload images and change the theme here.
+- `images_lost(&mut self, ctx)` runs after the graphics device was reset, for example by a driver update. The window recovers by itself; add your images again here and keep their new ids.
 - `update(&mut self, ctx, info)` runs for every frame. It reads input, changes your state and describes the whole screen. When the size of something had to be guessed, it runs again for the same frame without input.
 - `file_dropped(&mut self, ctx, path)` runs when a file is dropped on the window.
 - `close_requested(&mut self, ctx)` runs when the user closes the window. Return `false` to keep running, for example after `ctx.hide_window()` for an app that lives in the tray. `ctx.show_window()` brings it back.
@@ -649,7 +650,7 @@ Popups flow like a drop of liquid, fitted frame by frame to the menus of iOS 27.
 
 ## Images and wallpaper
 
-`ctx.add_image(width, height, rgba)` uploads 8 bit RGBA pixels and returns an `ImageId`. Upload each image once, for example in `setup`, and free it with `ctx.remove_image(id)` when it is no longer needed. rust-glass does not decode files. The `image` crate does.
+`ctx.add_image(width, height, rgba)` uploads 8 bit RGBA pixels and returns an `ImageId`. Upload each image once, for example in `setup`, add it again in `images_lost`, and free it with `ctx.remove_image(id)` when it is no longer needed. rust-glass does not decode files. The `image` crate does.
 
 ```rust
 use rust_glass::prelude::*;

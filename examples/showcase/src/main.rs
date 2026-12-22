@@ -159,6 +159,15 @@ impl App for Showcase {
         self.covers = (0..12).map(|i| ctx.add_image(280, 280, art::cover(i, 280))).collect();
     }
 
+    fn images_lost(&mut self, ctx: &mut Context) {
+        self.setup(ctx);
+        // The pixels of a dropped image are not kept.
+        (self.wallpaper_image, self.wallpaper_shown) = (None, None);
+        if self.wallpaper >= art::WALLPAPERS.len() {
+            self.wallpaper = 0;
+        }
+    }
+
     fn update(&mut self, ctx: &mut Context, info: &FrameInfo) {
         self.wallpaper(ctx);
         let screen = ctx.screen;

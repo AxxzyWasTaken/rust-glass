@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use bytemuck::{Pod, Zeroable};
 
@@ -54,12 +54,11 @@ const HALF_SHAPE: u32 = 6;
 
 /// Device and queue, shared by all windows.
 pub struct Gpu {
-    // Kept for as long as the device and its surfaces live.
-    #[allow(dead_code)]
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
+    lost: Arc<AtomicBool>,
 }
 
 impl Gpu {
@@ -96,7 +95,26 @@ impl Gpu {
             ..Default::default()
         }))
         .map_err(|e| format!("no graphics device: {e}"))?;
-        Ok(Self { instance, adapter, device, queue })
+        let lost = Arc::new(AtomicBool::new(false));
+        let flag = lost.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            log::warn!("the graphics device is gone ({reason:?}): {message}");
+            flag.store(true, Ordering::Release);
+        });
+        // Everything made with a lost device fails until it is replaced. Any
+        // other error is a mistake in the renderer.
+        let flag = lost.clone();
+        device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
+            assert!(flag.load(Ordering::Acquire), "wgpu error: {e}");
+            log::debug!("on a lost device: {e}");
+        }));
+        Ok(Self { instance, adapter, device, queue, lost })
+    }
+
+    /// Whether the device is gone, after a driver update, a crash of the
+    /// driver or an unplugged GPU. Nothing made with it works any more.
+    pub fn lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
     }
 
     pub fn describe(&self) -> String {
@@ -2199,6 +2217,15 @@ fn halve(src: &[u8], w: u32, h: u32) -> (u32, u32, Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gone_device_is_noticed() {
+        let Ok(gpu) = Gpu::new(Gpu::instance(), None, false) else { return };
+        assert!(!gpu.lost());
+        gpu.device.destroy();
+        let _ = gpu.device.poll(wgpu::PollType::Poll);
+        assert!(gpu.lost());
+    }
 
     #[test]
     fn halving_keeps_the_average() {

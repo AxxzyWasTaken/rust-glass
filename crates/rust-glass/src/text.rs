@@ -610,6 +610,12 @@ impl TextEngine {
         std::mem::take(&mut self.grown)
     }
 
+    /// Starts the atlas over in the next frame, for a renderer that has none
+    /// of it.
+    pub(crate) fn restart_atlas(&mut self) {
+        self.full = true;
+    }
+
     /// The atlas overflowed during this frame; it is rebuilt on the next one.
     pub(crate) fn needs_rebuild(&self) -> bool {
         self.full

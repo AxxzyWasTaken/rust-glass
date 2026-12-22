@@ -1564,6 +1564,12 @@ impl Context {
         id
     }
 
+    /// The renderer lost what it was given: glyphs are rasterized again.
+    pub(crate) fn graphics_lost(&mut self) {
+        self.text.restart_atlas();
+        self.repaint = true;
+    }
+
     /// Frees an image added with [`Self::add_image`]. Drawing it afterwards shows
     /// nothing.
     pub fn remove_image(&mut self, id: ImageId) {
