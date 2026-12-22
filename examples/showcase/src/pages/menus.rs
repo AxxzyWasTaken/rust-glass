@@ -1,3 +1,4 @@
+use rust_glass::paint::Painter;
 use rust_glass::prelude::*;
 
 use super::{Marks, hint, section};
@@ -111,5 +112,39 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
             ui.add(MenuItem::new("Rename").icon(Icon::Pencil));
             ui.add(MenuItem::new("Move to Trash").icon(Icon::Trash).destructive());
         });
+    });
+
+    section(ui, "Lifted out of the page", |ui| {
+        hint(
+            ui,
+            "Right click the address, or hold it with a finger. The bar rises and its menu grows out of it.",
+        );
+        let rect = ui.allocate(vec2(ui.available_width().min(260.0), 48.0));
+        let id = ui.make_id("address bar");
+        let response = ui.interact(id, rect, Sense::Click);
+        marks.set("address bar", rect);
+        let glass = Glass::new(rect, Corner::Capsule, ui.ctx.theme.regular);
+        let color = ui.surface.text_color();
+        let name = ui.layout_text("example.com", &TextStyle::new(16.0).weight(Weight::Medium));
+        let bar = |p: &mut Painter, at: Rect| {
+            p.glass(&glass);
+            p.icon(vec2(at.min.x + 24.0, at.center().y), 18.0, Icon::Filter, color);
+            p.icon(vec2(at.max.x - 24.0, at.center().y), 18.0, Icon::Star, color);
+            p.text(at.center() - name.size * 0.5, &name, color);
+        };
+        if !ContextMenu::shown(ui.ctx, &response) {
+            bar(&mut ui.painter(), rect);
+        }
+        let mut done = false;
+        ContextMenu::new(&response).lift(bar).show(ui.ctx, |ui| {
+            for (icon, label) in [(Icon::Share, "Share"), (Icon::Link, "Copy"), (Icon::Mic, "Voice Search")] {
+                done |= ui.add(MenuItem::new(label).icon(icon)).clicked;
+            }
+            ui.separator();
+            done |= ui.add(MenuItem::new("Close Tab").icon(Icon::Close).destructive()).clicked;
+        });
+        if done {
+            ContextMenu::close(ui.ctx, &response);
+        }
     });
 }

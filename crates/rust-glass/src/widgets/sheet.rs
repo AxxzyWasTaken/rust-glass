@@ -619,7 +619,7 @@ impl<'a> Sheet<'a> {
                 ui.clip = rest;
                 ui.mask = mask;
                 ui.opacity = show;
-                ui.enabled = settled || (*open && k > 0.98);
+                ui.still = !(settled || (*open && k > 0.98));
                 f(&mut ui);
             });
         }

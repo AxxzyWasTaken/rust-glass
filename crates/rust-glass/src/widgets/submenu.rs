@@ -133,6 +133,7 @@ pub(crate) fn show(item: MenuItem<'_>, ui: &mut Ui, f: impl FnOnce(&mut Ui)) -> 
     let header = item.header();
     let opacity = ui.opacity;
     let r = ui.add(item);
+    let live = ui.live();
     let ctx = &mut *ui.ctx;
     let key = r.id.with("submenu");
     let mut s: Submenu = ctx.get(key);
@@ -142,7 +143,7 @@ pub(crate) fn show(item: MenuItem<'_>, ui: &mut Ui, f: impl FnOnce(&mut Ui)) -> 
     s.frame = ctx.frame;
     let mut host = MenuHost::of(ctx, ui.layer);
     let mut start = false;
-    if ui.enabled && !s.open && (r.clicked || ((r.focused || r.hovered) && ctx.input.take_key(Key::Right))) {
+    if live && !s.open && (r.clicked || ((r.focused || r.hovered) && ctx.input.take_key(Key::Right))) {
         s.open = true;
         start = !s.lifted;
         if start {

@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `ContextMenu::lift` raises the target itself out of the page with its menu growing out of it, as the address bar of iOS 27 Safari does, with the size, motion and dimming measured there.
 - `TabBar::search` puts a round search button beside the tabs that stretches into a field over them, with a close button that parts from its end like a drop, measured on iOS 27 Photos. `TabBarResponse::searching` says when it is open.
 - `WheelPicker` with `WheelColumn`s: rows on a turning wheel with a lens over the chosen one, that can be dragged, thrown, clicked and stepped with the arrow keys, measured on iOS 27.
 - `DatePicker` shows a calendar whose title turns into month and year wheels, `TimePicker` picks an hour and a minute, and `DateTimeRow` opens either below a settings row. They edit the new `Date` and `Time`.
@@ -50,7 +51,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `Icon::ArrowUp`.
 - `confirmation` asks before an action in a glass panel that grows out of the button that asked, with a message and a button for each `Action`, as the delete confirmation of iOS 27 Photos does. It is 234 points wide, as measured there, and runs on the motion of menus: the glass of the button pinches into a drop that swells into the panel.
 - `PopupFrom::Source` grows a popup out of the glass of another control, such as a toolbar button, shows its icon as the glass sets off and lands, and takes the glass over with `Context::take_glass`. `GlassSource` converts into it.
-- `ContextMenu`, the builder behind `context_menu`, with `preview` for a context menu that lifts its target into a larger preview over a dimmed and blurred window, with the menu growing in below it from its corner, as on iOS 27 Photos. Measured there at 120 fps: the preview moves on a spring of 0.245 seconds at 0.79 damping, sits 17 points above the menu, has 23 point corners, and the window dims to half its brightness. `ContextMenu::shown` tells the target to leave itself out meanwhile, and `ContextMenu::close` closes the menu.
+- `ContextMenu`, the builder behind `context_menu`, with `preview` for a context menu that lifts its target into a larger preview over a dimmed window, with the menu growing in below it from its corner, as on iOS 27 Photos. Measured there at 120 fps: the preview moves on a spring of 0.245 seconds at 0.79 damping, sits 17 points above the menu, has 23 point corners, and the window dims to half its brightness. `ContextMenu::shown` tells the target to leave itself out meanwhile, and `ContextMenu::close` closes the menu.
 - `MenuPalette`, a row of icon buttons with captions at the top of a menu, and `MenuItem::chevron` for an item that leads to more choices, as in the menus of iOS 27 Photos.
 - The album covers of the Player page have a context menu with a preview, a palette row, sections and a chevron item. `--capture` renders it as `preview_open` and `preview_close`.
 - `TabBar::accessory` keeps room for an accessory such as a mini player above the bar, `TabBar::minimize_on_scroll` and `TabBar::minimized` shrink the bar into a round button, and `TabBar::search_tab` splits the last tab off into its own button, as in iOS 27 Music. `TabBar::show` returns a `TabBarResponse` with where to draw the accessory; `show_at` still returns whether the selection changed.
@@ -151,6 +152,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 - Breaking: `Corner` has new variants, `Corner::Exact` and `Corner::Each`, so a `match` on it needs arms for them.
 
 ### Fixed
+- The rows of a context menu with a preview and the content of a sheet come in smoothly. They stayed at 40 percent until the motion ended and then jumped to full strength.
+- The window behind a context menu with a preview stays sharp and dims less in the light appearance, as measured on iOS 27 Photos.
 - The keyboard stays inside an open alert, sheet or context menu with a preview, and focus returns to the control that opened it. Tab, Enter and Space reached the controls behind it.
 - Content pulled past the end of a scroll area returns at the same speed at any refresh rate; it came back about three times as fast at 240 Hz as at 60. The press glow and the throw of a dropped item follow time in the same way.
 - A tooltip draws no frames while it waits to appear.

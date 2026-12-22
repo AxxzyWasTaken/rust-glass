@@ -504,6 +504,72 @@ fn safari(dir: &str) {
     }
 }
 
+/// The address bar of Safari that lifts out of the page with its menu.
+struct LiftScene {
+    dark: bool,
+}
+
+impl App for LiftScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = self.dark;
+        ctx.clear_color = Color::hex(if self.dark { 0x0E0F11 } else { 0xFDFDFD });
+        region(ctx, "bar", rust_glass::geometry::rect(0.0, 0.0, 393.3, 466.0), |ui| {
+            let regular = ui.ctx.theme.regular;
+            let color = ui.surface.text_color();
+            for (x, icon) in [(57.5, Icon::ChevronLeft), (335.0, Icon::Copy)] {
+                let circle = Rect::from_center_size(vec2(x, 442.0), Vec2::splat(48.0));
+                ui.painter().glass(&Glass::new(circle, Corner::Capsule, regular));
+                ui.painter().icon(circle.center(), 21.0, icon, color);
+            }
+            let bar = Rect { min: vec2(90.0, 418.0), max: vec2(303.0, 466.0) };
+            let r = ui.interact(Id::new("address"), bar, Sense::Click);
+            let name = ui.layout_text("yarbini.com", &TextStyle::new(17.0).weight(Weight::Medium));
+            let draw = |p: &mut rust_glass::paint::Painter, at: Rect| {
+                p.glass(&Glass::new(at, Corner::Capsule, regular));
+                p.icon(vec2(at.min.x + 25.0, at.center().y), 20.0, Icon::Filter, color);
+                p.icon(vec2(at.max.x - 23.0, at.center().y), 20.0, Icon::Search, color);
+                p.text(at.center() - name.size * 0.5, &name, color);
+            };
+            if !ContextMenu::shown(ui.ctx, &r) {
+                draw(&mut ui.painter(), bar);
+            }
+            ContextMenu::new(&r).lift(draw).show(ui.ctx, |ui| {
+                for (icon, label) in
+                    [(Icon::Share, "Share"), (Icon::Link, "Copy"), (Icon::Mic, "Voice Search")]
+                {
+                    ui.add(MenuItem::new(label).icon(icon));
+                }
+                ui.separator();
+                ui.add(MenuItem::new("Switch Tab Groups").icon(Icon::Copy).chevron());
+                ui.add(MenuItem::new("Move to Tab Group").icon(Icon::Compose).chevron());
+                ui.separator();
+                ui.add(MenuItem::new("Close Tab").icon(Icon::Close).destructive());
+            });
+        });
+    }
+}
+
+/// Every frame of the address bar as it lifts and as it comes back.
+fn lift(dir: &str) {
+    let (w, hh) = (1180, 1398);
+    for (tone, dark) in [("light", false), ("dark", true)] {
+        let mut h = Headless::new(w, hh, 3.0).expect("gpu");
+        let mut app = LiftScene { dark };
+        h.settle(&mut app, 1.0);
+        let away = [Event::Key(rust_glass::input::Key::Escape)];
+        let on = [Event::PointerMoved(vec2(196.0, 442.0)), Event::SecondaryDown];
+        for (name, events) in [("open", &on[..]), ("close", &away[..])] {
+            h.step(&mut app, 1.0 / 60.0, events);
+            for n in 0..26 {
+                save(&h, w, hh, &format!("{dir}/lift_{tone}_{name}_{n:02}.png"));
+                h.step(&mut app, 1.0 / 60.0, &[]);
+            }
+            h.settle(&mut app, 1.0);
+            save(&h, w, hh, &format!("{dir}/lift_{tone}_{name}_done.png"));
+        }
+    }
+}
+
 /// The page dots of Weather over a flat color.
 struct DotsScene {
     back: u32,
@@ -717,6 +783,10 @@ fn main() {
     }
     if std::env::args().nth(2).as_deref() == Some("swipe") {
         swipe(&dir);
+        return;
+    }
+    if std::env::args().nth(2).as_deref() == Some("lift") {
+        lift(&dir);
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("search") {

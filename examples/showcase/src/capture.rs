@@ -309,6 +309,15 @@ pub fn pages(dir: &str) -> Result<(), String> {
     rig.wait(70);
     shot(&mut rig, "tab_search")?;
 
+    // An address bar that lifts out of the page with its menu.
+    rig.open(Page::Menus, PETALS);
+    rig.scroll(rig.mark("color well"), 2000.0);
+    rig.step(&[Event::PointerMoved(rig.mark("address bar")), Event::SecondaryDown]);
+    rig.wait(5);
+    shot(&mut rig, "lift_opening")?;
+    rig.wait(60);
+    shot(&mut rig, "lift")?;
+
     // Page dots in the middle of a drag, over the page they slide to.
     rig.open(Page::Selection, RIBBONS);
     rig.scroll(rig.mark("segmented control"), 420.0);

@@ -1558,6 +1558,47 @@ fn context_menu_with_a_preview_lifts_its_target_and_drops_it_back() {
 }
 
 #[test]
+fn a_lifted_target_grows_in_place_with_its_menu_beside_it() {
+    let mut rig = Rig::new();
+    // At the top of the window the menu goes below, at the bottom above.
+    for (top, above) in [(100.0, false), (552.0, true)] {
+        let (shown, drawn, clicks) = (Cell::new(false), Cell::new(0), Cell::new(0));
+        let row = Cell::new(Rect::NOTHING);
+        let bar = rect(300.0, top, 200.0, 48.0);
+        let mut draw = |ctx: &mut Context| {
+            region(ctx, "page", rect(0.0, 0.0, 800.0, 600.0), |ui| {
+                let r = ui.interact(Id::new(("bar", above)), bar, Sense::Click);
+                shown.set(ContextMenu::shown(ui.ctx, &r));
+                let lifted = |_: &mut rust_glass::paint::Painter, at: Rect| {
+                    assert_eq!(at, bar, "the menu scales the target, so it is drawn in place");
+                    drawn.set(drawn.get() + 1);
+                };
+                ContextMenu::new(&r).lift(lifted).show(ui.ctx, |ui| {
+                    let r = ui.add(MenuItem::new("Copy"));
+                    row.set(r.rect);
+                    clicks.set(clicks.get() + r.clicked as i32);
+                });
+            });
+        };
+        rig.idle(2, &mut draw);
+        rig.frame(&[Event::PointerMoved(bar.center()), Event::SecondaryDown], &mut draw);
+        rig.idle(40, &mut draw);
+        assert!(shown.get() && drawn.get() > 30, "the target is drawn by its menu meanwhile");
+        // 1.12 times larger, 16 points inside the window, 17 from the menu.
+        let edge = if above { 584.0 - 48.0 * 1.12 - 17.0 - 8.0 } else { 124.0 + 24.0 * 1.12 + 17.0 + 8.0 };
+        let near = if above { row.get().max.y } else { row.get().min.y };
+        assert!((near - edge).abs() < 0.6, "the menu hangs next to the target: {near} for {edge}");
+        assert!((row.get().center().x - 400.0).abs() < 0.6, "and is centered on it");
+        rig.click(row.get().center(), &mut draw);
+        assert_eq!(clicks.get(), 1);
+        rig.frame(&[Event::Key(Key::Escape)], &mut draw);
+        rig.idle(60, &mut draw);
+        assert!(!shown.get());
+        assert!(!rig.ctx.wants_repaint());
+    }
+}
+
+#[test]
 fn the_target_or_its_preview_shows_in_every_frame() {
     let mut rig = Rig::new();
     let missing = Cell::new(0);

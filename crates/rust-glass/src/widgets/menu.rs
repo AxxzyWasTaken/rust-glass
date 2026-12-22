@@ -116,7 +116,7 @@ impl Widget for MenuItem<'_> {
             }
         }
         // Press on the menu button, slide, release on an item.
-        if ui.enabled
+        if ui.live()
             && !MenuHost::covered(ui.ctx, ui.layer)
             && r.rect.contains(ui.ctx.pointer_or(vec2(-1.0, -1.0)))
             && ui.ctx.input.released
@@ -408,23 +408,35 @@ const PREVIEW_BACK: Tuning = Tuning::new(0.24, 1.0);
 /// Space between the preview and its menu, and around the two in the window.
 const PREVIEW_GAP: f32 = 17.0;
 const PREVIEW_MARGIN: f32 = 16.0;
-/// Corners of the preview, and how much the window behind it is dimmed and
-/// blurred: to about half its brightness in the recording.
+/// Corners of the preview.
 const PREVIEW_CORNER: f32 = 23.0;
-const PREVIEW_DIM: f32 = 0.5;
-const PREVIEW_BLUR: f32 = 8.0;
+/// How much the window behind is dimmed in the light and in the dark
+/// appearance, in Photos and in Safari alike. It stays sharp.
+const DIM: (f32, f32) = (0.23, 0.52);
 /// The menu grows out of the corner of the preview it hangs from, from this
 /// part of its size, as it fades in.
 const MENU_FROM: f32 = 0.4;
+/// A lifted control, measured on the address bar of iOS 27 Safari at 60 fps:
+/// how much larger it gets, and how much its content blurs halfway.
+const LIFT: f32 = 1.12;
+const LIFT_BLUR: f32 = 3.0;
+/// Its menu starts this much of its height tall, inside the control by this
+/// many points.
+const LIFT_MENU: f32 = 0.07;
+const LIFT_INSIDE: f32 = 28.0;
 
 /// Draws the preview of a [`ContextMenu`] into the rectangle it has.
 type DrawPreview<'a> = Box<dyn FnMut(&mut Painter, Rect) + 'a>;
 
 /// A context menu with a preview of what it acts on, as iOS 27 shows for a
 /// long press on a photo: the target lifts out of the page into a larger
-/// preview, the window behind dims and blurs, and the menu grows in below it
+/// preview, the window behind dims, and the menu grows in below it
 /// from its corner. When the menu closes, the preview drops back into the
 /// target.
+///
+/// With [`ContextMenu::lift`] the target itself rises out of the page
+/// instead, as the address bar of iOS 27 Safari does, and the menu grows out
+/// of it.
 ///
 /// The target leaves itself out while [`ContextMenu::shown`] is `true`, since
 /// the preview takes its place.
@@ -446,7 +458,16 @@ type DrawPreview<'a> = Box<dyn FnMut(&mut Painter, Rect) + 'a>;
 pub struct ContextMenu<'a> {
     target: &'a Response,
     width: f32,
-    preview: Option<(Vec2, DrawPreview<'a>)>,
+    preview: Option<(Stage, DrawPreview<'a>)>,
+}
+
+/// How a context menu shows its target while it is open.
+#[derive(Clone, Copy)]
+enum Stage {
+    /// As a preview of this size.
+    Preview(Vec2),
+    /// As it is, a little larger.
+    Lift,
 }
 
 /// A context menu with a preview, kept from frame to frame.
@@ -477,7 +498,30 @@ impl<'a> ContextMenu<'a> {
     /// into the rectangle it has in each frame. It grows out of the target
     /// and shrinks to fit the window.
     pub fn preview(mut self, size: Vec2, draw: impl FnMut(&mut Painter, Rect) + 'a) -> Self {
-        self.preview = Some((size, Box::new(draw)));
+        self.preview = Some((Stage::Preview(size), Box::new(draw)));
+        self
+    }
+
+    /// Lifts the target itself above the dimmed window, a little larger, with
+    /// the menu centered below it, or above it where there is no room below.
+    /// `draw` draws the target at the rectangle it is given, glass included,
+    /// and the menu scales it.
+    ///
+    /// ```
+    /// # use rust_glass::prelude::*;
+    /// # fn f(ui: &mut Ui) {
+    /// let r = ui.allocate_response(vec2(220.0, 48.0), Sense::Click);
+    /// let glass = Glass::new(r.rect, Corner::Capsule, ui.ctx.theme.regular);
+    /// if !ContextMenu::shown(ui.ctx, &r) {
+    ///     ui.painter().glass(&glass);
+    /// }
+    /// ContextMenu::new(&r).lift(|p, _| p.glass(&glass)).show(ui.ctx, |ui| {
+    ///     ui.add(MenuItem::new("Copy").icon(Icon::Copy));
+    /// });
+    /// # }
+    /// ```
+    pub fn lift(mut self, draw: impl FnMut(&mut Painter, Rect) + 'a) -> Self {
+        self.preview = Some((Stage::Lift, Box::new(draw)));
         self
     }
 
@@ -496,11 +540,11 @@ impl<'a> ContextMenu<'a> {
     /// Opens the menu on a secondary click or a long press of the target, and
     /// draws it with the items of `f` while it is open or on its way.
     pub fn show(self, ctx: &mut Context, f: impl FnMut(&mut Ui)) {
-        let Some((size, draw)) = self.preview else {
+        let Some((stage, draw)) = self.preview else {
             context_menu(ctx, self.target, self.width, f);
             return;
         };
-        preview_menu(ctx, self.target, self.width, size, draw, f);
+        preview_menu(ctx, self.target, self.width, stage, draw, f);
     }
 }
 
@@ -528,11 +572,30 @@ fn preview_layout(screen: Rect, target: Rect, size: Vec2, menu: Vec2) -> (Rect, 
     (p, m)
 }
 
+/// Where a lifted target and its menu go: the target a little larger where it
+/// is, inside the margin of the window, and the menu centered below it, or
+/// above it where only that has room.
+fn lift_layout(screen: Rect, target: Rect, menu: Vec2) -> (Rect, Rect) {
+    let room = screen.shrink(PREVIEW_MARGIN);
+    let size = target.size() * LIFT;
+    let y = within(target.center().y, room.min.y + size.y * 0.5, room.max.y - size.y * 0.5);
+    let mut lifted = Rect::from_center_size(vec2(target.center().x, y), size);
+    let need = PREVIEW_GAP + menu.y;
+    let (over, under) = (lifted.min.y - room.min.y, room.max.y - lifted.max.y);
+    let above = under < need && over > under;
+    // Where neither side has room, the target gives way.
+    let missing = (need - if above { over } else { under }).max(0.0);
+    lifted = lifted.translate(vec2(0.0, if above { missing } else { -missing }));
+    let x = within(target.center().x - menu.x * 0.5, room.min.x, room.max.x - menu.x);
+    let y = if above { lifted.min.y - need } else { lifted.max.y + PREVIEW_GAP };
+    (lifted, Rect::from_min_size(vec2(x, y), menu))
+}
+
 fn preview_menu(
     ctx: &mut Context,
     target: &Response,
     width: f32,
-    size: Vec2,
+    stage: Stage,
     mut draw: DrawPreview<'_>,
     mut f: impl FnMut(&mut Ui),
 ) {
@@ -555,7 +618,11 @@ fn preview_menu(
     }
     let open = ctx.popup_open(id);
     let screen = ctx.screen;
-    let (place, menu_rest) = preview_layout(screen, target.rect, size, s.menu);
+    let lift = matches!(stage, Stage::Lift);
+    let (place, menu_rest) = match stage {
+        Stage::Preview(size) => preview_layout(screen, target.rect, size, s.menu),
+        Stage::Lift => lift_layout(screen, target.rect, s.menu),
+    };
     // In the frame it opens the menu only measures its items.
     let measuring = ctx.frame == s.born;
     let goal = if open { place } else { target.rect };
@@ -593,49 +660,82 @@ fn preview_menu(
         ctx.hold_focus(layer);
     }
 
-    // The window behind dims and blurs.
-    if !measuring {
+    // The window behind dims.
+    let dim = if ctx.theme.dark { DIM.1 } else { DIM.0 };
+    ctx.painter(layer, Rect::EVERYTHING).fill(screen.expand(64.0), 0.0, Color::black(dim * t));
+    if !measuring && !lift {
         let mut p = ctx.painter(layer, Rect::EVERYTHING);
-        p.blur(screen, 0.0, PREVIEW_BLUR * t);
-        p.fill(screen.expand(64.0), 0.0, Color::black(PREVIEW_DIM * t));
         // The preview, rounded as it lifts.
         let corner = Corner::Radius(PREVIEW_CORNER * t);
         let mask = p.add_mask(shape, corner, false, Feather::default());
         p.with_mask(mask, |p| draw(p, shape));
     }
+    if lift {
+        let (rest, grown) = (target.rect, shape.width() / target.rect.width().max(1.0));
+        ctx.paint_scaled(layer, rest.center(), shape.center(), grown, |ctx| {
+            draw(&mut ctx.painter(layer, Rect::EVERYTHING), rest);
+        });
+        // Its content softens on the way, inside the edge of its glass.
+        let soft = LIFT_BLUR * 4.0 * t * (1.0 - t);
+        ctx.painter(layer, Rect::EVERYTHING).blur(shape.shrink(3.0), Corner::Capsule, soft);
+    }
 
-    // The menu hangs from the corner of the preview on the side of the
-    // target, and grows from it as it fades in.
-    let scale = lerp(MENU_FROM, 1.0, t);
-    let left_side = menu_rest.min.x <= place.min.x + 0.5;
-    let anchor = if left_side { menu_rest.min } else { vec2(menu_rest.max.x, menu_rest.min.y) };
-    let hang = if left_side {
-        vec2(shape.min.x, shape.max.y + PREVIEW_GAP * t)
+    // The menu of a preview hangs from its corner on the side of the target,
+    // that of a lifted target from the middle of the edge it is next to. It
+    // grows from there as it fades in.
+    let scale = lerp(MENU_FROM, 1.0, if lift { k } else { t });
+    let above = menu_rest.max.y < place.min.y;
+    let (anchor, hang) = if lift {
+        // It starts inside the target and leaves it early on.
+        let gap = PREVIEW_GAP - (PREVIEW_GAP + LIFT_INSIDE) * (1.0 - t).powi(3);
+        let x = lerp(target.rect.center().x, menu_rest.center().x, t);
+        if above {
+            (vec2(menu_rest.center().x, menu_rest.max.y), vec2(x, shape.min.y - gap))
+        } else {
+            (vec2(menu_rest.center().x, menu_rest.min.y), vec2(x, shape.max.y + gap))
+        }
+    } else if menu_rest.min.x <= place.min.x + 0.5 {
+        (menu_rest.min, vec2(shape.min.x, shape.max.y + PREVIEW_GAP * t))
     } else {
-        vec2(shape.max.x, shape.max.y + PREVIEW_GAP * t)
+        (vec2(menu_rest.max.x, menu_rest.min.y), vec2(shape.max.x, shape.max.y + PREVIEW_GAP * t))
     };
+    // The glass over a lifted target is short at first and shows the top of
+    // the menu, which moves up as it gets taller.
+    let mut pane = menu_rest;
+    if lift && !measuring {
+        let tall = menu_rest.height() * (lerp(LIFT_MENU, 1.0, k) / scale).min(1.0);
+        if above {
+            pane.min.y = pane.max.y - tall;
+        } else {
+            pane.max.y = pane.min.y + tall;
+        }
+    }
     let show = crate::geometry::smoothstep(0.0, 0.4, t);
     let settled = open && t > 0.98;
     let mut used = s.menu;
-    // It steps back behind a submenu towards the preview it hangs from.
-    let pivot = vec2(menu_rest.center().x, menu_rest.min.y);
+    // It steps back behind a submenu towards what it hangs from.
+    let pivot = vec2(menu_rest.center().x, if above { menu_rest.max.y } else { menu_rest.min.y });
     let host = MenuHost::begin(ctx, layer, menu_rest, pivot, open);
     let mut reach = None;
     ctx.paint_scaled(layer, anchor, hang, scale, |ctx| {
-        let mut g = Glass::new(menu_rest, Corner::Radius(25.0), ctx.theme.thick).presence(if measuring {
+        let mut g = Glass::new(pane, Corner::Radius(25.0), ctx.theme.thick).presence(if measuring {
             0.0
         } else {
             show
         });
         let a = ctx.prepare_glass(id.with("menu"), &mut g, false);
         ctx.painter(layer, Rect::EVERYTHING).glass(&g);
-        let inner = Rect { min: menu_rest.min + vec2(8.0, 8.0), max: menu_rest.max - vec2(8.0, 8.0) };
+        let inner = Rect { min: pane.min + vec2(8.0, 8.0), max: menu_rest.max - vec2(8.0, 8.0) };
         let mut ui = Ui::new(ctx, layer, id.with("items"), inner);
+        if pane != menu_rest {
+            ui.clip = pane;
+        }
         ui.max_rect.max.y = 1.0e5;
         ui.surface = a.surface();
         ui.spacing = 2.0;
-        ui.opacity = if measuring { 0.0 } else { show };
-        ui.enabled = settled;
+        // The rows come in more slowly than the glass.
+        ui.opacity = if measuring { 0.0 } else { t * t };
+        ui.still = !settled;
         MenuHost::prepare(&mut ui);
         f(&mut ui);
         used = vec2(width, ui.used().height() + 16.0);

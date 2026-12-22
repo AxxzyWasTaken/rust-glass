@@ -68,6 +68,9 @@ pub struct Ui<'a> {
     pub align: Align,
     /// Widgets react to input. Disabled widgets are drawn faded.
     pub enabled: bool,
+    /// Widgets take no input for now but look as usual, while what they are
+    /// on is still moving.
+    pub(crate) still: bool,
     /// Room left free at both ends of a separator between rows, for menus.
     pub(crate) separator_inset: f32,
     /// What widgets are drawn on. It decides label and fill colors.
@@ -231,6 +234,7 @@ impl<'a> Ui<'a> {
             spacing,
             align: Align::Start,
             enabled: true,
+            still: false,
             separator_inset: 0.0,
             surface,
             id,
@@ -259,6 +263,7 @@ impl<'a> Ui<'a> {
             spacing: self.spacing,
             align: self.align,
             enabled: self.enabled,
+            still: self.still,
             separator_inset: self.separator_inset,
             surface: self.surface,
             id,
@@ -541,9 +546,14 @@ impl<'a> Ui<'a> {
         self.interact(id, r, sense)
     }
 
+    /// Whether widgets take input: enabled, on something that has arrived.
+    pub(crate) fn live(&self) -> bool {
+        self.enabled && !self.still
+    }
+
     /// Senses input on `rect` without taking space.
     pub fn interact(&mut self, id: Id, rect: Rect, sense: Sense) -> Response {
-        if !self.enabled {
+        if !self.live() {
             let mut res = self.ctx.interact(id, rect, self.clip, self.layer, Sense::Hover);
             res.hovered = false;
             res.focused = false;
@@ -556,7 +566,7 @@ impl<'a> Ui<'a> {
     /// Lets `id` take the keyboard focus with Tab, unless this `Ui` is
     /// disabled. Call it every frame the widget is visible.
     pub fn focusable(&mut self, id: Id) {
-        if self.enabled {
+        if self.live() {
             self.ctx.focusable(id);
         }
     }
@@ -564,7 +574,7 @@ impl<'a> Ui<'a> {
     /// Lets the arrow keys and typing reach `id`, a row of a menu, see
     /// [`Context::menu_row`].
     pub(crate) fn menu_row(&mut self, id: Id, rect: Rect, label: &str, selected: bool) {
-        if self.enabled {
+        if self.live() {
             self.ctx.menu_row(id, rect, label, selected);
         }
     }
@@ -573,7 +583,7 @@ impl<'a> Ui<'a> {
     /// and returns the movement it receives. The part outside [`Self::clip`]
     /// does not take the wheel.
     pub fn scroll_wheel(&mut self, id: Id, rect: Rect, x: bool, y: bool) -> Vec2 {
-        if !self.enabled {
+        if !self.live() {
             return Vec2::ZERO;
         }
         let visible = rect.intersect(self.clip);
