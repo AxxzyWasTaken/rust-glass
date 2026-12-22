@@ -114,6 +114,57 @@ fn maps(dir: &str, frame: &str) {
     }
 }
 
+/// The bar of Calendar: three buttons on one piece of glass, and the menu
+/// that grows out of the first.
+struct CalendarScene;
+
+impl App for CalendarScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = true;
+        ctx.clear_color = Color::BLACK;
+        let screen = ctx.screen;
+        let items = [BarItem::Icon(Icon::Layers), BarItem::Icon(Icon::Search), BarItem::Icon(Icon::Plus)];
+        let mut bar = NavigationBar::new("calendar").top_inset(58.7).trailing(&items).group(0..3);
+        bar = bar.edge_color(Color::BLACK);
+        let bar = bar.show(ctx, screen);
+        let id = Id::new("view");
+        if bar.clicked == Some(0) {
+            ctx.set_popup(id, true);
+        }
+        if let Some(source) = bar.source(0) {
+            popup_from(ctx, id, source.into(), 250.0, |ui| {
+                for label in ["Compact", "Stacked", "Details", "List"] {
+                    ui.add(MenuItem::new(label));
+                }
+            });
+        }
+    }
+}
+
+/// Renders the Calendar bar, and its menu frame by frame as it closes.
+fn calendar(dir: &str) {
+    let (w, hh) = (1180, 1000);
+    let mut h = Headless::new(w, hh, 3.0).expect("gpu");
+    let mut app = CalendarScene;
+    let mut step = |h: &mut Headless, events: &[Event]| h.step(&mut app, 1.0 / 60.0, events);
+    step(&mut h, &[Event::PointerMoved(vec2(236.0, 80.0))]);
+    step(&mut h, &[]);
+    save(&h, w, hh, &format!("{dir}/calendar_bar.png"));
+    step(&mut h, &[Event::PointerDown]);
+    step(&mut h, &[Event::PointerUp]);
+    for i in 0..90 {
+        step(&mut h, &[]);
+        if i < 18 {
+            save(&h, w, hh, &format!("{dir}/calendar_open_{i:02}.png"));
+        }
+    }
+    step(&mut h, &[Event::Key(rust_glass::input::Key::Escape)]);
+    for i in 0..18 {
+        step(&mut h, &[]);
+        save(&h, w, hh, &format!("{dir}/calendar_close_{i:02}.png"));
+    }
+}
+
 struct SegmentScene {
     sel: usize,
 }
@@ -332,6 +383,10 @@ fn main() {
     std::fs::create_dir_all(&dir).expect("create output directory");
     if std::env::args().nth(2).as_deref() == Some("settings") {
         settings(&dir);
+        return;
+    }
+    if std::env::args().nth(2).as_deref() == Some("calendar") {
+        calendar(&dir);
         return;
     }
     if let (Some("maps"), Some(frame)) = (std::env::args().nth(2).as_deref(), std::env::args().nth(3)) {

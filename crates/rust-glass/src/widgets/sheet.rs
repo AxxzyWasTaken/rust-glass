@@ -626,15 +626,12 @@ impl<'a> Sheet<'a> {
 
         // The icon of the control grows with the card and fades as the
         // content takes its place, and comes back as the card lands.
-        if let Some((icon, size, stroke)) = source.icon {
-            let fade = 1.0 - smoothstep(0.0, 0.3, k);
-            if fade > 0.002 {
-                let grow = (shape.width() / from.width().max(1.0)).min(2.2);
-                let color = surface.text_color().fade(fade);
-                let mut p = ctx.painter(layer, area);
-                p.mask = mask;
-                p.icon_with_stroke(shape.center(), size * grow, icon, color, stroke);
-            }
+        let fade = 1.0 - smoothstep(0.0, 0.3, k);
+        if fade > 0.002 {
+            let grow = (shape.width() / from.width().max(1.0)).min(2.2);
+            let mut p = ctx.painter(layer, area);
+            p.mask = mask;
+            source.paint_icons(&mut p, shape, grow, surface.text_color().fade(fade));
         }
         // What is in the card is blurred while it forms and is sharp by half
         // way, as in the recording, and blurs again on the way back. Neither end is

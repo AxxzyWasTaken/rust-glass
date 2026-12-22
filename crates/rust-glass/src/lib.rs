@@ -88,7 +88,7 @@ pub mod prelude {
     pub use crate::widgets::menu::{ComboBox, ContextMenu, MenuButton, MenuItem, MenuPalette, context_menu};
     pub use crate::widgets::panel::{Panel, region};
     pub use crate::widgets::popup::{
-        GlassSource, PopupFrom, popup, popup_cover, popup_from, popup_shown, tooltip,
+        GlassIcon, GlassSource, PopupFrom, popup, popup_cover, popup_from, popup_shown, tooltip,
     };
     pub use crate::widgets::progress::{Gauge, ProgressBar, Spinner};
     pub use crate::widgets::scroll::ScrollArea;

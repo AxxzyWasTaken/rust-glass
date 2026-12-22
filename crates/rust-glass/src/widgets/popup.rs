@@ -1,6 +1,7 @@
 //! Popups and tooltips. A popup grows out of the control that opened it.
 
 use crate::animation::{Flow, Liquid, POINTS, Spring, Tuning};
+use crate::color::Color;
 use crate::context::{Context, Id, Order, Response, Sense};
 use crate::geometry::{Rect, Vec2, lerp, smoothstep, vec2};
 use crate::icon::Icon;
@@ -101,9 +102,45 @@ pub struct GlassSource {
     /// Press glow of the control, see
     /// [`PressEffect::glow`](crate::widgets::press::PressEffect::glow).
     pub glow: Option<(Vec2, f32)>,
-    /// The icon on the control, its size in points and the width of its
-    /// lines. The overlay shows it as it sets off and as it lands.
-    pub icon: Option<(Icon, f32, f32)>,
+    /// Where on the control the overlay sets off, from its center: the item
+    /// that opened it, on glass that holds several.
+    pub start: Vec2,
+    /// The icons on the control. The overlay shows them as it sets off and as
+    /// it lands.
+    pub icons: [Option<GlassIcon>; SOURCE_ICONS],
+}
+
+/// Most icons a [`GlassSource`] holds.
+pub const SOURCE_ICONS: usize = 8;
+
+/// An icon on the glass of a [`GlassSource`].
+#[derive(Clone, Copy, Debug)]
+pub struct GlassIcon {
+    /// The icon.
+    pub icon: Icon,
+    /// Its center, from the center of the glass.
+    pub at: Vec2,
+    /// Its size in points.
+    pub size: f32,
+    /// The width of its lines.
+    pub stroke: f32,
+}
+
+impl GlassSource {
+    /// The same glass with an overlay that sets off at `point`.
+    pub(crate) fn starting_at(self, point: Vec2) -> Self {
+        Self { start: point - self.rect.center(), ..self }
+    }
+
+    /// Paints the icons on the glass while it has the shape `shape`. A single
+    /// icon moves and grows with the glass, those of a group stay in place.
+    pub(crate) fn paint_icons(&self, p: &mut Painter, shape: Rect, grow: f32, color: Color) {
+        let alone = self.icons.iter().flatten().count() == 1;
+        for i in self.icons.iter().flatten() {
+            let (from, grow) = if alone { (shape, grow) } else { (self.rect, 1.0) };
+            p.icon_with_stroke(from.center() + i.at, i.size * grow, i.icon, color, i.stroke);
+        }
+    }
 }
 
 impl From<GlassSource> for PopupFrom {
@@ -413,15 +450,15 @@ fn flow(
     // The icon of the control stays on its glass while the glass pinches
     // into the drop, and fades as the popup forms. It is drawn over the
     // blur, so it is sharp as it comes back.
-    if let PopupFrom::Source(GlassSource { icon: Some((icon, size, stroke)), rect, .. }) = from {
+    if let PopupFrom::Source(source) = from {
         let fade = 1.0 - popup_presence(t);
         if fade > 0.002 && !measuring {
             let short = |r: Rect| r.width().min(r.height());
-            let grow = (short(shape) / short(rect).max(1.0)).min(1.0);
+            let grow = (short(shape) / short(source.rect).max(1.0)).min(1.0);
             let color = a.surface().text_color().fade(fade);
             let mut p = ctx.painter(layer, Rect::EVERYTHING);
             p.mask = p.add_mask(shape, inside, false, Feather::default());
-            p.icon_with_stroke(shape.center(), size * grow, icon, color, stroke);
+            source.paint_icons(&mut p, shape, grow, color);
         }
     }
     if id.is_some() && (used - s.size).length() > 0.5 {
@@ -454,8 +491,12 @@ fn seed(from: PopupFrom, popup: Rect) -> Rect {
         _ => {
             let r = from.rect();
             let short = r.width().min(r.height());
-            let toward = (popup.center() - r.center()).normalized();
-            (r.center() + toward * short * SEED_SHIFT, short * SEED_SIZE)
+            let start = match from {
+                PopupFrom::Source(s) => r.center() + s.start,
+                _ => r.center(),
+            };
+            let toward = (popup.center() - start).normalized();
+            (start + toward * short * SEED_SHIFT, short * SEED_SIZE)
         }
     };
     Rect::from_center_size(center, Vec2::splat(d))

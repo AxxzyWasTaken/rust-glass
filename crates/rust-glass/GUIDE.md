@@ -510,6 +510,19 @@ fn inbox(ctx: &mut Context, screen: Rect) {
 }
 ```
 
+`group` puts several items on one piece of glass, on both bars. The index of each item stays the same:
+
+```rust
+use rust_glass::prelude::*;
+
+const VIEW: [BarItem<'static>; 3] =
+    [BarItem::Icon(Icon::Layers), BarItem::Icon(Icon::Search), BarItem::Icon(Icon::Plus)];
+
+fn calendar(ctx: &mut Context, screen: Rect) {
+    NavigationBar::new("calendar").title("November").trailing(&VIEW).group(0..3).show(ctx, screen);
+}
+```
+
 ## Menus, dialogs and windows
 
 `MenuButton` turns into its menu when clicked. Items do not close it on their own, so close it when one was chosen:

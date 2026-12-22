@@ -1843,3 +1843,66 @@ fn sheet_stops_at_its_sizes_and_follows_a_flick() {
     assert!(!open, "a flick down closes the smallest sheet");
     assert!(!rig.ctx.wants_repaint(), "nothing moves once the sheet has left");
 }
+
+#[test]
+fn grouped_items_share_one_glass_and_lend_it_to_a_menu() {
+    let mut rig = Rig::new();
+    let items = [
+        BarItem::Icon(Icon::Filter),
+        BarItem::Icon(Icon::Search),
+        BarItem::Icon(Icon::Plus),
+        BarItem::Icon(Icon::Trash),
+    ];
+    let id = Id::new("menu");
+    let (bar, clicked) = (Cell::new(None::<BarResponse>), Cell::new(None));
+    let mut draw = |ctx: &mut Context| {
+        let screen = ctx.screen;
+        let r = NavigationBar::new("bar").trailing(&items).group(0..3).show(ctx, screen);
+        if r.clicked.is_some() {
+            clicked.set(r.clicked);
+            ctx.set_popup(id, true);
+        }
+        bar.set(Some(r));
+        popup_from(ctx, id, r.source(0).unwrap().into(), 200.0, |ui| {
+            ui.label("Compact");
+        });
+    };
+    rig.idle(2, &mut draw);
+    let r = bar.get().unwrap();
+    let [a, b, c, alone] = [0, 1, 2, 3].map(|i| r.source(i).unwrap());
+    assert!(a.id == b.id && b.id == c.id && c.id != alone.id);
+    assert_eq!(a.icons.iter().flatten().count(), 3);
+    // The sizes of iOS 27: icons 57 points apart, 25 from the ends.
+    let at = [a, b, c].map(|s| s.rect.center().x + s.start.x);
+    assert!((at[1] - at[0] - 57.0).abs() < 0.5 && (at[2] - at[1] - 57.0).abs() < 0.5, "{at:?}");
+    assert!((at[0] - a.rect.min.x - 25.0).abs() < 0.5 && (a.rect.max.x - at[2] - 25.0).abs() < 0.5);
+    assert!((alone.rect.min.x - a.rect.max.x - 11.0).abs() < 0.5, "the next button keeps its gap");
+
+    rig.click(vec2(at[0], a.rect.center().y), &mut draw);
+    assert_eq!(clicked.get(), Some(0));
+    rig.idle(40, &mut draw);
+    assert!(rig.ctx.glass_taken(a.id), "the menu holds the glass of the whole group");
+    assert!(!rig.ctx.glass_taken(alone.id));
+    rig.frame(&[Event::Key(Key::Escape)], &mut draw);
+    rig.idle(90, &mut draw);
+    assert!(!rig.ctx.glass_taken(a.id), "the group has its glass back");
+}
+
+#[test]
+fn a_group_cut_off_by_a_narrow_bar_goes_into_the_overflow_menu() {
+    let items = [BarItem::Icon(Icon::Filter), BarItem::Icon(Icon::Search), BarItem::Text("Select")];
+    let mut rig = Rig::new();
+    for width in [120.0, 160.0, 200.0, 260.0, 400.0] {
+        rig.idle(2, &mut |ctx: &mut Context| {
+            let area = rect(0.0, 0.0, width, 600.0);
+            let nav = NavigationBar::new("nav").back(true).trailing(&items).group(0..9).show(ctx, area);
+            let tools = Toolbar::new("tools", &items).group(0..2).group(7..20).show(ctx, area);
+            for bar in [nav, tools] {
+                for i in 0..3 {
+                    let r = bar.item(i).unwrap();
+                    assert!(r.min.x > 0.0 && r.max.x < width, "item {i} at {r:?} in {width}");
+                }
+            }
+        });
+    }
+}
