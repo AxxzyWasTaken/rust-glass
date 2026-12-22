@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `Ui::reorder` tells equal items apart in one pass, which keeps long lists fast.
 - Masks nested more than eight deep all apply.
 - Links open only for `http` and `https`, with unsafe characters encoded. Password fields turn the input method off.
 - Long labels in tables, menus, toggles, checkboxes, lists, toasts and window titles end in an ellipsis inside their widget.

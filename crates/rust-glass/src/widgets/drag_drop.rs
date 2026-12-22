@@ -2,6 +2,7 @@
 //! glass plate and drop it on a target that accepts its payload type.
 
 use std::any::Any;
+use std::collections::HashMap;
 use std::hash::Hash;
 
 use crate::animation::{POINTS, Spring, SpringRect, Tuning, follow};
@@ -248,12 +249,15 @@ impl Ui<'_> {
         mut f: impl FnMut(&mut Ui, &T),
     ) -> bool {
         let list = self.make_id(id);
-        let hashed: Vec<Id> = items.iter().map(|item| self.make_id((list, item))).collect();
         // Equal items hash alike: number the later ones.
-        let ids: Vec<Id> = (0..hashed.len())
-            .map(|i| match hashed[..i].iter().filter(|&&earlier| earlier == hashed[i]).count() {
-                0 => hashed[i],
-                n => hashed[i].with(("again", n)),
+        let mut seen: HashMap<Id, usize> = HashMap::with_capacity(items.len());
+        let ids: Vec<Id> = items
+            .iter()
+            .map(|item| {
+                let id = self.make_id((list, item));
+                let earlier = seen.entry(id).or_default();
+                *earlier += 1;
+                if *earlier == 1 { id } else { id.with(("again", *earlier - 1)) }
             })
             .collect();
         let dragged =
