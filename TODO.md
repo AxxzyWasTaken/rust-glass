@@ -52,11 +52,11 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 - [ ] Popover
 - [x] Context menu with a preview of its target: `ContextMenu::preview`, measured on iOS 27 Photos at 120 fps
 - [x] Menu sections, a palette row and chevron items: `MenuPalette`, `MenuItem::chevron`
-- [ ] Nested submenus and inline pickers in menus (waiting on a recording of a submenu opening)
+- [ ] Nested submenus and inline pickers in menus
 
 #### 5. Bars driven by scrolling
 `ScrollArea` publishes its offset and speed, and bars read them.
-- [ ] Large title stretch when the list is pulled down past the top (waiting on a recording of a list pulled down at the top)
+- [ ] Large title stretch when the list is pulled down past the top
 - [x] Tab bar that minimizes on scroll, with the mini player as bottom accessory: `TabBar::accessory` and `TabBar::minimize_on_scroll`, measured on iOS 27 Music at 240 fps
 - [ ] Desktop toolbar over scrolling content
 
@@ -73,7 +73,8 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 
 #### References
 The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR`, track the scroll of a recording with frame matching, and replay it with `--offsets FILE` to compare frame by frame.
-- [ ] Batch 2 iPhone recordings: pickers, page control, swipe actions, palette menus, slider ticks, badges, iPad sidebar
+- [x] Batch 2 iPhone recordings: pickers, page control, swipe actions, submenus, slider ticks, sheet sizes (2026-12-22)
+- [ ] Recordings of tab bar badges and the iPad sidebar
 - [ ] macOS 27 recordings at 60 fps and full size screenshots: toolbars, sidebar, split views, sheets, alerts, popovers, menus, pickers, tables, scrolling under the toolbar, inactive windows
 
 ## Next
@@ -129,38 +130,3 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [x] Speed and cleanup pass (2026-12-03): a glass container keeps its lists from frame to frame, `Context::take` keeps the stored entry, springs at rest return at once, shared column layout code in `Ui`; the renderer grows its buffers for adaptive glass and glass levels on demand; `Corner::Each` for concentric corners per corner; README with a feature list and performance table, how the glass is drawn moved to the guide
 - [x] Foundations (2026-11-30): `GlassContainer` with blending, unions and glass that flows in and out by id; `Fill`, `Ui::spacer` and `Ui::concentric`; inline glass shapes; KDE button order; `SettingsRow` controls that can grow; ids for equal items in `Ui::reorder`; warnings at the renderer's limits; a frame budget that tolerates a drifting runner; the Lists & Drag page down from about 960 to 310 allocations per frame
 - [x] Platform and idiom (2026-11-30): `Platform`, `Idiom` and `ButtonOrder` in the theme, alert buttons in the platform's order, long press for context menus, 44 point touch targets, a platform preview on the Settings page; `card` and `glass_panel` share one layout, and one press slop serves taps, double clicks, long presses and drags
-- [x] README header, badges and links, a section on what rust-glass does differently, a menu clip, and the preview rendered again (2026-11-28)
-- [x] Menu drops (2026-11-28): popups grow out of a small round drop the control pinches into, flowing glass is a capsule instead of an oval, a growing drop stays round, a second right click closes the open context menu and opens a new one
-- [x] Liquid motion (2026-11-28): `Liquid` fitted to the iOS 27 menu clip (about 4 px off per frame); every popup flows on it, fills on glass cards lift into their menu, context menus grow from a small drop; slider fill under the middle of the thumb until the ends, track shorter than the thumb's travel as on iOS
-- [x] Motion pass (2026-11-28): thumbs and the tab bar blob shaped by change of speed, the same both ways and squeezed at either end; slider fill that reaches both ends; menus, combo boxes and the color well that grow out of their control's glass and flow back into it; context menus from the pointer; popup and window content kept inside the rounded glass; `Quality::Auto` that ignores the GPU clocking up after idle
-- [x] v0.4 speed work (2026-11-28): the inside of large blurred glass drawn at half resolution (4 percent faster pages at 4K, album and sheet transitions 5 to 11 percent, same picture within one step of 8 bit color); `Quality` with an automatic step that drops glass shadows first (12 to 16 percent at 4K, a fifth of a menu or sheet opening); renderer lists and widget state reused from frame to frame (about 450 allocations per frame down to about 330, the rest inside wgpu), with the count in the frame budget
-- [x] Fixes (2026-11-28): caret after a new line in multi-line fields, segmented selection centered at every scale, dark glass edges without a light band, a tighter tab bar blob checked against the iOS 27 clips
-- [x] Speed pass (2026-11-27): frame budget per page and per interaction, checked in CI against the commit before; blurred glass skips the sharp copy (captures down about 70 percent); springs stop once their motion no longer shows (a switch rests after 61 frames instead of 153). Shader variants without the lens were measured and dropped: the branches are the same across a draw, so they cost nothing to skip
-- [x] Tweaks pass against iOS 27 footage (2026-11-27): tab bar blob refraction, rainbow edge, size and settle; resting selection shade; soft glass edge; press glow; `Material::liquidity` in the Material Lab; drops that land where they were let go; album view that opened only when the pointer moved
-- [x] Field report from building EqualizeR (2026-11-26): damage tracking with backdrops kept per pass, timed repaints and a waker, hidden drawing for warm pages, press to select in sidebars, unsmoothed and peak frame timings with a trace file, time-based cache retention, a growing glyph atlas, scroll area column and bar options, no panic in short scroll areas, window options for icon, start hidden, title bar and close
-- [x] Docs pass for the v0.3 release: guide, README and roadmap (2026-11-26)
-- [x] Polish pass (2026-11-26): gauge labels fit their ring with padding, flat progress bar, collapsing sections without a stall, menus and context menus that close in one motion, overlay blur that fades with the overlay, button labels without shake, a grab animation for drag sources, and album morphs that settle as soon as they are in place
-- [x] Preview pictures and clips rendered again from the new showcase (2026-11-26)
-- [x] Content blur during transitions: overlays, showcase pages and the album view (2026-11-26)
-- [x] Elements morph from one view into another with `Context::morph` (2026-11-26)
-- [x] Focus from the keyboard or a screen reader scrolls the widget into view (2026-11-26)
-- [x] Reordered lists make room for the dragged item (2026-11-26)
-- [x] Menus, alerts and sheets blur their content while they form (2026-11-26)
-- [x] Nested masks combine, so a segmented control fades at the edge of a scroll area (2026-11-26)
-- [x] Shorter README, roadmap and guide (2026-11-26), guide examples checked by the doc tests
-- [x] Showcase that is easier to read: titled cards, labeled controls (2026-11-26)
-- [x] API docs for every public item (2026-11-26)
-- [x] Clear names and one module per widget (2026-11-26)
-- [x] Compared the macOS and Linux renders from CI with Windows: glass matches, only the fonts differ (2026-11-26)
-- [x] Accessibility tree through AccessKit, checked with Windows UI Automation (2026-11-26)
-- [x] Horizontal and two axis scrolling, wheel routed per axis (2026-11-26)
-- [x] Lists that lay out only the visible rows (2026-11-26)
-- [x] Drag and drop, reorderable lists (2026-11-26)
-- [x] Undo and redo in text fields, input method preview (2026-11-26)
-- [x] Showcase on DirectX 12 renders like Vulkan; macOS and Linux run in CI (2026-11-26)
-- [x] Public repository, license, guide, v0.1.0 on crates.io and GitHub (2026-11-25)
-- [x] Releases from pushes to main (2026-11-25)
-- [x] Renderer, material, springs, text, input and layout (2026-11-25)
-- [x] Slider and segmented control matched frame by frame to the reference clips (2026-11-25)
-- [x] Tab bar blob refitted to the clip (2026-11-25)
-- [x] Pass planning by overlap, from up to 22 passes to 3 (2026-11-25)
