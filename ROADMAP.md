@@ -50,6 +50,7 @@ Goal: tune the look in a window and take it into code.
 - The Material Lab grows into Glass Studio: a slider for every material and theme setting, with a live preview on real controls
 - Export as a Rust file with `material()` and `theme()` functions, or copy it to the clipboard
 - Load an exported file back to keep tuning
+- A component guide next to it: every component in a table, each opening on a live version with the code that draws it
 
 ### v0.7: Reach
 Goal: usable outside its own window.

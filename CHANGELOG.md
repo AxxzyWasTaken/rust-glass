@@ -86,6 +86,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- Roadmap: a component guide in the showcase, with the steps in TODO.md.
 - The menu of a bar group melts into the group as on iOS 27 Calendar: it shrinks into a drop under the item that opened it while the glass of the group wells up out of it, both in one outline, and the other way round as it opens.
 - The held thumb of sliders and switches matches iOS 27: neutral edges, a soft shade under the top edge and a hollow shadow. Slider thumbs lift to 59 by 38 points over a 6 point track.
 - Light glass takes on more of the color behind it, and tinted light glass is less white over dark content. Both match iOS 27 recordings of Maps and Settings.
