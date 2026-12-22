@@ -55,6 +55,10 @@ impl Widget for Toggle<'_> {
         let total = if fill_row { ui.available_width() } else { size.x + tw };
         let rect = ui.allocate_min(vec2(total, size.y + 4.0), vec2(size.x + tw, size.y + 4.0));
         let id = ui.next_id();
+        // Given less than it asked for, the label ends in an ellipsis.
+        let room = rect.width() - size.x - 12.0;
+        let text = text
+            .map(|t| if t.size.x > room + 1.0 { ui.layout_text(self.label, &st.truncate(room)) } else { t });
         let track = Rect::from_min_size(vec2(rect.max.x - size.x, rect.center().y - size.y * 0.5), size)
             .snap(ui.ctx.pixels_per_point);
         let mut r = ui.interact(id, rect, Sense::Drag);

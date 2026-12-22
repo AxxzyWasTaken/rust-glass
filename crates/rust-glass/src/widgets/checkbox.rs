@@ -44,6 +44,7 @@ impl Widget for Checkbox<'_> {
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
         }
+        let l = ui.layout_text(self.label, &st.truncate(r.rect.width() - b - 9.0));
         let gel = PressEffect::update(ui.ctx, &r, 0.8);
         let t = ui.ctx.animate_bool(r.id.with("on"), *self.on, Tuning::new(0.32, 0.62));
         let c = Rect::from_center_size(
@@ -128,6 +129,7 @@ impl Widget for Radio<'_> {
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
         }
+        let l = ui.layout_text(self.label, &st.truncate(r.rect.width() - b - 9.0));
         let gel = PressEffect::update(ui.ctx, &r, 0.8);
         let t = ui.ctx.animate_bool(r.id.with("on"), self.selected, Tuning::new(0.34, 0.55));
         let c = Rect::from_center_size(

@@ -11,6 +11,8 @@ use cosmic_text::{
     SwashCache, SwashContent, Weight as CtWeight, Wrap, fontdb,
 };
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use crate::geometry::{Vec2, vec2};
 use crate::icon::Icon;
 
@@ -434,7 +436,9 @@ impl TextEngine {
         if full.size.x <= max + 0.5 {
             return full;
         }
-        let ends: Vec<usize> = text.char_indices().map(|(i, _)| i).skip(1).collect();
+        // Cut between what reads as one letter, never inside an emoji or
+        // between a letter and its accent.
+        let ends: Vec<usize> = text.grapheme_indices(true).map(|(i, _)| i).skip(1).collect();
         let cut = |end: usize| format!("{}\u{2026}", text[..end].trim_end());
         let (mut low, mut high) = (0usize, ends.len());
         let mut best = None;

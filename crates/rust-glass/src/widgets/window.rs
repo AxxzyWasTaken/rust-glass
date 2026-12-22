@@ -108,7 +108,9 @@ impl<'a> Window<'a> {
         g.material.shadow_y *= 1.0 + 0.3 * held;
         let a = ctx.prepare_glass(id, &mut g, false);
         let op = smoothstep(0.3, 0.9, k);
-        let title = ctx.text.layout(self.title, &TextStyle::new(14.0).weight(Weight::Semibold));
+        // The title stays between the buttons.
+        let style = TextStyle::new(14.0).weight(Weight::Semibold).truncate(self.width - 88.0);
+        let title = ctx.text.layout(self.title, &style);
         let surf = a.surface();
         let mut p = ctx.painter(layer, Rect::EVERYTHING);
         p.glass(&g);

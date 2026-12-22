@@ -112,7 +112,7 @@ const TINTED_DARK: (f32, f32) = (0.145, 0.42);
 const TINTED_COLOR: f32 = 0.42;
 
 const RRECT: u32 = 0;
-const GLYPH: u32 = 1;
+pub(crate) const GLYPH: u32 = 1;
 const SPRITE: u32 = 2;
 const IMAGE: u32 = 3;
 const ARC: u32 = 4;

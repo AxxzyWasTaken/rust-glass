@@ -49,8 +49,11 @@ pub(crate) fn show_toasts(ctx: &mut Context) {
         if show {
             next_hide = next_hide.min(2.6 - age);
         }
-        let l = ctx.text.layout(&t.text, &TextStyle::new(14.0).weight(Weight::Semibold));
         let iw = if t.icon.is_some() { 28.0 } else { 0.0 };
+        // A long text stays inside the window and ends in an ellipsis.
+        let room = ctx.screen.width() - iw - 72.0;
+        let style = TextStyle::new(14.0).weight(Weight::Semibold).truncate(room);
+        let l = ctx.text.layout(&t.text, &style);
         let full = vec2(l.size.x + iw + 40.0, 46.0);
         // Starts as a small drop at the top edge.
         let size = vec2(lerp(46.0, full.x, t.t.value), lerp(34.0, full.y, t.t.value.min(1.1)));

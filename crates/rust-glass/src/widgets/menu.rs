@@ -87,8 +87,13 @@ impl Widget for MenuItem<'_> {
         }
         let h = ui.ctx.animate_bool(r.id, r.hovered, Tuning::SNAP);
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Medium);
-        let l = ui.layout_text(self.label, &st);
         let s = ui.layout_text(self.shortcut, &TextStyle::new(ui.ctx.theme.caption_size));
+        // The label ends where what follows it begins.
+        let lead = if self.icon.is_some() { 42.0 } else { 12.0 };
+        let marks = if self.checked { 24.0 } else { 0.0 } + if self.chevron { 22.0 } else { 0.0 };
+        let gap = if s.size.x > 0.0 { 12.0 } else { 0.0 };
+        let l =
+            ui.layout_text(self.label, &st.truncate(r.rect.width() - lead - marks - s.size.x - gap - 12.0));
         let c = if self.destructive { Color::RED } else { ui.surface.text_color() };
         let (fill, sec) = (ui.surface.fill_color(), ui.surface.secondary_color());
         if r.hovered {
@@ -168,7 +173,12 @@ impl<'a> MenuButton<'a> {
         let cw = if self.chevron { 18.0 } else { 0.0 };
         let w = if has_text { (l.size.x + iw + gap + cw + 30.0).max(self.min_width) } else { h };
         let r = ui.allocate_response(vec2(w, h), Sense::Click);
-        ui.ctx.focusable(r.id);
+        // Given less than it asked for, the label ends in an ellipsis.
+        let l = match r.rect.width() - (w - l.size.x) {
+            room if has_text && r.rect.width() + 1.0 < w => ui.layout_text(self.label, &st.truncate(room)),
+            _ => l,
+        };
+        ui.focusable(r.id);
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
         }

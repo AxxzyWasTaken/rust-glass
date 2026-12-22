@@ -52,7 +52,7 @@ impl<'a> Collapsing<'a> {
         }
         let t = ui.ctx.animate_bool(id.with("t"), s.open, Tuning::new(0.40, 0.84));
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Semibold);
-        let l = ui.layout_text(self.title, &st);
+        let l = ui.layout_text(self.title, &st.truncate(rect.width() - 22.0));
         let c = ui.surface.text_color();
         let cc = ui.surface.secondary_color();
         let m = vec2(rect.min.x + 8.0, rect.center().y);

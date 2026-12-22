@@ -55,7 +55,7 @@ pub fn nav_list(ui: &mut Ui, selected: &mut usize, items: &[(Icon, &str)]) -> bo
         let on = ui.ctx.animate_bool(r.id.with("on"), i == *selected, Tuning::SNAP);
         let weight = if i == *selected { Weight::Semibold } else { Weight::Medium };
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(weight);
-        let l = ui.layout_text(label, &st);
+        let l = ui.layout_text(label, &st.truncate(r.rect.width() - 52.0));
         let (f, t) = (ui.surface.fill_color(), ui.surface.text_color());
         let mut p = ui.painter();
         p.fill(r.rect, Corner::Capsule, f.fade(hov * 0.7));
@@ -98,7 +98,7 @@ pub fn table(ui: &mut Ui, header: &[&str], rows: &[Vec<String>]) {
         let least: f32 = cells.iter().map(|t| ui.text_min_width(t, &st.truncate(0.0)) + 12.0).sum();
         let r = ui.allocate_response_min(vec2(total, h), vec2(least, h), Sense::Hover);
         let hov = ui.ctx.animate_bool(r.id, r.hovered && i > 0, Tuning::SNAP);
-        let ls: Vec<_> = cells.iter().map(|t| ui.layout_text(t, st)).collect();
+        let ls: Vec<_> = cells.iter().take(n).map(|t| ui.layout_text(t, &st.truncate(w - 12.0))).collect();
         let f = ui.surface.fill_color();
         let mut p = ui.painter();
         p.fill(r.rect.expand2(vec2(8.0, 0.0)), 8.0, f.fade(hov * 0.8));
