@@ -1,28 +1,15 @@
 //! A month calendar with groups of bar buttons: three share one piece of
 //! glass in the navigation bar and two in the toolbar, as in iOS 27 Calendar.
 //! The menu and the search grow out of the whole group and melt back into it.
+//! A new event has rows that open a calendar or a clock.
 
 use rust_glass::prelude::*;
 
 use super::Marks;
 
 /// The date the calendar opens on, fixed so captures stay the same.
-const TODAY: (i32, u32, u32) = (2026, 12, 22);
+const TODAY: Date = Date { year: 2026, month: 12, day: 22 };
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
 const DAYS: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
 
 /// How the events of a day are drawn.
@@ -34,33 +21,35 @@ enum View {
 }
 
 struct Event {
-    day: (i32, u32, u32),
+    day: Date,
     title: String,
     color: Color,
 }
 
 pub struct State {
-    year: i32,
-    /// 1 to 12.
-    month: u32,
-    selected: (i32, u32, u32),
+    /// A day of the month on show.
+    month: Date,
+    selected: Date,
     view: View,
     events: Vec<Event>,
     query: String,
     adding: bool,
     title: String,
+    all_day: bool,
+    /// Start and end of the new event.
+    starts: (Date, Time),
+    ends: (Date, Time),
 }
 
 impl Default for State {
     fn default() -> Self {
         let event = |month, day, title: &str, color| Event {
-            day: (2026, month, day),
+            day: Date::new(2026, month, day),
             title: title.to_string(),
             color,
         };
         Self {
-            year: TODAY.0,
-            month: TODAY.1,
+            month: TODAY,
             selected: TODAY,
             view: View::Stacked,
             events: vec![
@@ -77,25 +66,11 @@ impl Default for State {
             query: String::new(),
             adding: false,
             title: String::new(),
+            all_day: false,
+            starts: (TODAY, Time::new(17, 0)),
+            ends: (TODAY, Time::new(18, 0)),
         }
     }
-}
-
-fn days_in(year: i32, month: u32) -> u32 {
-    match month {
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
-/// Weekday of the first of the month, 0 for Monday.
-fn first_weekday(year: i32, month: u32) -> u32 {
-    const SHIFT: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
-    let y = if month < 3 { year - 1 } else { year };
-    let sunday = (y + y / 4 - y / 100 + y / 400 + SHIFT[month as usize - 1] + 1) % 7;
-    (sunday as u32 + 6) % 7
 }
 
 const VIEW_BAR: [BarItem<'static>; 3] =
@@ -117,7 +92,7 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect)
         ui.in_rect("month", inner, |ui| month(ui, state, inner));
     });
 
-    let year = state.year.to_string();
+    let year = state.month.year.to_string();
     let bar = NavigationBar::new("calendar")
         .title(&year)
         .trailing(&VIEW_BAR)
@@ -128,11 +103,17 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect)
     if let Some(rect) = bar.item(0) {
         marks.set("calendar view", rect);
     }
+    if let Some(rect) = bar.item(2) {
+        marks.set("calendar add", rect);
+    }
     let (view, search) = (Id::new("calendar view"), Id::new("calendar search"));
     match bar.clicked {
         Some(0) => ctx.set_popup(view, true),
         Some(1) => ctx.set_popup(search, true),
-        Some(2) => state.adding = true,
+        Some(2) => {
+            (state.starts.0, state.ends.0) = (state.selected, state.selected);
+            state.adding = true;
+        }
         _ => {}
     }
     if let Some(source) = bar.source(0) {
@@ -159,7 +140,7 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect)
                 }
             }
             if let Some(day) = found {
-                (state.year, state.month, state.selected) = (day.0, day.1, day);
+                (state.month, state.selected) = (day, day);
                 ui.ctx.set_popup(search, false);
             }
         });
@@ -167,33 +148,56 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect)
 
     let tools = Toolbar::new("calendar", &TOOLS).group(2..4).show(ctx, screen);
     match tools.clicked {
-        Some(0) => (state.year, state.month, state.selected) = (TODAY.0, TODAY.1, TODAY),
-        Some(2) if state.month == 1 => (state.year, state.month) = (state.year - 1, 12),
-        Some(2) => state.month -= 1,
-        Some(3) if state.month == 12 => (state.year, state.month) = (state.year + 1, 1),
-        Some(3) => state.month += 1,
+        Some(0) => (state.month, state.selected) = (TODAY, TODAY),
+        Some(2) => state.month = state.month.add_months(-1),
+        Some(3) => state.month = state.month.add_months(1),
         _ => {}
     }
 
-    let (day, title, events) = (state.selected, &mut state.title, &mut state.events);
+    new_event(state, marks, ctx, screen);
+}
+
+/// The sheet for a new event.
+fn new_event(state: &mut State, marks: &mut Marks, ctx: &mut Context, screen: Rect) {
+    let State { title, all_day, starts, ends, events, adding, .. } = state;
     let mut done = false;
-    Sheet::new("calendar event").size(screen.width().min(460.0), 220.0).within(screen).show(
+    let height = (screen.height() - 40.0).min(620.0);
+    Sheet::new("calendar event").size(screen.width().min(460.0), height).within(screen).show(
         ctx,
-        &mut state.adding,
+        adding,
         |ui| {
             ui.subheading("New Event");
-            ui.secondary(&format!("{} {} {}", day.2, MONTHS[day.1 as usize - 1], day.0));
             let width = ui.available_width();
             ui.add(TextEdit::new(title).hint("Title").width(width));
-            let add = Button::new("Add").prominent().width(width);
-            if ui.add_enabled(!title.trim().is_empty(), |ui| ui.add(add)).clicked() {
-                events.push(Event { day, title: std::mem::take(title), color: Color::TEAL });
-                done = true;
-            }
+            ui.bottom(|ui| {
+                let add = Button::new("Add").prominent().width(width);
+                done = ui.add_enabled(!title.trim().is_empty(), |ui| ui.add(add)).clicked();
+            });
+            ScrollArea::new().id("new event").show(ui, |ui| {
+                let from = ui.next_pos();
+                let before = *starts;
+                ui.card(|ui| {
+                    for (name, at) in [("Starts", &mut *starts), ("Ends", &mut *ends)] {
+                        let row = DateTimeRow::new(name).date(&mut at.0).today(TODAY).tint(Color::RED);
+                        let row = if *all_day { row } else { row.time(&mut at.1).minute_step(5) };
+                        row.show(ui);
+                        ui.separator();
+                    }
+                    SettingsRow::new("All-day").show(ui, |ui| {
+                        ui.add(Toggle::new(all_day));
+                    });
+                });
+                marks.set("event dates", Rect::from_min_size(from, vec2(width, 60.0)));
+                // An event ends after it starts.
+                if *starts != before && *ends < *starts {
+                    *ends = (starts.0, Time::new(starts.1.hour + 1, starts.1.minute));
+                }
+            });
         },
     );
     if done {
-        state.adding = false;
+        events.push(Event { day: starts.0, title: std::mem::take(title), color: Color::TEAL });
+        *adding = false;
     }
 }
 
@@ -201,7 +205,7 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect)
 fn month(ui: &mut Ui, state: &mut State, area: Rect) {
     let (text, secondary) = (ui.surface.text_color(), ui.surface.secondary_color());
     let title = ui.ctx.theme.typography.large_title;
-    ui.styled_text(MONTHS[state.month as usize - 1], title, text);
+    ui.styled_text(state.month.month_name(), title, text);
     let top = area.min.y + 52.0;
     let cell = vec2(area.width() / 7.0, ((area.max.y - top - 24.0) / 6.0).max(36.0));
     for (i, name) in DAYS.iter().enumerate() {
@@ -210,12 +214,13 @@ fn month(ui: &mut Ui, state: &mut State, area: Rect) {
         ui.painter().text(at - layout.size * 0.5, &layout, secondary);
     }
     let line_color = ui.surface.separator_color();
-    let start = first_weekday(state.year, state.month);
-    for day in 1..=days_in(state.year, state.month) {
+    let (year, month) = (state.month.year, state.month.month);
+    let start = Date::new(year, month, 1).weekday();
+    for day in 1..=Date::days_in_month(year, month) {
         let (column, row) = ((start + day - 1) % 7, (start + day - 1) / 7);
         let min = vec2(area.min.x + column as f32 * cell.x, top + 24.0 + row as f32 * cell.y);
         let rect = Rect::from_min_size(min, cell);
-        let date = (state.year, state.month, day);
+        let date = Date::new(year, month, day);
         let id = ui.make_id(("day", day));
         if ui.interact(id, rect, Sense::Click).clicked() {
             state.selected = date;
@@ -245,7 +250,7 @@ fn month(ui: &mut Ui, state: &mut State, area: Rect) {
 }
 
 /// The events of one day below its number: a dot, bars, or bars with titles.
-fn events(ui: &mut Ui, state: &State, date: (i32, u32, u32), cell: Rect) {
+fn events(ui: &mut Ui, state: &State, date: Date, cell: Rect) {
     let mut y = cell.min.y + 40.0;
     for event in state.events.iter().filter(|e| e.day == date) {
         let height = match state.view {
@@ -274,17 +279,5 @@ fn events(ui: &mut Ui, state: &State, date: (i32, u32, u32), cell: Rect) {
             }
         }
         y += height + 3.0;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{days_in, first_weekday};
-
-    #[test]
-    fn months_start_on_the_right_day() {
-        // Tuesday, Friday and Saturday.
-        assert_eq!([first_weekday(2026, 12), first_weekday(2027, 1), first_weekday(2000, 1)], [1, 4, 5]);
-        assert_eq!([days_in(2028, 2), days_in(2100, 2), days_in(2000, 2)], [29, 28, 29]);
     }
 }

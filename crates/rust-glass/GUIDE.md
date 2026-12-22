@@ -375,10 +375,11 @@ struct Form {
     range: usize,
     quality: usize,
     page: usize,
+    row: usize,
     tags: usize,
 }
 
-fn form(ui: &mut Ui, f: &mut Form, color: &mut Color) {
+fn form(ui: &mut Ui, f: &mut Form, color: &mut Color, date: &mut Date, time: &mut Time) {
     // Text
     ui.heading("Heading");
     ui.subheading("Subheading");
@@ -421,6 +422,12 @@ fn form(ui: &mut Ui, f: &mut Form, color: &mut Color) {
     ui.add(Segmented::new(&mut f.tags, &["All", "Photos", "Links"]).fit());
     ComboBox::new(&mut f.quality, &["Low", "High"]).width(160.0).show(ui);
     ui.add(PageDots::new(&mut f.page, 4));
+    ui.add(WheelPicker::new().column(WheelColumn::new(&mut f.row, 24, |i| format!("{i:02}")).wraps()));
+
+    // Dates and times
+    DateTimeRow::new("Starts").date(date).time(time).minute_step(5).show(ui);
+    ui.add(DatePicker::new(date));
+    ui.add(TimePicker::new(time));
 
     // Text input
     ui.text_edit(&mut f.name, "Name");

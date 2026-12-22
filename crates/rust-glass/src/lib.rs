@@ -82,6 +82,7 @@ pub mod prelude {
     pub use crate::widgets::collapsing::Collapsing;
     pub use crate::widgets::color_picker::ColorPicker;
     pub use crate::widgets::container::GlassContainer;
+    pub use crate::widgets::date_picker::{Date, DatePicker, DateTimeRow, Time, TimePicker};
     pub use crate::widgets::dialog::{Action, alert, confirmation, modal};
     pub use crate::widgets::image::Image;
     pub use crate::widgets::list::{SettingsRow, nav_list, section, table};
@@ -100,6 +101,7 @@ pub mod prelude {
     pub use crate::widgets::tab_bar::{TabBar, TabBarResponse};
     pub use crate::widgets::text_edit::TextEdit;
     pub use crate::widgets::toggle::Toggle;
+    pub use crate::widgets::wheel_picker::{WheelColumn, WheelPicker};
     pub use crate::widgets::window::Window;
     pub use crate::{
         App, ButtonOrder, Color, Context, Corner, FrameInfo, Glass, GlassShape, Icon, Id, Idiom, ImageId,

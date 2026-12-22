@@ -7,6 +7,7 @@ pub mod checkbox;
 pub mod collapsing;
 pub mod color_picker;
 pub mod container;
+pub mod date_picker;
 pub mod dialog;
 pub mod drag_drop;
 pub mod image;
@@ -28,6 +29,7 @@ pub mod text_edit;
 pub(crate) mod thumb;
 pub mod toast;
 pub mod toggle;
+pub mod wheel_picker;
 pub mod window;
 
 #[cfg(test)]

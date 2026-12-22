@@ -127,6 +127,13 @@ const CASES: &[Case] = &[
         ui.add(Gauge::new(0.5, "50").size(n));
         ui.add(Gauge::new(0.5, "50").thickness(n).label_size(n).label_padding(n));
         ui.add(Spinner::new().size(n));
+        let (mut row, mut none) = (usize::MAX, 3);
+        let picker = WheelPicker::new().column(WheelColumn::new(&mut row, 5, |i| i.to_string()));
+        ui.add(picker.column(WheelColumn::new(&mut none, 0, |i| i.to_string()).wraps()));
+        let mut date = Date { year: i32::MAX, month: 0, day: 99 };
+        let years = std::ops::RangeInclusive::new(9, 2);
+        ui.add(DatePicker::new(&mut date).years(years));
+        ui.add(TimePicker::new(&mut Time { hour: 99, minute: 99 }).minute_step(0));
     }),
     ("buttons", |ui, n| {
         ui.add(Button::new("b").width(n));

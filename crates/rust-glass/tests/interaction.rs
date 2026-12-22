@@ -2062,6 +2062,102 @@ fn a_finger_scrolls_throws_and_refreshes() {
 }
 
 #[test]
+fn wheels_drag_throw_click_and_step() {
+    let mut rig = Rig::new();
+    let (mut hour, mut size) = (17, 0);
+    let mut run = |rig: &mut Rig, events: &[Event], frames: usize| {
+        let mut ui = |ctx: &mut Context| {
+            region(ctx, "picker", rect(50.0, 50.0, 300.0, 400.0), |ui| {
+                let picker = WheelPicker::new()
+                    .column(WheelColumn::new(&mut hour, 24, |i| format!("{i:02}")).wraps())
+                    .column(WheelColumn::new(&mut size, 3, |i| format!("{i:02}")));
+                ui.add(picker);
+            })
+        };
+        rig.frame(events, &mut ui);
+        rig.idle(frames, &mut ui);
+        (hour, size)
+    };
+    // The wheel is 216 high from 50 down, its columns meet in the middle.
+    let at = |x: f32, y: f32| Event::PointerMoved(vec2(x, 158.0 + y));
+    run(&mut rig, &[], 3);
+
+    // A click brings the row below to the band.
+    run(&mut rig, &[at(120.0, 31.0), Event::PointerDown], 1);
+    assert_eq!(run(&mut rig, &[Event::PointerUp], 40).0, 18);
+
+    // A slow drag by three rows, let go a little short of the third.
+    run(&mut rig, &[at(120.0, 40.0), Event::PointerDown], 1);
+    for i in 1..=30 {
+        run(&mut rig, &[at(120.0, 40.0 - 3.0 * i as f32)], 0);
+    }
+    run(&mut rig, &[], 30);
+    assert_eq!(run(&mut rig, &[Event::PointerUp], 60).0, 21);
+
+    // A throw goes on past midnight and ends on a row.
+    run(&mut rig, &[at(120.0, 60.0), Event::PointerDown], 1);
+    for i in 1..=8 {
+        run(&mut rig, &[at(120.0, 60.0 - 14.0 * i as f32)], 0);
+    }
+    let thrown = run(&mut rig, &[Event::PointerUp], 300).0;
+    assert!((3..16).contains(&thrown), "{thrown}");
+
+    // A list that does not wrap ends at its last row.
+    run(&mut rig, &[at(280.0, 60.0), Event::PointerDown], 1);
+    for i in 1..=8 {
+        run(&mut rig, &[at(280.0, 60.0 - 14.0 * i as f32)], 0);
+    }
+    assert_eq!(run(&mut rig, &[Event::PointerUp], 200), (thrown, 2));
+
+    // The arrow keys turn the wheel that has the focus.
+    run(&mut rig, &[Event::Key(Key::Tab)], 1);
+    run(&mut rig, &[Event::Key(Key::Tab)], 1);
+    assert_eq!(run(&mut rig, &[Event::Key(Key::Up)], 60).1, 1);
+}
+
+#[test]
+fn a_date_row_opens_a_calendar_and_wheels() {
+    let mut rig = Rig::new();
+    let (mut date, mut time) = (Date::new(2026, 12, 22), Time::new(17, 0));
+    let mut end = 0.0;
+    let mut run = |rig: &mut Rig, events: &[Event], frames: usize| {
+        let mut ui = |ctx: &mut Context| {
+            region(ctx, "row", rect(50.0, 50.0, 320.0, 500.0), |ui| {
+                DateTimeRow::new("Starts").date(&mut date).time(&mut time).minute_step(5).show(ui);
+                end = ui.next_pos().y;
+            })
+        };
+        rig.frame(events, &mut ui);
+        rig.idle(frames, &mut ui);
+        (date, time, end)
+    };
+    let click = |rig: &mut Rig, run: &mut Run, x: f32, y: f32| {
+        run(rig, &[Event::PointerMoved(vec2(x, y)), Event::PointerDown], 1);
+        run(rig, &[Event::PointerUp], 60)
+    };
+    type Run<'a> = dyn FnMut(&mut Rig, &[Event], usize) -> (Date, Time, f32) + 'a;
+    let closed = run(&mut rig, &[], 3).2;
+
+    // The date opens a calendar below the row.
+    let open = click(&mut rig, &mut run, 280.0, 70.0).2;
+    assert!(open > closed + 250.0, "{closed} to {open}");
+    let top = open - 74.0 - 44.6 * 5.0 - 10.0;
+    let day =
+        |column: f32, week: f32| (50.0 + (column + 0.5) * 320.0 / 7.0, top + 74.0 + (week + 0.5) * 44.6);
+    let (x, y) = day(3.0, 1.0);
+    assert_eq!(click(&mut rig, &mut run, x, y).0, Date::new(2026, 12, 10));
+
+    // The month turns into wheels: the row below December is January.
+    click(&mut rig, &mut run, 100.0, top + 22.0);
+    assert_eq!(click(&mut rig, &mut run, 150.0, top + 170.0 + 31.0).0, Date::new(2026, 1, 10));
+
+    // The time opens its wheels in place of the calendar.
+    let clock = click(&mut rig, &mut run, 345.0, 70.0).2;
+    assert!(clock > closed + 200.0 && clock < open - 40.0, "{clock}");
+    assert_eq!(click(&mut rig, &mut run, 345.0, 70.0).2, closed);
+}
+
+#[test]
 fn page_dots_step_and_follow_a_drag() {
     let mut rig = Rig::new();
     let (mut page, mut dots) = (0, Rect::default());

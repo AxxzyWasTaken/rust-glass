@@ -536,6 +536,57 @@ fn dots(dir: &str) {
     }
 }
 
+/// The date and time pickers of a new event in Calendar.
+struct PickerScene {
+    dark: bool,
+    clock: bool,
+    date: Date,
+    time: Time,
+}
+
+impl App for PickerScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = self.dark;
+        ctx.theme.accent = Color::hex(if self.dark { 0xFF383D } else { 0xFF3135 });
+        ctx.clear_color = Color::hex(if self.dark { 0x272628 } else { 0xFFFFFF });
+        let top = if self.clock { 81.0 } else { 93.0 };
+        region(ctx, "picker", rust_glass::geometry::rect(48.0, top, 313.0, 400.0), |ui| {
+            if self.clock {
+                ui.add(TimePicker::new(&mut self.time).minute_step(5));
+            } else {
+                ui.add(DatePicker::new(&mut self.date));
+            }
+        });
+    }
+}
+
+/// The calendar, the fade to the wheels, and the clock, cut like the device
+/// frames from 560 pixels down.
+fn picker(dir: &str) {
+    let (w, hh) = (1180, 1500);
+    for (tone, dark) in [("light", false), ("dark", true)] {
+        let mut h = Headless::new(w, hh, 3.0).expect("gpu");
+        let (date, time) = (Date::new(2026, 12, 22), Time::new(17, 0));
+        let mut app = PickerScene { dark, clock: false, date, time };
+        h.settle(&mut app, 1.0);
+        save(&h, w, hh, &format!("{dir}/picker_{tone}_calendar.png"));
+        let title = vec2(110.0, 115.6);
+        h.step(&mut app, 1.0 / 60.0, &[Event::PointerMoved(title), Event::PointerDown]);
+        h.step(&mut app, 1.0 / 60.0, &[Event::PointerUp]);
+        for n in 0..16 {
+            h.step(&mut app, 1.0 / 60.0, &[]);
+            if n == 6 {
+                save(&h, w, hh, &format!("{dir}/picker_{tone}_fade.png"));
+            }
+        }
+        h.settle(&mut app, 1.0);
+        save(&h, w, hh, &format!("{dir}/picker_{tone}_wheels.png"));
+        app.clock = true;
+        h.settle(&mut app, 1.0);
+        save(&h, w, hh, &format!("{dir}/picker_{tone}_time.png"));
+    }
+}
+
 /// Three rows of Mail with actions behind them.
 struct SwipeScene {
     dark: bool,
@@ -620,6 +671,10 @@ fn main() {
     }
     if std::env::args().nth(2).as_deref() == Some("swipe") {
         swipe(&dir);
+        return;
+    }
+    if std::env::args().nth(2).as_deref() == Some("picker") {
+        picker(&dir);
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("dots") {

@@ -349,6 +349,17 @@ pub fn pages(dir: &str) -> Result<(), String> {
     rig.wait(60);
     shot(&mut rig, "group_menu")?;
 
+    rig.open(Page::Calendar, DUNES);
+    rig.click(rig.mark("calendar add"));
+    rig.wait(70);
+    let row = rig.rect("event dates");
+    rig.click(vec2(row.max.x - 130.0, row.min.y + 36.0));
+    rig.wait(30);
+    shot(&mut rig, "date_picker")?;
+    rig.click(vec2(row.max.x - 46.0, row.min.y + 36.0));
+    rig.wait(30);
+    shot(&mut rig, "time_picker")?;
+
     rig.open(Page::Lists, PETALS);
     rig.scroll(rig.mark("long list") + vec2(0.0, -150.0), 720.0);
     shot(&mut rig, "lists")?;

@@ -1051,6 +1051,7 @@ impl Context {
             opacity: 1.0,
             hidden: self.hidden > 0,
             text_soft: 0.0,
+            text_squash: 1.0,
         }
     }
 

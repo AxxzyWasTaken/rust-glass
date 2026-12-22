@@ -5,6 +5,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `WheelPicker` with `WheelColumn`s: rows on a turning wheel with a lens over the chosen one, that can be dragged, thrown, clicked and stepped with the arrow keys, measured on iOS 27.
+- `DatePicker` shows a calendar whose title turns into month and year wheels, `TimePicker` picks an hour and a minute, and `DateTimeRow` opens either below a settings row. They edit the new `Date` and `Time`.
 - A finger drags scroll areas: content follows it, glides on after the release and gives at the ends, with the bounce of iOS 27. A press stops a glide without a click.
 - `ScrollArea::refresh` checks for new content when the list is pulled down, as in iOS 27 Mail: the petals of the spinner appear with the pull, the list stays down while the refresh runs, and the large title moves along.
 - `PageDots` shows which of several pages is open, on glass, with the size, springs and light of iOS 27 Weather. A click steps, a drag runs through the pages, and the first page can show an icon.

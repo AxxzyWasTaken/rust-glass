@@ -415,6 +415,8 @@ pub struct Painter<'a> {
     pub(crate) hidden: bool,
     /// Blur of the glyphs being drawn, in pixels. Set by `text_blurred`.
     pub(crate) text_soft: f32,
+    /// Height of text around the origin it is scaled about, 1 at rest.
+    pub(crate) text_squash: f32,
 }
 
 /// How far the edges of a mask fade out, in points. 0 is a hard edge.
@@ -619,7 +621,8 @@ impl Painter<'_> {
             return;
         }
         let ppp = self.paint.ppp;
-        let moving = (scale - 1.0).abs() > 1e-3;
+        let squash = self.text_squash;
+        let moving = (scale - 1.0).abs() > 1e-3 || squash != 1.0;
         let want = l.font_size * ppp * scale;
         if !want.is_finite() {
             return;
@@ -650,7 +653,9 @@ impl Painter<'_> {
             // exactly where it rests and never hops by a fraction of a pixel
             // when the scale reaches 1.
             let mut rest = (pos + g.pos) * ppp;
-            rest.y = rest.y.round();
+            if squash == 1.0 {
+                rest.y = rest.y.round();
+            }
             let at = if moving { about_px + (rest - about_px) * scale } else { rest };
             // Past any window, or not a number.
             if !(at.x.abs() < 1e8 && at.y.abs() < 1e8) {
@@ -660,7 +665,8 @@ impl Painter<'_> {
             let min = if resized { at + (o - at + e.offset) * residual } else { o + e.offset };
             let max = min + e.size * residual;
             let mut s = self.base(Rect::default(), c);
-            s.rect = [min.x, min.y, max.x, max.y];
+            let flat = |y: f32| if squash == 1.0 { y } else { about_px.y + (y - about_px.y) * squash };
+            s.rect = [min.x, flat(min.y), max.x, flat(max.y)];
             s.uv = e.uv;
             s.kind = if e.color { SPRITE } else { GLYPH };
             if !e.color && self.text_soft > 0.05 * self.paint.ppp {
@@ -907,6 +913,7 @@ mod tests {
                 opacity: 1.0,
                 hidden: false,
                 text_soft: 0.0,
+                text_squash: 1.0,
             }
         }
         painter(&mut paint, &mut text).fill(before, 2.0, Color::WHITE);

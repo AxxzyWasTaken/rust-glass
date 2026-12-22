@@ -66,9 +66,10 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 - [ ] Desktop toolbar over scrolling content
 
 #### Components on the primitives
-- [ ] Date and time pickers: graphical and wheel for touch, a desktop form
+- [x] Date and time pickers: calendar, month and year wheels, clock wheels and a row that opens them, measured on iOS 27 Calendar
+- [ ] Date and time pickers: the macOS form, months that slide, names in other languages, 12 hour time
 - [x] Page dots: `PageDots`, measured on iOS 27 Weather
-- [ ] Wheel picker
+- [x] Wheel picker
 - [x] Slider with tick marks: `Slider::ticks`, measured on iOS 27 Settings
 - [x] Swipe actions: `SwipeActions`, measured on iOS 27 Mail
 - [ ] Edit mode in lists

@@ -6,12 +6,14 @@ pub struct State {
     sort_by_date: bool,
     folder: usize,
     size: usize,
+    /// Hours and minutes of a timer.
+    timer: (usize, usize),
     color: Color,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { sort_by_date: false, folder: 0, size: 1, color: Color::INDIGO }
+        Self { sort_by_date: false, folder: 0, size: 1, timer: (1, 30), color: Color::INDIGO }
     }
 }
 
@@ -68,6 +70,21 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
 
     section(ui, "Combo box", |ui| {
         ComboBox::new(&mut state.size, &["Small", "Medium", "Large", "Extra Large"]).width(190.0).show(ui);
+    });
+
+    section(ui, "Wheel picker", |ui| {
+        hint(
+            ui,
+            "Drag or throw a wheel, or click a row. The calendar and the clock are on the Calendar page.",
+        );
+        ui.with_max_width(340.0, |ui| {
+            let (hours, minutes) = (&mut state.timer.0, &mut state.timer.1);
+            ui.add(
+                WheelPicker::new()
+                    .column(WheelColumn::new(hours, 24, |i| format!("{i} h")).wraps().label("Hours"))
+                    .column(WheelColumn::new(minutes, 60, |i| format!("{i} min")).wraps().label("Minutes")),
+            );
+        });
     });
 
     section(ui, "Color picker", |ui| {
