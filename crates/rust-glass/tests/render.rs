@@ -44,6 +44,7 @@ fn host() -> Option<Headless> {
 #[test]
 fn more_adaptive_glass_than_the_first_buffers_hold() {
     let Some(mut host) = host() else { return };
+    host.ctx.theme.adaptive = true;
     let mut app = Many { count: 1200, stacked: false, last: None };
     for _ in 0..60 {
         host.step(&mut app, 1.0 / 60.0, &[]);
@@ -56,6 +57,7 @@ fn more_adaptive_glass_than_the_first_buffers_hold() {
 #[test]
 fn more_levels_of_glass_than_the_first_buffers_hold() {
     let Some(mut host) = host() else { return };
+    host.ctx.theme.adaptive = true;
     let mut app = Many { count: 80, stacked: true, last: None };
     for _ in 0..4 {
         host.step(&mut app, 1.0 / 60.0, &[]);
@@ -297,6 +299,38 @@ fn glass_shows_the_colors_that_ios_27_shows() {
     assert_shows(&mut host, cases.map(|(material, dark, back, want)| (material, dark, preset, back, want)));
 }
 
+/// Glass has the appearance of the theme over any backdrop, as on iOS 27:
+/// dark glass over white, light glass over black, for a button and for glass
+/// an app draws itself.
+#[test]
+fn glass_follows_the_theme_over_any_backdrop() {
+    struct Plain;
+    impl App for Plain {
+        fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+            let screen = ctx.screen;
+            let back = if ctx.theme.dark { Color::WHITE } else { Color::BLACK };
+            ctx.background().fill(screen, 0.0, back);
+            let own = Rect::from_center_size(vec2(80.0, 120.0), vec2(120.0, 60.0));
+            let glass = Glass::new(own, Corner::Capsule, ctx.theme.regular);
+            ctx.background().glass(&glass);
+            let button = Rect::from_center_size(vec2(240.0, 120.0), vec2(120.0, 60.0));
+            region(ctx, "button", button, |ui| {
+                let m = ui.ctx.theme.regular;
+                ui.glass(Id::new("button"), button, Corner::Capsule, m, true);
+            });
+        }
+    }
+    let Some(mut host) = host() else { return };
+    for (dark, range) in [(true, 120..175), (false, 100..150)] {
+        host.ctx.theme.dark = dark;
+        host.settle(&mut Plain, 1.0);
+        let line = row(&host, 120, 0, 320);
+        for x in [80, 240] {
+            assert!(range.contains(&line[x]), "dark {dark} at {x}: {}", line[x]);
+        }
+    }
+}
+
 /// The same at the tinted end of the setting, read from the Liquid Glass page
 /// of Settings.
 #[test]
@@ -332,9 +366,8 @@ fn assert_shows<const N: usize>(host: &mut Headless, cases: [Shown; N]) {
             },
             glass: move || {
                 let r = Rect::from_center_size(vec2(160.0, 120.0), vec2(200.0, 60.0));
-                let mut glass = Glass::new(r, Corner::Capsule, material);
-                glass.darkness = dark as u32 as f32;
-                glass
+                let glass = Glass::new(r, Corner::Capsule, material);
+                glass.darkness(dark as u32 as f32)
             },
         };
         // The setting applies from the frame after it changes.

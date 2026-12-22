@@ -9,8 +9,7 @@ use crate::text::{TextStyle, Weight};
 /// [`Context::theme`](crate::Context::theme) at any time.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
-    /// Dark appearance for content. Small glass elements still switch between
-    /// light and dark on their own, depending on what is behind them.
+    /// Dark appearance of content and glass.
     pub dark: bool,
     /// Color of prominent buttons, selections and focus rings.
     pub accent: Color,
@@ -19,7 +18,7 @@ pub struct Theme {
     /// are tuned for [`Theme::DEFAULT_GLASS_TINT`].
     pub glass_tint: f32,
     /// Lets small glass elements switch between light and dark with what is
-    /// behind them.
+    /// behind them. Off by default: the glass of iOS 27 follows the appearance.
     pub adaptive: bool,
     /// Makes glass nearly opaque.
     pub reduce_transparency: bool,
@@ -109,7 +108,7 @@ impl Default for Theme {
             dark: false,
             accent: Color::BLUE,
             glass_tint: Theme::DEFAULT_GLASS_TINT,
-            adaptive: true,
+            adaptive: false,
             reduce_transparency: false,
             reduce_motion: false,
             increase_contrast: false,

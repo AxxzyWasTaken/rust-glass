@@ -238,7 +238,6 @@ pub fn thumb_glass(ctx: &Context, rect: Rect, f: &ThumbFrame, knob: Color, k: f3
     m.blur = lerp(9.0, lens.blur, (t * 1.1).min(1.0));
     let mut g = Glass::new(rect, Corner::Capsule, m);
     g.light_bend = f.bend;
-    g.darkness = ctx.theme.dark as u32 as f32;
     g
 }
 

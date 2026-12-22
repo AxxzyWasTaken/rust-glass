@@ -42,7 +42,6 @@ impl Widget for ColorPicker<'_> {
         let mut g = Glass::new(gel.rect, Corner::Capsule, m);
         g.brightness = 0.02 * gel.amount.max(0.0);
         g.glow = gel.glow;
-        g.darkness = ui.ctx.theme.dark as u32 as f32;
         // The swatch turns into the picker: while the picker is shown it
         // draws this glass, starting with the color of the swatch.
         if !popup_shown(ui.ctx, r.id) {
@@ -52,7 +51,7 @@ impl Widget for ColorPicker<'_> {
             rect: gel.rect,
             corner: Corner::Capsule,
             material: m,
-            darkness: g.darkness,
+            darkness: ui.ctx.theme.dark as u32 as f32,
             glow: g.glow,
         };
 

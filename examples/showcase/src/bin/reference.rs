@@ -92,8 +92,7 @@ impl App for FlatScene {
         ctx.clear_color = self.back;
         let material = if self.control { ctx.theme.regular } else { ctx.theme.thick };
         let area = Rect::from_center_size(ctx.screen.center(), vec2(250.0, 300.0));
-        let glass = Glass::new(area, 25.0, material).darkness(self.dark as u32 as f32);
-        ctx.background().glass(&glass);
+        ctx.background().glass(&Glass::new(area, 25.0, material));
     }
 }
 

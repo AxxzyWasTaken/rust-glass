@@ -854,7 +854,7 @@ fn bar_glass(
         rect: press.rect,
         corner: Corner::Capsule,
         material: glass.material,
-        darkness: glass.darkness,
+        darkness: backdrop.darkness,
         glow: glass.glow,
         start: Vec2::ZERO,
         icons,

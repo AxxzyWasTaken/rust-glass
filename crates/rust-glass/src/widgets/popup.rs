@@ -536,7 +536,7 @@ fn flow(
     let mut a = ctx.prepare_glass(key, &mut g, false);
     if let Some(darkness) = darkness {
         a.darkness = lerp(darkness, a.darkness, k);
-        g.darkness = a.darkness;
+        g.darkness = Some(a.darkness);
         g.glow = glow;
     }
     // In its first frame the popup only measures its content: a control

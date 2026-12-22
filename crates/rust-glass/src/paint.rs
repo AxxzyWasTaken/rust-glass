@@ -206,6 +206,8 @@ pub(crate) struct Paint {
     pub glass_tint: f32,
     pub reduce_transparency: bool,
     pub increase_contrast: bool,
+    /// The theme is dark: glass that does not say otherwise is dark too.
+    pub dark: bool,
 }
 
 impl Paint {
@@ -808,7 +810,7 @@ impl Painter<'_> {
         let depth = m.depth * k;
         let refraction = m.refraction * k.max(0.35) * presence;
 
-        let d = g.darkness;
+        let d = g.darkness.unwrap_or(self.paint.dark as u32 as f32);
         let mut lo = lerp(m.light_range.0, m.dark_range.0, d);
         let mut hi = lerp(m.light_range.1, m.dark_range.1, d);
         let mut slope = lerp(m.range_slope.0, m.range_slope.1, d);

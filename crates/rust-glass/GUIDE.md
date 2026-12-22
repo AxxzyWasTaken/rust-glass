@@ -729,10 +729,10 @@ fn configure(ctx: &mut Context) {
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `dark` | `false` | Dark content. Small glass elements decide for themselves from what is behind them. |
+| `dark` | `false` | Dark content and dark glass. |
 | `accent` | `Color::BLUE` | Prominent buttons, links, focus rings. |
 | `glass_tint` | `0.35` | 0 is the clearest glass, 1 is fully tinted. Also sets how clear the lifted lenses are. |
-| `adaptive` | `true` | Small glass switches between light and dark with its backdrop. |
+| `adaptive` | `false` | Small glass switches between light and dark with its backdrop, instead of following `dark`. |
 | `reduce_transparency` | `false` | Denser surfaces. |
 | `reduce_motion` | `false` | No overshoot. |
 | `increase_contrast` | `false` | Stronger edges. |
@@ -801,7 +801,7 @@ Parameters that change the look the most:
 
 A press lights the glass where it touches, the way iOS does. Buttons get it through `PressEffect::apply`; for your own glass, set `glass.glow = Some((position, strength))` or call `.glow(position, strength)`.
 
-`.adaptive()` lets a panel switch between light and dark with its backdrop. Keep that for small panels.
+Glass is light or dark with `theme.dark`, over any backdrop. `Glass::darkness` sets it for one piece. With `theme.adaptive`, buttons, bars and panels with `.adaptive()` switch with what is behind them instead. Keep that for small panels.
 
 ### Glass containers
 

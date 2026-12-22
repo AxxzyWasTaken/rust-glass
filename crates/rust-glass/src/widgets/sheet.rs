@@ -581,7 +581,7 @@ impl<'a> Sheet<'a> {
         let mut g = Glass::new(shape, corner, material);
         let mut a = ctx.prepare_glass(id, &mut g, false);
         a.darkness = lerp(source.darkness, a.darkness, k);
-        g.darkness = a.darkness;
+        g.darkness = Some(a.darkness);
         g.glow = source.glow.map(|(at, glow)| (at, glow * (1.0 - k)));
         let screen = ctx.screen;
         let mut p = ctx.painter(layer, area.expand(64.0));

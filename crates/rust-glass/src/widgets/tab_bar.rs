@@ -364,7 +364,7 @@ impl<'a> TabBar<'a> {
         let mut lens =
             Glass::new(drop, round, m).presence(lift).glow(glow_at, glow * lerp(0.45, 0.12, a.darkness));
         lens.light_bend = f.bend;
-        lens.darkness = a.darkness;
+        lens.darkness = Some(a.darkness);
         // The labels bend on their own, and only over the bar: the caps that
         // stand proud of it belong to the lens.
         let mut m = ctx.theme.blob_labels;
@@ -372,7 +372,7 @@ impl<'a> TabBar<'a> {
         m.dispersion *= 1.0 - 0.7 * veil;
         let mut warp = Glass::new(drop, round, m).presence(lift);
         warp.light_bend = f.bend;
-        warp.darkness = a.darkness;
+        warp.darkness = Some(a.darkness);
         let inside = body.expand(-3.5);
         let milk = Color::WHITE.lerp(Color::gray(0.30), a.darkness).alpha(0.85 * veil * lift);
         let small = TextStyle::new(10.5).weight(Weight::Semibold);

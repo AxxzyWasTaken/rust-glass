@@ -211,7 +211,8 @@ impl<'a> MenuButton<'a> {
             PopupFrom::Fill { rect: gel.rect, corner: Corner::Capsule }
         } else {
             let mut g = Glass::new(gel.rect, Corner::Capsule, ui.ctx.theme.regular);
-            s = ui.ctx.prepare_glass(r.id, &mut g, true).surface();
+            let a = ui.ctx.prepare_glass(r.id, &mut g, true);
+            s = a.surface();
             gel.apply(&mut g);
             if !shown {
                 ui.painter().glass(&g);
@@ -220,7 +221,7 @@ impl<'a> MenuButton<'a> {
                 rect: gel.rect,
                 corner: Corner::Capsule,
                 material: g.material,
-                darkness: g.darkness,
+                darkness: a.darkness,
                 glow: g.glow,
             }
         };

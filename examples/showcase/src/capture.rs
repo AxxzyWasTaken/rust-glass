@@ -344,10 +344,18 @@ pub fn pages(dir: &str) -> Result<(), String> {
     rig.wait(20);
     shot(&mut rig, "drop")?;
 
-    // Light content over a dark wallpaper: small glass switches to dark.
+    // Dark glass over a bright wallpaper, then small glass that adapts to a
+    // dark one in a light window.
+    for page in [Page::Buttons, Page::Menus] {
+        rig.app.appearance = 2;
+        rig.open(page, DUNES);
+        shot(&mut rig, if page == Page::Buttons { "dark" } else { "dark_menus" })?;
+    }
     rig.app.appearance = 1;
+    rig.host.ctx.theme.adaptive = true;
     rig.open(Page::Buttons, AURORA);
     shot(&mut rig, "adapt")?;
+    rig.host.ctx.theme.adaptive = false;
     rig.app.appearance = 0;
 
     rig.host.ctx.theme.glass_tint = 1.0;

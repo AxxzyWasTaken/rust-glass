@@ -589,8 +589,9 @@ pub struct Glass {
     /// How formed the element is, from 0 (absent) to 1. It scales the optics,
     /// not just the opacity, so glass appears by thickening.
     pub presence: f32,
-    /// 0 uses the light range of the material, 1 the dark range.
-    pub darkness: f32,
+    /// 0 is light glass, 1 dark glass. `None` follows
+    /// [`Theme::dark`](crate::Theme::dark).
+    pub darkness: Option<f32>,
     /// Extra shadow over busy content.
     pub shadow_boost: f32,
     /// Even brightening, used as press feedback.
@@ -629,7 +630,7 @@ impl Glass {
             material,
             fuse: Glass::DEFAULT_FUSE,
             presence: 1.0,
-            darkness: 0.0,
+            darkness: None,
             shadow_boost: 0.0,
             brightness: 0.0,
             light_bend: 0.0,
@@ -660,7 +661,7 @@ impl Glass {
     }
     /// Sets [`Glass::darkness`].
     pub fn darkness(mut self, darkness: f32) -> Self {
-        self.darkness = darkness.clamp(0.0, 1.0);
+        self.darkness = Some(darkness.clamp(0.0, 1.0));
         self
     }
     /// Returns the rectangle around all shapes.

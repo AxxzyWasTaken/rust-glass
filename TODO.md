@@ -71,6 +71,7 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 - [ ] Token field
 - [ ] Badges on tab bar items, sidebar rows and buttons
 - [ ] Inactive windows: how glass and controls change when the window loses focus
+- [x] Glass follows the appearance over any backdrop, checked on iOS 27 Music, Photos and Safari
 - [x] Edge, shadow and color of `THICK` measured on menus, sheets and dialogs of iOS 27
 - [ ] Check `CLEAR` against the footage: clear glass over photos
 

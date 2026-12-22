@@ -496,6 +496,7 @@ impl Context {
         self.paint.glass_tint = self.theme.glass_tint;
         self.paint.reduce_transparency = self.theme.reduce_transparency;
         self.paint.increase_contrast = self.theme.increase_contrast;
+        self.paint.dark = self.theme.dark;
         self.text.begin_frame(ppp, time);
 
         std::mem::swap(&mut self.hits, &mut self.prev_hits);
@@ -1383,7 +1384,7 @@ impl Context {
     /// next frame. Call it before painting glass you build yourself.
     pub fn prepare_glass(&mut self, id: Id, glass: &mut Glass, adaptive: bool) -> Backdrop {
         let a = self.backdrop(id, adaptive);
-        glass.darkness = a.darkness;
+        glass.darkness = Some(a.darkness);
         glass.shadow_boost = a.shadow_boost;
         glass.stat_key = Some(id.0);
         a
@@ -1879,6 +1880,7 @@ mod tests {
     #[test]
     fn glass_flips_with_hysteresis() {
         let mut c = Context::new();
+        c.theme.adaptive = true;
         let id = Id::new("g");
         let settle = |c: &mut Context, luma: f32| {
             let mut d = 0.0;
