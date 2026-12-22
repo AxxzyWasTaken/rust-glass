@@ -4,7 +4,7 @@ use super::{Marks, hint, section};
 
 pub struct State {
     volume: f32,
-    brightness: f32,
+    balance: f32,
     rating: f32,
     zoom: f32,
     wifi: bool,
@@ -19,7 +19,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             volume: 0.6,
-            brightness: 0.35,
+            balance: 0.35,
             rating: 3.0,
             zoom: 0.5,
             wifi: true,
@@ -48,8 +48,8 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
         marks.set("volume slider", volume.rect);
         labeled_slider(
             ui,
-            "Brightness",
-            Slider::new(&mut state.brightness, 0.0..=1.0).width(width).tint(Color::ORANGE),
+            "Balance",
+            Slider::new(&mut state.balance, -1.0..=1.0).ticks(3).width(width).tint(Color::ORANGE),
         );
         let rating = format!("Rating: {:.0}", state.rating);
         labeled_slider(

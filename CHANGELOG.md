@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `Slider::ticks` draws tick marks below the track, such as the ends and the middle of a balance slider. The marks of `Slider::step` moved there too, as on iOS 27, and the thumb stops over the first and the last one.
 - `Material::shadow_hollow` lets only the edge of clear glass cast a shadow, which also shows inside the glass.
 - `Ui::reorder` tells equal items apart in one pass, which keeps long lists fast.
 - Masks nested more than eight deep all apply.

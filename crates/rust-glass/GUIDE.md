@@ -364,6 +364,7 @@ struct Form {
     query: String,
     volume: f32,
     steps: f32,
+    balance: f32,
     size: f32,
     count: i32,
     wifi: bool,
@@ -403,6 +404,7 @@ fn form(ui: &mut Ui, f: &mut Form, color: &mut Color) {
     // Values
     ui.slider(&mut f.volume, 0.0..=1.0);
     ui.add(Slider::new(&mut f.steps, 0.0..=8.0).step(1.0).width(300.0).tint(Color::PURPLE));
+    ui.add(Slider::new(&mut f.balance, -1.0..=1.0).ticks(3));
     ui.add(Stepper::new(&mut f.count, 0..=10));
     ui.add(DragValue::new(&mut f.size).range(0.0..=100.0).speed(0.5).suffix(" pt"));
     ui.color_picker(color);

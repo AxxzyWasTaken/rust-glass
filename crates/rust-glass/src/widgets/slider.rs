@@ -6,7 +6,7 @@ use crate::accessibility::{Action, Role};
 use crate::animation::Tuning;
 use crate::color::Color;
 use crate::context::{Cursor, Response, Sense};
-use crate::geometry::{Rect, smoothstep, vec2, within};
+use crate::geometry::{Rect, lerp, smoothstep, vec2, within};
 use crate::input::Key;
 use crate::material::Corner;
 use crate::paint::Feather;
@@ -21,6 +21,7 @@ pub struct Slider<'a> {
     value: &'a mut f32,
     range: RangeInclusive<f32>,
     step: Option<f32>,
+    ticks: Option<usize>,
     width: Option<f32>,
     scale: f32,
     tint: Option<Color>,
@@ -31,11 +32,28 @@ pub struct Slider<'a> {
 impl<'a> Slider<'a> {
     /// Creates a slider for `value` within `range`.
     pub fn new(value: &'a mut f32, range: RangeInclusive<f32>) -> Self {
-        Self { value, range, step: None, width: None, scale: 1.0, tint: None, knob: None, track: None }
+        Self {
+            value,
+            range,
+            step: None,
+            ticks: None,
+            width: None,
+            scale: 1.0,
+            tint: None,
+            knob: None,
+            track: None,
+        }
     }
-    /// Snap to multiples of `s`.
+    /// Snap to multiples of `s`. Up to 12 steps show a tick mark each.
     pub fn step(mut self, s: f32) -> Self {
         self.step = Some(s);
+        self
+    }
+    /// Draws `count` evenly spaced tick marks below the track, from one end
+    /// to the other, such as 3 for the ends and the middle. The value stays
+    /// continuous. 0 hides the marks of [`step`](Self::step).
+    pub fn ticks(mut self, count: usize) -> Self {
+        self.ticks = Some(count);
         self
     }
     /// Sets the width. The default is the width left, at most 420.
@@ -87,8 +105,16 @@ impl Widget for Slider<'_> {
         // The layout may give the slider less width than it asked for.
         let ox = r.rect.min.x;
         let w = r.rect.width();
-        let x0 = rest.x * 0.5;
-        let x1 = (w - rest.x * 0.5).max(x0);
+        let ticks = self.ticks.unwrap_or_else(|| {
+            let steps = step.map_or(0.0, |s| (span.abs() / s).round());
+            if (1.0..=12.0).contains(&steps) { steps as usize + 1 } else { 0 }
+        });
+        // As on iOS the thumb runs a little past both ends of the track: its
+        // center stops 11.5 points short of each end. With tick marks it
+        // stops flush with them, over the first and the last mark.
+        let past = TRAVEL_PAST_TRACK * k;
+        let x0 = rest.x * 0.5 + if ticks > 1 { past } else { 0.0 };
+        let x1 = (w - x0).max(x0);
         let to_x = |v: f32| x0 + (x1 - x0) * ((v - lo) / span).clamp(0.0, 1.0);
 
         // Grabbing the thumb keeps the offset to the pointer.
@@ -150,12 +176,10 @@ impl Widget for Slider<'_> {
         let accent = self.tint.unwrap_or(ui.ctx.theme.accent);
         let track_c = self.track.unwrap_or(ui.surface.strong_fill_color());
         let knob = self.knob.unwrap_or(ui.surface.thumb_color());
-        // As on iOS the thumb runs a little past both ends of the track: its
-        // center stops 11.5 points short of each end.
-        let reach = TRAVEL_PAST_TRACK * k;
-        let track = Rect::from_center_size(r.rect.center(), vec2(w - 2.0 * reach, track_h));
+        let track = Rect::from_center_size(r.rect.center(), vec2(w - 2.0 * past, track_h));
         let thumb = thumb_rect(ui.ctx, vec2(px, cy), &f);
         let glass = thumb_glass(ui.ctx, thumb, &f, knob, k);
+        let tick_c = Color::black(0.25).lerp(Color::WHITE.alpha(0.11), ui.surface.darkness());
         let mut p = ui.painter();
         p.fill(track, Corner::Circular(track_h), track_c);
         // The fill ends under the middle of the thumb. Only once the edge of
@@ -171,18 +195,18 @@ impl Widget for Slider<'_> {
             let cap = Rect { min: track.min, max: vec2(track.min.x + track_h, track.max.y) };
             p.with_mask(m, |p| p.fill(cap, Corner::Circular(track_h), accent));
         }
-        if let Some(s) = step {
-            let n = (span.abs() / s).round() as i32;
-            if (1..=12).contains(&n) {
-                for i in 0..=n {
-                    let x = ox + to_x(lo + s * span.signum() * i as f32);
-                    let c = Color::black(0.16);
-                    p.fill(
-                        Rect::from_center_size(vec2(x, cy), vec2(2.0, 2.0) * k),
-                        Corner::Circular(1.0 * k),
-                        c,
-                    );
-                }
+        if ticks > 1 {
+            // The marks of steps sit where the value snaps, which leaves a
+            // rest at the end when the steps do not fill the range.
+            let apart = match (self.ticks, step) {
+                (None, Some(s)) => s / span.abs(),
+                _ => 1.0 / (ticks - 1) as f32,
+            };
+            // More marks than fit would only draw a line.
+            for i in 0..ticks.min(((x1 - x0) / (4.0 * k)) as usize + 2) {
+                let x = ox + lerp(x0, x1, (i as f32 * apart).min(1.0));
+                let dot = Rect::from_center_size(vec2(x, cy + 8.4 * k), vec2(3.0, 3.0) * k);
+                p.fill(dot, Corner::Circular(1.5 * k), tick_c);
             }
         }
         p.glass(&glass);

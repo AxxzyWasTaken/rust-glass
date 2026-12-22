@@ -362,11 +362,12 @@ impl App for Balance {
         let screen = ctx.screen;
         let (card, track) = if self.dark { (0x19191B, 0x2C2C2E) } else { (0xFFFFFF, 0xE0E0E0) };
         ctx.background().fill(screen, 0.0, Color::hex(card));
-        let r = Rect::from_center_size(screen.center(), vec2(280.0, 32.0));
+        let r = Rect::from_center_size(screen.center(), vec2(294.0, 32.0));
         region(ctx, "balance", r, |ui| {
             ui.add(
                 Slider::new(&mut self.value, 0.0..=1.0)
-                    .width(280.0)
+                    .ticks(3)
+                    .width(294.0)
                     .tint(Color::hex(0x9D9D9D))
                     .track_color(Color::hex(track)),
             );
@@ -374,13 +375,15 @@ impl App for Balance {
     }
 }
 
-/// The held thumb of a slider, read from a recording of iOS 27 Settings: how
-/// bright it is at points measured from its center.
+/// The held thumb of a slider and its first tick mark, read from a recording
+/// of iOS 27 Settings: how bright they are at points measured from the center.
 #[test]
 fn held_slider_thumb_matches_ios_27() {
-    let points = [(13, -25), (13, -12), (13, -9), (13, 0), (13, 10), (13, 14), (13, 24), (-15, 0)];
-    let shown =
-        [(false, [255, 238, 230, 226, 255, 255, 233, 166]), (true, [25, 40, 35, 60, 44, 45, 22, 165])];
+    let points = [(13, -25), (13, -12), (13, -9), (13, 0), (13, 10), (13, 14), (13, 24), (-15, 0), (-122, 8)];
+    let shown = [
+        (false, [255, 238, 230, 226, 255, 255, 233, 166, 191]),
+        (true, [25, 40, 35, 60, 44, 45, 22, 165, 49]),
+    ];
     for (dark, want) in shown {
         let Some(mut host) = host() else { return };
         let mut app = Balance { value: 0.5, dark };

@@ -110,7 +110,8 @@ const CASES: &[Case] = &[
         ui.slider(&mut v, n..=1.0);
         ui.slider(&mut v, n..=n);
         ui.add(Slider::new(&mut v, 0.0..=1.0).step(n));
-        ui.add(Slider::new(&mut v, 0.0..=1.0).width(n));
+        ui.add(Slider::new(&mut v, 0.0..=1.0).ticks(n as usize));
+        ui.add(Slider::new(&mut v, 0.0..=1.0).width(n).ticks(3));
         ui.add(Slider::new(&mut v, 0.0..=1.0).scale(n));
     }),
     ("drag value", |ui, n| {

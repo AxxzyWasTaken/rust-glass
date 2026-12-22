@@ -63,7 +63,7 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 #### Components on the primitives
 - [ ] Date and time pickers: graphical and wheel for touch, a desktop form
 - [ ] Wheel picker and page control
-- [ ] Slider with tick marks and a neutral value
+- [x] Slider with tick marks: `Slider::ticks`, measured on iOS 27 Settings
 - [ ] Swipe actions and edit mode in lists
 - [ ] Table with sortable and resizable columns, and an outline list with disclosure rows
 - [ ] Token field
