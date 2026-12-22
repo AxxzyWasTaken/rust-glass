@@ -106,8 +106,8 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] Default button in alerts that Enter presses
 
 ### Look
-- [ ] Soft bright lip along the top and bottom of light glass over white, about 20 pixels wide at 3x on iOS 27
-- [ ] Size of the held tab bar blob: 228 pixels wide on iOS 27, 210 here
+- [x] Soft bright lip along the top of the held tab selection over white (2026-12-21)
+- [x] Held tab selection at the size of iOS 27, 105 by 71 points, compared at the true scale of the clip (2026-12-21)
 - [ ] Rainbow on the outline of a lifted slider thumb, brighter and more cyan on iOS 27
 - [ ] Tinted light glass and large light panels over dark content (waiting on recordings)
 

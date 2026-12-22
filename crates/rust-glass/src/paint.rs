@@ -98,7 +98,8 @@ pub(crate) struct GlassInst {
     pub glow_radius: f32,
     pub edge_sides: f32,
     pub face_slope: f32,
-    pub pad: [f32; 2],
+    pub across: f32,
+    pub pad: f32,
     /// The inside of the body drawn at half resolution, in pixels. Set by the
     /// renderer; empty when the glass is drawn at full resolution.
     pub interior: [f32; 4],
@@ -860,7 +861,8 @@ impl Painter<'_> {
             glow_radius: glow_radius * s,
             edge_sides: m.edge_sides,
             face_slope: slope,
-            pad: [0.0; 2],
+            across: m.across_dispersion,
+            pad: 0.0,
             interior: [0.0; 4],
         };
         Some(inst)

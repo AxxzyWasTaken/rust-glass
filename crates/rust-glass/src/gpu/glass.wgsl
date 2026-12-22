@@ -58,8 +58,8 @@ struct Glass {
 
     edge_sides: f32,    // 1: the dark line follows the left and right edges
     face_slope: f32,    // how fast brightness rises from face_lo
-    pad0: f32,
-    pad1: f32,
+    across: f32,        // part of the dispersion that runs along the outline
+    pad: f32,
 
     // The inside of the body that is drawn at half resolution, in pixels.
     // Empty (zero size) when the whole element is drawn here.
@@ -187,8 +187,10 @@ fn lens(g: Glass, depth: f32, side: f32, w: f32) -> f32 {
     var d = g.outer_amount * bevel(depth / max(g.outer_height, 0.5))
         - g.inner_amount * mix(1.0, side, g.tint.x) * bevel(depth / max(g.inner_height * wide, 0.5));
     if (g.pinch > 0.0) {
-        let h = sin(3.14159265 * clamp(depth / max(g.pinch_width, 1.0), 0.0, 1.0));
-        d += g.pinch * (1.0 + 0.3 * w) * mix(1.0, 1.0 - side, g.tint.x) * h * h;
+        // It sets in right at the outline and runs out smoothly inside.
+        let t = clamp(depth / max(g.pinch_width, 1.0), 0.0, 1.0);
+        let h = sin(3.14159265 * t);
+        d += g.pinch * (1.0 + 0.3 * w) * mix(1.0, 1.0 - side, g.tint.x) * h * select(h, 1.0, t < 0.5);
     }
     return d;
 }
@@ -345,11 +347,22 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
 
         // Lens. Dispersion flips on the far side, where light leaves the body.
         let even = mix(1.0, -0.55, smoothstep(0.0, 0.5, far));
-        let dispersion = g.dispersion * even * (1.0 - g.tint.y);
+        let dispersion = g.dispersion * even * (1.0 - g.tint.y) * (1.0 - g.across);
         let corner = g.dispersion * 2.0 * n.x * n.y * g.tint.y;
         let base = g.origin + (p - g.origin) / max(g.magnify, 0.05);
         let side = n.x * n.x * n.x * n.x;
         let shift = lens(g, depth, side, 0.0);
+        // How much of the strip from outside the body, which the pinch pulls
+        // in, shows here.
+        var strip = 0.0;
+        if (g.pinch > 0.0) {
+            strip = mix(1.0, 1.0 - side, g.tint.x) * (1.0 - smoothstep(0.5, 0.8, depth / max(g.pinch_width, 1.0)));
+        }
+        // Colors that part along the outline instead of along the bend, as far
+        // apart at the outline as where the pinch is strongest.
+        let turn = max(abs(shift), g.pinch * strip);
+        let across = vec2f(-n.y, n.x) * g.dispersion * g.across * turn;
+        let apart = abs(across.x) + abs(across.y);
         // How many backdrop pixels one screen pixel covers along the normal.
         // Near the rim this grows quickly, so those pixels are supersampled.
         let foot = abs(1.0 - lens(g, depth + 0.5, side, 0.0) + lens(g, max(depth - 0.5, 0.0), side, 0.0));
@@ -357,7 +370,7 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
         var blur = g.blur * mix(0.45, 1.0, smoothstep(0.0, max(g.inner_height, 1.0), depth));
 
         var c: vec3f;
-        let spread = abs(shift * dispersion) + abs(corner) * 4.0 * step(depth, max(g.pinch_width, g.inner_height));
+        let spread = abs(shift * dispersion) + apart + abs(corner) * 4.0 * step(depth, max(g.pinch_width, g.inner_height));
         if (blur < 3.0 && (spread > 0.35 || foot > 1.3) && G.quality < 1.5) {
             var sum = vec3f(0.0);
             var wsum = vec3f(0.0);
@@ -366,7 +379,7 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
             // pixel and a half they spread over, in powers of two.
             var steps = select(8, 16, abs(corner) > 0.1);
             let most = select(64, 16, G.quality > 0.5);
-            let wide = abs(shift * dispersion) * 1.34;
+            let wide = (abs(shift * dispersion) + apart) * 1.34;
             while (f32(steps) < wide && steps < most) {
                 steps *= 2;
             }
@@ -377,16 +390,16 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
                 let w = max(vec3f(1.0) - abs(vec3f(t) - vec3f(0.0, 0.5, 1.0)) * 1.9, vec3f(0.0));
                 let hue = 1.0 - 2.0 * t;
                 let k = lens(g, max(depth + sub, 0.0), side, corner * hue) * (1.0 + dispersion * hue) - sub;
-                sum += sample_bg(base + n * k, rr) * w;
+                sum += sample_bg(base + n * k + across * hue, rr) * w;
                 wsum += w;
             }
             c = sum / wsum;
         } else {
             blur = max(blur, min((foot - 1.0) * 0.4, 6.0));
             if (spread > 0.35 && G.quality < 1.5) {
-                c.r = sample_bg(base + n * shift * (1.0 + dispersion), blur).r;
+                c.r = sample_bg(base + n * shift * (1.0 + dispersion) + across, blur).r;
                 c.g = sample_bg(base + n * shift, blur).g;
-                c.b = sample_bg(base + n * shift * (1.0 - dispersion), blur).b;
+                c.b = sample_bg(base + n * shift * (1.0 - dispersion) - across, blur).b;
             } else {
                 c = sample_bg(base + n * shift, blur);
             }
@@ -418,7 +431,7 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
         // light that was focused through the body.
         let body = max(min(f.half * 0.95, 34.0 * G.ppp), 1.0);
         let e = 1.0 - smoothstep(0.0, body, depth);
-        c = c * (1.0 - g.inner_shadow * e * e * near * op);
+        c = c * (1.0 - g.inner_shadow * e * e * near * (1.0 - strip) * op);
         c = mix(c, vec3f(1.0), g.inner_glow * e * e * far * op * (1.0 - g.edge_sides));
 
         // Dark line just inside the outline, then the specular rim on top. Both

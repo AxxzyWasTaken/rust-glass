@@ -5,6 +5,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `Material::across_dispersion` lets colors part along the outline.
+- The held tab selection has the size, dark outline, bright strip and color stripes of the iOS 27 clip, and the bar fills its maximum width.
 - The bench measures everything three times and keeps the fastest.
 - The window takes its minimum size from its content. Every layout adds up the smallest size its widgets take with nothing going out of it, `Ui::minimum`: buttons and segmented controls down to the first letter of each label and an ellipsis, wrapping text down to its longest word, sliders and text fields down to 80 points, a scroll area down to one row along the way it scrolls. `Panel` and `region` report theirs with `Context::report_container`, and `Context::min_window_size` is the smallest window that keeps every one of them at its minimum, learned from each resize for how each container follows the window.
 - `Ui::allocate_min`, `Ui::allocate_fixed` and `Ui::allocate_response_min` take space for a widget that still works down to a smaller size, or not at all; `Ui::min_size` and `Panel::min_size` set the minimum of a container; `Ui::text_min_width` is the narrowest a text gets.

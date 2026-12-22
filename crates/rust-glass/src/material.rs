@@ -133,6 +133,9 @@ pub struct Material {
     /// 0 separates colors evenly around the outline. At 1 only the corners
     /// do, with the order of the colors alternating from corner to corner.
     pub corner_dispersion: f32,
+    /// 0 separates colors along the bend, towards the middle. At 1 they part
+    /// along the outline, side by side, as in the tab selection of iOS 27.
+    pub across_dispersion: f32,
     /// Blur radius of the backdrop.
     pub blur: f32,
     /// Magnification of the backdrop. 1 shows it at its real size.
@@ -205,6 +208,7 @@ impl Material {
         sideways: 0.0,
         dispersion: 0.10,
         corner_dispersion: 0.0,
+        across_dispersion: 0.0,
         blur: 4.2,
         magnify: 1.0,
         light_range: (0.464, 0.973),
@@ -306,22 +310,23 @@ impl Material {
     pub const BLOB: Material = Material {
         refraction: 24.0,
         depth: 8.0,
+        sideways: 1.0,
         outer_refraction: 0.0,
         outer_depth: 2.0,
-        pinch: 6.0,
-        pinch_width: 26.0,
-        dispersion: 1.2,
-        corner_dispersion: 0.3,
+        pinch: 3.4,
+        pinch_width: 12.0,
+        dispersion: 0.8,
+        across_dispersion: 1.0,
         light_range: (0.0, 1.0),
         dark_range: (0.0, 1.0),
         saturation: 1.05,
         rim: 0.55,
         rim_width: 0.6,
         rim_base: 0.12,
-        dark_edge: 0.5,
+        dark_edge: 0.6,
         edge_sides: 1.0,
         inner_glow: 0.05,
-        inner_shadow: 0.0,
+        inner_shadow: 0.08,
         shadow: 0.06,
         shadow_radius: 11.0,
         shadow_y: 5.0,
@@ -338,9 +343,11 @@ impl Material {
         pinch: 0.0,
         sideways: 0.5,
         dispersion: 0.18,
+        across_dispersion: 0.0,
         corner_dispersion: 0.0,
         saturation: 1.0,
         inner_glow: 0.0,
+        inner_shadow: 0.0,
         shadow: 0.0,
         ..Material::BLOB
     };
@@ -355,6 +362,7 @@ impl Material {
             outer_depth: 0.1,
             pinch: 0.0,
             dispersion: 0.0,
+            across_dispersion: 0.0,
             corner_dispersion: 0.0,
             blur: radius,
             magnify: 1.0,
@@ -416,6 +424,7 @@ impl Material {
             sideways: l(self.sideways, o.sideways),
             dispersion: l(self.dispersion, o.dispersion),
             corner_dispersion: l(self.corner_dispersion, o.corner_dispersion),
+            across_dispersion: l(self.across_dispersion, o.across_dispersion),
             blur: l(self.blur, o.blur),
             magnify: l(self.magnify, o.magnify),
             light_range: l2(self.light_range, o.light_range),

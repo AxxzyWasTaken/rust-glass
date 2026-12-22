@@ -92,8 +92,9 @@ impl App for TabScene {
     }
 }
 
-/// A tab bar over App Store like content, at the scale of the iOS 27 clips
-/// in `references/Liquid Glass iOS27 reference`.
+/// A tab bar over App Store like content, at the scale and the place of the
+/// iOS 27 clips in `references/Liquid Glass iOS27 reference`: 3 pixels per
+/// point, a bar 353 points wide.
 struct StoreScene {
     sel: usize,
     dark: bool,
@@ -107,18 +108,18 @@ impl App for StoreScene {
         let w = ctx.screen.width();
         let mut p = ctx.background();
         p.fill(
-            Rect::from_min_size(vec2(24.0, -10.0), vec2(70.0, 44.0)),
+            Rect::from_min_size(vec2(20.5, -10.0), vec2(61.0, 41.0)),
             Corner::Capsule,
             Color::hex(0xF5A31B),
         );
-        p.fill(Rect::from_min_size(vec2(40.0, -4.0), vec2(36.0, 30.0)), Corner::Capsule, bg);
-        let big = ctx.text.layout("This week's favourites", &TextStyle::new(19.0).weight(Weight::Bold));
-        let top = ctx.text.layout("with friends", &TextStyle::new(12.0).weight(Weight::Semibold));
-        let small = ctx.text.layout("Share the moment", &TextStyle::new(8.0).weight(Weight::Semibold));
+        p.fill(Rect::from_min_size(vec2(34.0, -4.0), vec2(33.0, 28.0)), Corner::Capsule, bg);
+        let big = ctx.text.layout("This Week's Favourites", &TextStyle::new(22.0).weight(Weight::Bold));
+        let top = ctx.text.layout("with friends", &TextStyle::new(17.0).weight(Weight::Medium));
+        let small = ctx.text.layout("Share the moment", &TextStyle::new(12.0).weight(Weight::Medium));
         let mut p = ctx.background();
-        p.text(vec2(24.0, 88.0), &big, fg);
-        p.text(vec2(104.0, -4.0), &top, fg);
-        p.text(vec2(104.0, 14.0), &small, Color::gray(0.55));
+        p.text(vec2(20.5, 81.0), &big, fg);
+        p.text(vec2(92.0, -8.0), &top, fg);
+        p.text(vec2(92.0, 16.0), &small, Color::gray(0.55));
         TabBar::new(
             &mut self.sel,
             &[
@@ -129,12 +130,16 @@ impl App for StoreScene {
                 (Icon::Search, "Search"),
             ],
         )
+        .max_width(STORE_BAR_WIDTH)
         .show_at(ctx, Id::new("tabs"), vec2(w * 0.5, STORE_BAR_Y));
     }
 }
 
-const STORE_PPP: f32 = 2.6;
-const STORE_BAR_Y: f32 = 66.0;
+const STORE_PPP: f32 = 3.0;
+const STORE_BAR_Y: f32 = 58.2;
+const STORE_BAR_WIDTH: f32 = 353.0;
+/// The distance between two tabs of the clips.
+const STORE_PITCH: f32 = 64.75;
 
 /// Plays a press, a hold, a drag across two tabs and a release, and writes
 /// every other frame (30 per second) to `dir/store_NAME/`.
@@ -151,7 +156,7 @@ fn store(dir: &str, dark: bool) {
     std::fs::create_dir_all(&folder).expect("create output directory");
     let dt = 1.0 / 60.0;
     let cx = w as f32 / STORE_PPP * 0.5;
-    let tab = |i: f32| vec2(cx + (i - 2.0) * 77.0, STORE_BAR_Y);
+    let tab = |i: f32| vec2(cx + (i - 2.0) * STORE_PITCH, STORE_BAR_Y);
     h.settle(&mut app, 1.0);
     let mut frame = 0;
     let mut run = |h: &mut Headless, app: &mut StoreScene, events: Vec<Event>| {

@@ -41,8 +41,9 @@ pub const GROUPS: &[(&str, &[Field])] = &[
             "Pinch" pinch => 0.0..30.0,
             "Pinch width" pinch_width => 2.0..60.0,
             "Sideways" sideways => 0.0..1.0,
-            "Dispersion" dispersion => 0.0..0.5,
+            "Dispersion" dispersion => 0.0..1.5,
             "Corner color" corner_dispersion => 0.0..1.0,
+            "Color along edge" across_dispersion => 0.0..1.0,
             "Magnify" magnify => 0.6..2.0,
         ],
     ),
@@ -420,6 +421,7 @@ mod tests {
             sideways: _,
             dispersion: _,
             corner_dispersion: _,
+            across_dispersion: _,
             blur: _,
             magnify: _,
             light_range: _,
@@ -443,7 +445,7 @@ mod tests {
             glass_tint_response: _,
             liquidity: _,
         } = m;
-        // 31 fields: 27 numbers, three pairs and the tint.
-        assert_eq!(numbers, 30);
+        // 32 fields: 28 numbers, three pairs and the tint.
+        assert_eq!(numbers, 31);
     }
 }
