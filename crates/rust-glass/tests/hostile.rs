@@ -177,6 +177,17 @@ const CASES: &[Case] = &[
         Sheet::new("s").size(n, n).gap(n).corner(n).within(area).show(ui.ctx, &mut true, |ui| {
             ui.label("in");
         });
+        let stops = [Detent::Height(n), Detent::Medium];
+        Sheet::new("d").size(n, n).within(rect(0.0, 0.0, n, n)).detents(&stops, &mut 9).show(
+            ui.ctx,
+            &mut true,
+            |ui| {
+                ui.label("in");
+            },
+        );
+        Sheet::new("e").detents(&stops, &mut 0).show(ui.ctx, &mut true, |ui| {
+            ui.label("in");
+        });
         modal(ui.ctx, Id::new("m"), &mut true, n, |ui| {
             ui.label("in");
         });

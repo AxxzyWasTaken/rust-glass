@@ -1775,3 +1775,71 @@ fn a_drag_that_ends_outside_the_window_leaves_nothing_hovered() {
     rig.idle(2, &mut ui);
     assert!(rig.ctx.input.pointer.is_none());
 }
+
+/// Where a sheet with stops rests on a screen of 800 by 600 points, and how
+/// it answers flicks, clicks and Escape.
+#[test]
+fn sheet_stops_at_its_sizes_and_follows_a_flick() {
+    const STOPS: [Detent; 3] = [Detent::Height(62.0), Detent::Medium, Detent::Large];
+    let mut rig = Rig::new();
+    let (mut open, mut stop, mut behind) = (true, 1, 0);
+    let mut shape = Rect::NOTHING;
+    macro_rules! ui {
+        ($keep:expr) => {
+            &mut |ctx: &mut Context| {
+                let mut page = Panel::new("page", rect(0.0, 0.0, 200.0, 100.0));
+                page = page.padding(10.0);
+                page.show(ctx, |ui| behind += ui.button("Behind").clicked() as usize);
+                let mut sheet = Sheet::new("s").size(2000.0, 0.0).detents(&STOPS, &mut stop);
+                if $keep {
+                    sheet = sheet.persistent();
+                }
+                sheet.show(ctx, &mut open, |ui| shape = ui.clip);
+            }
+        };
+    }
+    let flick = |rig: &mut Rig, from: Vec2, by: f32, f: Draw| {
+        rig.frame(&[Event::PointerMoved(from)], f);
+        rig.frame(&[Event::PointerDown], f);
+        for i in 1..=5 {
+            rig.frame(&[Event::PointerMoved(from + vec2(0.0, by * i as f32 / 5.0))], f);
+        }
+        rig.frame(&[Event::PointerUp], f);
+        rig.idle(90, f);
+    };
+    let near = |a: f32, b: f32| (a - b).abs() < 1.0;
+
+    rig.idle(90, ui!(false));
+    assert!(near(shape.min.y, 600.0 * 0.559), "medium starts at {}", shape.min.y);
+    assert!(near(shape.min.x, 8.0) && near(shape.max.y, 592.0), "medium floats: {shape:?}");
+    rig.click(vec2(40.0, 30.0), ui!(false));
+    assert_eq!(behind, 1, "the page takes input behind a medium sheet");
+
+    // A short flick goes on to the next size.
+    flick(&mut rig, vec2(400.0, 450.0), -60.0, ui!(false));
+    assert_eq!(stop, 2);
+    assert!(near(shape.min.x, 0.0) && near(shape.max.y, 600.0), "large meets the edges: {shape:?}");
+    assert!(near(shape.min.y, 600.0 * 0.069), "large starts at {}", shape.min.y);
+    rig.click(vec2(40.0, 30.0), ui!(false));
+    rig.idle(90, ui!(false));
+    assert_eq!((behind, stop), (1, 1), "a click beside a large sheet only lowers it");
+
+    flick(&mut rig, vec2(400.0, 450.0), 60.0, ui!(false));
+    assert_eq!(stop, 0);
+    assert!(near(shape.height(), 62.0) && near(shape.min.x, 28.0), "small is a bar: {shape:?}");
+
+    // A slow drag lands on the closest size.
+    rig.drag(vec2(400.0, 550.0), vec2(400.0, 370.0), ui!(false));
+    rig.idle(90, ui!(false));
+    assert_eq!(stop, 1);
+
+    // Below the smallest size it closes, or stays when it is persistent.
+    flick(&mut rig, vec2(400.0, 450.0), 60.0, ui!(true));
+    flick(&mut rig, vec2(400.0, 550.0), 40.0, ui!(true));
+    rig.frame(&[Event::Key(Key::Escape)], ui!(true));
+    rig.idle(90, ui!(true));
+    assert!(near(shape.height(), 62.0), "a persistent sheet comes back: {shape:?}");
+    flick(&mut rig, vec2(400.0, 550.0), 40.0, ui!(false));
+    assert!(!open, "a flick down closes the smallest sheet");
+    assert!(!rig.ctx.wants_repaint(), "nothing moves once the sheet has left");
+}

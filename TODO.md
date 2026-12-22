@@ -43,7 +43,7 @@ Several shapes that merge and split as one surface, with ids that morph between 
 - [ ] Sidebar that hides itself when the window gets narrow, with a button to show it
 - [ ] Sidebar that runs edge to edge in the window, with a floating style as an option
 - [ ] Split view and inspector column
-- [ ] Sheet detents: medium and large, inset partial height sheets
+- [x] Sheet that stops at several sizes: `Sheet::detents`, measured on iOS 27 Maps
 
 #### 4. Presentations that grow out of their control
 Menus already flow out of their control through `popup_from`; the rest moves onto it.

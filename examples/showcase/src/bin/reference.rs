@@ -78,6 +78,42 @@ fn settings(dir: &str) {
     }
 }
 
+/// The Maps sheet at each of its three sizes, over a frame of the recording.
+struct MapsScene {
+    map: Vec<u8>,
+    image: Option<ImageId>,
+    stop: usize,
+}
+
+const MAPS: (u32, u32) = (1180, 2556);
+
+impl App for MapsScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        let map = &mut self.map;
+        let id = *self.image.get_or_insert_with(|| ctx.add_image(MAPS.0, MAPS.1, std::mem::take(map)));
+        let screen = ctx.screen;
+        let whole = rect(0.0, 0.0, 1.0, 1.0);
+        ctx.background().image(screen, 0.0, id, whole, Color::WHITE);
+        const STOPS: [Detent; 3] = [Detent::Height(62.0), Detent::Medium, Detent::Large];
+        Sheet::new("maps").size(1000.0, 0.0).detents(&STOPS, &mut self.stop).persistent().show(
+            ctx,
+            &mut true,
+            |_| {},
+        );
+    }
+}
+
+/// Renders the Maps sheet over `frame`, a frame with the small sheet.
+fn maps(dir: &str, frame: &str) {
+    let map = image::open(frame).expect("read frame").to_rgba8().into_raw();
+    for stop in 0..3 {
+        let mut h = Headless::new(MAPS.0, MAPS.1, 3.0).expect("gpu");
+        let mut app = MapsScene { map: map.clone(), image: None, stop };
+        h.settle(&mut app, 2.0);
+        save(&h, MAPS.0, MAPS.1, &format!("{dir}/maps_{stop}.png"));
+    }
+}
+
 struct SegmentScene {
     sel: usize,
 }
@@ -296,6 +332,10 @@ fn main() {
     std::fs::create_dir_all(&dir).expect("create output directory");
     if std::env::args().nth(2).as_deref() == Some("settings") {
         settings(&dir);
+        return;
+    }
+    if let (Some("maps"), Some(frame)) = (std::env::args().nth(2).as_deref(), std::env::args().nth(3)) {
+        maps(&dir, &frame);
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("store") {

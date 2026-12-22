@@ -313,6 +313,11 @@ pub fn pages(dir: &str) -> Result<(), String> {
     rig.wait(60);
     shot(&mut rig, "sheet")?;
 
+    rig.open(Page::Windows, AURORA);
+    rig.click(rig.mark("places button"));
+    rig.wait(70);
+    shot(&mut rig, "sheet_medium")?;
+
     rig.open(Page::Lists, PETALS);
     rig.scroll(rig.mark("long list") + vec2(0.0, -150.0), 720.0);
     shot(&mut rig, "lists")?;

@@ -6,6 +6,8 @@ pub struct State {
     inspector_open: bool,
     palette_open: bool,
     sheet_open: bool,
+    places_open: bool,
+    places_stop: usize,
     opacity: f32,
     snap: bool,
     period: usize,
@@ -20,6 +22,8 @@ impl Default for State {
             inspector_open: true,
             palette_open: true,
             sheet_open: false,
+            places_open: false,
+            places_stop: 1,
             opacity: 0.5,
             snap: true,
             period: 1,
@@ -47,6 +51,11 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
             marks.set("sheet button", sheet.rect);
             if sheet.clicked() {
                 state.sheet_open = true;
+            }
+            let places = ui.button("Sheet with Stops");
+            marks.set("places button", places.rect);
+            if places.clicked() {
+                (state.places_open, state.places_stop) = (true, 1);
             }
         });
     });
@@ -91,4 +100,21 @@ pub fn overlays(state: &mut State, ctx: &mut Context, area: Rect, visible: bool)
         ui.add(Slider::new(&mut state.sheet_volume, 0.0..=1.0));
         ui.toggle(&mut state.sheet_notifications, "Notifications");
     });
+
+    const STOPS: [Detent; 3] = [Detent::Height(66.0), Detent::Medium, Detent::Large];
+    let stop = state.places_stop;
+    Sheet::new("places").size(width, 0.0).detents(&STOPS, &mut state.places_stop).show(
+        ctx,
+        &mut state.places_open,
+        |ui| {
+            ui.subheading("Places");
+            if stop == 0 {
+                return;
+            }
+            ui.secondary("Drag the sheet up to fill the window, or down to a bar and then away.");
+            for (icon, name) in [(Icon::Home, "Home"), (Icon::Star, "Favorites"), (Icon::User, "Contacts")] {
+                ui.add(Button::new(name).icon(icon).width(ui.available_width()));
+            }
+        },
+    );
 }

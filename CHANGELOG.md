@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `Sheet::detents` lets a sheet stop at several sizes, `Detent::Height`, `Medium` and `Large`, measured on iOS 27 Maps: it floats when small, turns solid and dims the content behind it at the large size, and a flick goes on to the next stop. `Sheet::persistent` keeps it open.
 - `Slider::ticks` draws tick marks below the track, such as the ends and the middle of a balance slider. The marks of `Slider::step` moved there too, as on iOS 27, and the thumb stops over the first and the last one.
 - `Material::shadow_hollow` lets only the edge of clear glass cast a shadow, which also shows inside the glass.
 - `Ui::reorder` tells equal items apart in one pass, which keeps long lists fast.

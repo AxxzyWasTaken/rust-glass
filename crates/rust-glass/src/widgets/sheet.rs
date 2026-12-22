@@ -26,6 +26,71 @@ const BACK_CENTER: Tuning = Tuning::new(0.22, 0.9);
 const BACK_WIDTH: Tuning = Tuning::new(0.19, 0.9);
 const BACK_HEIGHT: Tuning = Tuning::new(0.24, 0.9);
 
+/// A size at which a [`Sheet`] stops, see [`Sheet::detents`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Detent {
+    /// A sheet this many points high, such as a bar that shows only a search
+    /// field.
+    Height(f32),
+    /// A little under half of the area.
+    Medium,
+    /// Nearly the whole area. The sheet attaches to its edges and turns
+    /// solid, and the content behind is dimmed.
+    Large,
+}
+
+/// How a sheet with stops moves and changes with its height, measured on the
+/// sheet of iOS 27 Maps at 60 fps. The first four numbers are the space
+/// between the top of the sheet and the bottom of the area.
+const MEDIUM: f32 = 0.441;
+const LARGE: f32 = 0.931;
+/// The space on the sides and below: at 90 points and less, at the medium
+/// size, and none at the large size, in a straight line in between.
+const SMALLEST: f32 = 90.0;
+const GAP_SMALL: f32 = 28.0;
+const GAP_MEDIUM: f32 = 8.0;
+/// A release faster than this, in points per second, goes on to the next
+/// stop in its direction.
+const FLICK: f32 = 300.0;
+const STOP: Tuning = Tuning::new(0.40, 0.84);
+
+impl Detent {
+    /// Returns the space between the top of the sheet and the bottom of an
+    /// area of `height`.
+    fn reach(self, height: f32) -> f32 {
+        let large = height * LARGE;
+        match self {
+            Detent::Medium => height * MEDIUM,
+            Detent::Large => large,
+            Detent::Height(h) => {
+                let h = h.max(44.0).min(large);
+                // The space below the sheet depends on where its top is.
+                let mut reach = h;
+                for _ in 0..8 {
+                    reach = h + sheet_gap(reach, height);
+                }
+                reach.min(large)
+            }
+        }
+    }
+}
+
+/// How far a sheet that reaches `reach` points up is on its way from the
+/// medium to the large size.
+fn sheet_progress(reach: f32, height: f32) -> f32 {
+    ((reach / height.max(1.0) - MEDIUM) / (LARGE - MEDIUM)).clamp(0.0, 1.0)
+}
+
+/// Space at the sides of and below a sheet that reaches `reach` points up.
+fn sheet_gap(reach: f32, height: f32) -> f32 {
+    let medium = height * MEDIUM;
+    if reach >= medium {
+        return GAP_MEDIUM * (1.0 - sheet_progress(reach, height));
+    }
+    let t = (reach - SMALLEST) / (medium - SMALLEST).max(1.0);
+    lerp(GAP_SMALL, GAP_MEDIUM, t.clamp(0.0, 1.0))
+}
+
 /// Panel that rises from the bottom edge and can be flicked away, or grows
 /// out of the control that opened it with [`Sheet::from`].
 ///
@@ -46,7 +111,7 @@ const BACK_HEIGHT: Tuning = Tuning::new(0.24, 0.9);
 /// });
 /// # }
 /// ```
-pub struct Sheet {
+pub struct Sheet<'a> {
     id: Id,
     size: Vec2,
     area: Option<Rect>,
@@ -54,6 +119,9 @@ pub struct Sheet {
     corner: f32,
     from: Option<GlassSource>,
     opaque: bool,
+    detents: &'a [Detent],
+    detent: Option<&'a mut usize>,
+    persistent: bool,
 }
 
 /// Color of an opaque sheet: white, or in the dark appearance the lifted
@@ -75,6 +143,10 @@ struct State {
     /// It is shown, or on its way back into its control.
     live: bool,
     born: u64,
+    /// How far a sheet with stops reaches up, and how far it did when the
+    /// drag began.
+    reach: Spring,
+    grab: f32,
 }
 
 /// `area` to dim: where it ends at the edge of the window it goes on past it,
@@ -98,14 +170,25 @@ fn past_window(area: Rect, window: Rect) -> Rect {
     r
 }
 
-impl Sheet {
+impl<'a> Sheet<'a> {
     /// Creates a sheet 480 by 360 points.
     pub fn new(id: impl std::hash::Hash) -> Self {
         Self::with_id(Id::new(id))
     }
 
     fn with_id(id: Id) -> Self {
-        Self { id, size: vec2(480.0, 360.0), area: None, gap: 14.0, corner: 34.0, from: None, opaque: false }
+        Self {
+            id,
+            size: vec2(480.0, 360.0),
+            area: None,
+            gap: 14.0,
+            corner: 34.0,
+            from: None,
+            opaque: false,
+            detents: &[],
+            detent: None,
+            persistent: false,
+        }
     }
 
     /// Sets the size of the sheet. It stays inside its area.
@@ -153,11 +236,47 @@ impl Sheet {
         self
     }
 
+    /// Lets the sheet stop at several sizes. `current` is the index of the one
+    /// it is at: dragging the sheet changes it, and setting it moves the
+    /// sheet. The sheet takes its height from the stops and its width from
+    /// [`size`](Self::size), and it changes with its height as on iOS 27:
+    /// a small one floats, and one that reaches the large size attaches to
+    /// the edges, turns solid and dims what is behind it. Below the large
+    /// size the content behind takes input. A sheet with stops rises from the
+    /// bottom edge.
+    ///
+    /// ```
+    /// # use rust_glass::prelude::*;
+    /// # fn f(ctx: &mut Context, open: &mut bool, stop: &mut usize) {
+    /// const STOPS: [Detent; 3] = [Detent::Height(62.0), Detent::Medium, Detent::Large];
+    /// Sheet::new("places").detents(&STOPS, stop).persistent().show(ctx, open, |ui| {
+    ///     ui.heading("Places");
+    /// });
+    /// # }
+    /// ```
+    pub fn detents(mut self, detents: &'a [Detent], current: &'a mut usize) -> Self {
+        self.detents = detents;
+        self.detent = Some(current);
+        self
+    }
+
+    /// Keeps a sheet with stops open: it goes no lower than its smallest size
+    /// and Escape leaves it alone.
+    pub fn persistent(mut self) -> Self {
+        self.persistent = true;
+        self
+    }
+
     /// Shows the sheet while `open` is set, and while it leaves. `f` draws
     /// the content. A click outside, Escape, or flicking the sheet down
     /// clears `open`.
-    pub fn show(self, ctx: &mut Context, open: &mut bool, f: impl FnOnce(&mut Ui)) {
+    pub fn show(mut self, ctx: &mut Context, open: &mut bool, f: impl FnOnce(&mut Ui)) {
         let area = self.area.unwrap_or(ctx.screen);
+        if let Some(current) = self.detent.take()
+            && !self.detents.is_empty()
+        {
+            return self.stops(ctx, open, area, current, f);
+        }
         let size = self.size.min(area.size());
         let rest =
             Rect::from_min_size(vec2(area.center().x - size.x * 0.5, area.max.y - self.gap - size.y), size);
@@ -247,6 +366,138 @@ impl Sheet {
         }
         ctx.set(id, s);
         if *open && ctx.input.take_key(Key::Escape) {
+            *open = false;
+        }
+    }
+
+    /// The sheet that stops at several sizes.
+    fn stops(
+        self,
+        ctx: &mut Context,
+        open: &mut bool,
+        area: Rect,
+        current: &mut usize,
+        f: impl FnOnce(&mut Ui),
+    ) {
+        let id = self.id;
+        let mut s: State = ctx.get(id);
+        if !*open && !s.live {
+            return;
+        }
+        if !s.live {
+            s = State { live: true, reach: Spring::new(0.0), ..State::default() };
+        }
+        let tall = area.height();
+        let last = self.detents.len() - 1;
+        *current = (*current).min(last);
+        let reaches = || self.detents.iter().map(|d| d.reach(tall));
+        let lowest = reaches().fold(f32::INFINITY, f32::min);
+        let highest = reaches().fold(0.0, f32::max);
+        let layer = ctx.layer(id, Order::Modal);
+
+        // Where the sheet is, from how far it reaches up. Below its lowest
+        // stop it keeps its size and slides out of the area.
+        let place = |reach: f32| {
+            let gap = sheet_gap(reach, tall);
+            let height = reach.max(lowest) - sheet_gap(reach.max(lowest), tall);
+            let width = self.size.x.min(area.width() - 2.0 * gap).max(1.0);
+            Rect::from_min_size(vec2(area.center().x - width * 0.5, area.max.y - reach), vec2(width, height))
+        };
+        let modal = sheet_progress(s.reach.value, tall);
+        if modal > 0.5 && *open {
+            // At the large size only the sheet takes input. A click beside it
+            // brings it back down, or closes it when it has no lower stop.
+            ctx.hold_focus(layer);
+            if ctx.interact(id.with("dim"), area, Rect::EVERYTHING, layer, Sense::Click).clicked {
+                let lower = |i: &usize| self.detents[*i].reach(tall) < highest - 1.0;
+                match (0..=last)
+                    .filter(lower)
+                    .max_by(|a, b| self.detents[*a].reach(tall).total_cmp(&self.detents[*b].reach(tall)))
+                {
+                    Some(i) => *current = i,
+                    None if !self.persistent => *open = false,
+                    None => {}
+                }
+            }
+        }
+        // Any free spot of the sheet drags it.
+        let drag = ctx.interact(id.with("grip"), place(s.reach.value), Rect::EVERYTHING, layer, Sense::Drag);
+        if drag.pressed {
+            s.grab = s.reach.value;
+        }
+        let up = ctx.input.press_origin.y - ctx.pointer_or(ctx.input.press_origin).y;
+        let held = drag.held && up.abs() > 0.5;
+        let mut target = if *open { self.detents[*current].reach(tall) } else { 0.0 };
+        if held {
+            target = s.grab + up;
+            if target > highest {
+                target = highest + rubber_band(target - highest, 24.0);
+            } else if self.persistent && target < lowest {
+                target = lowest + rubber_band(target - lowest, 24.0);
+            }
+        }
+        if drag.released && *open {
+            let at = s.reach.value;
+            let speed = s.reach.velocity;
+            let ahead = |r: f32| (r - at) * speed.signum() > 1.0;
+            let near = |i: &usize| (self.detents[*i].reach(tall) - at).abs();
+            let flick = speed.abs() > FLICK;
+            let next = (0..=last)
+                .filter(|i| !flick || ahead(self.detents[*i].reach(tall)))
+                .min_by(|a, b| near(a).total_cmp(&near(b)));
+            let below = at < lowest * if flick && speed < 0.0 { 1.0 } else { 0.5 };
+            if below && !self.persistent {
+                *open = false;
+            } else if let Some(i) = next {
+                *current = i;
+            } else if speed < 0.0 && !self.persistent {
+                *open = false;
+            }
+            target = if *open { self.detents[*current].reach(tall) } else { 0.0 };
+        }
+        let tune = if held { Tuning::new(0.05, 1.0) } else { STOP };
+        if s.reach.step(target, ctx.tuning(tune), ctx.dt) {
+            ctx.request_repaint();
+        }
+        if !*open && s.reach.value < 1.0 {
+            ctx.set(id, State::default());
+            ctx.request_repaint();
+            return;
+        }
+
+        let reach = s.reach.value;
+        let k = sheet_progress(reach, tall);
+        let body = place(reach);
+        let clip = area.expand(64.0);
+        // The lower corners straighten out as the sheet meets the edge.
+        let low = self.corner * (1.0 - k);
+        let corner = Corner::Each([self.corner, self.corner, low, low]);
+        let mut g = Glass::new(body, corner, ctx.theme.thick);
+        let a = ctx.prepare_glass(id, &mut g, false);
+        let screen = ctx.screen;
+        let dark = ctx.theme.dark;
+        let solid = if self.opaque { 1.0 } else { ((k - 0.2) / 0.8).clamp(0.0, 1.0) };
+        let mut p = ctx.painter(layer, clip);
+        if k > 0.0 {
+            p.fill(past_window(area, screen), 0.0, Color::black(0.22 * k));
+        }
+        p.glass(&g);
+        if solid > 0.0 {
+            // A light gray, so white cards stand out on it.
+            let fill = if dark || self.opaque { opaque_color(dark) } else { Color::hex(0xF0EFF5) };
+            p.fill(body, corner, fill.alpha(solid));
+        }
+        let surface = if solid > 0.5 { Surface::Content { dark } } else { a.surface() };
+        let at = Rect::from_center_size(vec2(body.center().x, body.min.y + 6.5), vec2(58.0, 4.0));
+        let mark = Color::black(lerp(0.40, 0.25, solid)).lerp(Color::white(0.36), surface.darkness());
+        p.fill(at, Corner::Capsule, mark);
+        let inner = Rect { min: body.min + vec2(16.0, 16.0), max: body.max - vec2(16.0, 0.0) };
+        let mut ui = Ui::new(ctx, layer, id, inner);
+        ui.surface = surface;
+        ui.clip = body;
+        f(&mut ui);
+        ctx.set(id, s);
+        if *open && !self.persistent && ctx.input.take_key(Key::Escape) {
             *open = false;
         }
     }

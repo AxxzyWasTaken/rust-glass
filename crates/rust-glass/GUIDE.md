@@ -591,6 +591,24 @@ fn compose(ctx: &mut Context, screen: Rect, open: &mut bool) {
 }
 ```
 
+`detents` lets a sheet stop at several sizes, as the sheet of iOS 27 Maps does. Drag it from any free spot; a flick goes on to the next size. A small sheet floats over the content, which still takes input. At `Detent::Large` the sheet meets the edges, turns solid and dims what is behind it. The index of the current size is yours to read and set, and `persistent()` keeps the sheet from being dragged away:
+
+```rust
+use rust_glass::prelude::*;
+
+const STOPS: [Detent; 3] = [Detent::Height(62.0), Detent::Medium, Detent::Large];
+
+fn places(ctx: &mut Context, open: &mut bool, stop: &mut usize) {
+    let bar = *stop == 0;
+    Sheet::new("places").detents(&STOPS, stop).persistent().show(ctx, open, |ui| {
+        ui.heading("Places");
+        if !bar {
+            ui.label("Home");
+        }
+    });
+}
+```
+
 `confirmation` asks before an action, in a glass panel that grows out of the button that asked, as the delete button of iOS 27 Photos does: the glass of the button pinches into a drop that swells into the panel, with a message above a button for each action, and it flows back into the button when it closes. Open it with `ctx.set_popup(id, true)` and call it every frame. It returns the index of the chosen action; a press outside or Escape closes it without one. `Action::destructive` shows the label in red.
 
 ```rust
