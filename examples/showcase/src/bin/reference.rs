@@ -504,6 +504,77 @@ fn safari(dir: &str) {
     }
 }
 
+/// Three rows of Mail with actions behind them.
+struct SwipeScene {
+    dark: bool,
+    rows: Vec<usize>,
+}
+
+impl App for SwipeScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = self.dark;
+        ctx.clear_color = if self.dark { Color::BLACK } else { Color::WHITE };
+        let leading = [
+            SwipeAction::new(Icon::Mail, "Read").tint(Color::BLUE),
+            SwipeAction::new(Icon::Clock, "Remind Me").tint(Color::INDIGO),
+        ];
+        let trailing = [
+            SwipeAction::new(Icon::Trash, "Trash").destructive(),
+            SwipeAction::new(Icon::Flag, "Flag").tint(Color::ORANGE),
+            SwipeAction::new(Icon::Ellipsis, "More"),
+        ];
+        let mut deleted = None;
+        region(ctx, "list", rust_glass::geometry::rect(0.0, 0.0, 1180.0 / 3.0, 400.0), |ui| {
+            ui.spacing = 0.0;
+            for &i in &self.rows {
+                let row = SwipeActions::new(i).leading(&leading).trailing(&trailing);
+                let picked = row.show(ui, |ui, lifted| {
+                    let rect = ui.allocate(vec2(ui.available_width(), 105.0));
+                    let color = ui.surface.text_color();
+                    let line = ui.surface.separator_color().fade(1.0 - lifted);
+                    let name = ui.layout_text(&format!("Message {i}"), &TextStyle::new(17.0));
+                    let mut p = ui.painter();
+                    p.fill(Rect::from_min_size(rect.min + vec2(34.0, 12.0), vec2(44.0, 44.0)), 10.0, color);
+                    p.text(rect.min + vec2(88.0, 12.0), &name, color);
+                    let min = vec2(rect.min.x + 88.0, rect.max.y - 0.5);
+                    p.fill(Rect { min, max: rect.max }, 0.0, line);
+                });
+                if picked.trailing == Some(0) {
+                    deleted = Some(i);
+                }
+            }
+        });
+        self.rows.retain(|&i| Some(i) != deleted);
+    }
+}
+
+/// Drags the second row by each distance, slowly, and then deletes it.
+fn swipe(dir: &str) {
+    let (w, hh) = (1180, 960);
+    let dt = 1.0 / 60.0;
+    for (tone, dark) in [("light", false), ("dark", true)] {
+        for (name, from, to) in [("lead", 30.0, 250.0), ("trail", 385.0, 20.0)] {
+            let mut h = Headless::new(w, hh, 3.0).expect("gpu");
+            let mut app = SwipeScene { dark, rows: vec![1, 2, 3] };
+            h.settle(&mut app, 1.0);
+            h.step(&mut app, dt, &[Event::PointerMoved(vec2(from, 160.0)), Event::PointerDown]);
+            for n in 0..=72 {
+                let x = from + (to - from) * n as f32 / 72.0;
+                h.step(&mut app, dt, &[Event::PointerMoved(vec2(x, 160.0))]);
+                if n % 6 == 0 {
+                    save(&h, w, hh, &format!("{dir}/swipe_{tone}_{name}_{n:02}.png"));
+                }
+            }
+            for n in 0..30 {
+                h.step(&mut app, dt, if n == 0 { &[Event::PointerUp] } else { &[] });
+                if n % 3 == 0 {
+                    save(&h, w, hh, &format!("{dir}/swipe_{tone}_{name}_up_{n:02}.png"));
+                }
+            }
+        }
+    }
+}
+
 fn main() {
     let dir = std::env::args().nth(1).unwrap_or_else(|| "captures".into());
     std::fs::create_dir_all(&dir).expect("create output directory");
@@ -513,6 +584,10 @@ fn main() {
     }
     if std::env::args().nth(2).as_deref() == Some("safari") {
         safari(&dir);
+        return;
+    }
+    if std::env::args().nth(2).as_deref() == Some("swipe") {
+        swipe(&dir);
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("flat") {

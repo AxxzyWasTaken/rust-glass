@@ -940,6 +940,11 @@ impl Context {
         }
     }
 
+    /// Drops the state stored for `id`.
+    pub(crate) fn forget<T: 'static>(&mut self, id: Id) {
+        self.states.remove(&(id, TypeId::of::<T>()));
+    }
+
     /// Moves a value stored under `id` towards `target` on a spring and returns
     /// it. Keeps asking for frames until it arrives.
     pub fn animate(&mut self, id: Id, target: f32, tuning: Tuning) -> f32 {
@@ -1314,6 +1319,23 @@ impl Context {
     /// Makes `id` the target of the current press or drag.
     pub fn grab(&mut self, id: Id) {
         self.active = Some(id);
+    }
+    /// Hands the current press to `id` once it moved sideways, if it started
+    /// in `area` of `layer` on something that only takes clicks. Returns
+    /// `true` in the frame it does.
+    pub(crate) fn take_swipe(&mut self, id: Id, area: Rect, layer: usize) -> bool {
+        const SLOP: f32 = 8.0;
+        let (Some(active), Some(p)) = (self.active, self.input.pointer) else { return false };
+        let by = (p - self.input.press_origin).abs();
+        if !self.input.down || by.x < SLOP || by.x < by.y * 1.2 || !area.contains(self.input.press_origin) {
+            return false;
+        }
+        let takes = |h: &Hit| h.id == active && h.layer == layer && matches!(h.sense, Sense::Click);
+        let take = self.hidden == 0 && self.prev_hits.iter().any(takes);
+        if take {
+            self.active = Some(id);
+        }
+        take
     }
     /// Returns `true` while any widget is being pressed or dragged.
     pub fn any_active(&self) -> bool {

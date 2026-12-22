@@ -68,7 +68,8 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 - [ ] Date and time pickers: graphical and wheel for touch, a desktop form
 - [ ] Wheel picker and page control
 - [x] Slider with tick marks: `Slider::ticks`, measured on iOS 27 Settings
-- [ ] Swipe actions and edit mode in lists
+- [x] Swipe actions: `SwipeActions`, measured on iOS 27 Mail
+- [ ] Edit mode in lists
 - [ ] Table with sortable and resizable columns, and an outline list with disclosure rows
 - [ ] Token field
 - [ ] Badges on tab bar items, sidebar rows and buttons

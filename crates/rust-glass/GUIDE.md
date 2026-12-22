@@ -648,6 +648,31 @@ fn photo_tools(ctx: &mut Context, screen: Rect) {
 
 A control of your own can lend its glass to such an overlay: describe it in a `GlassSource` and leave out its glass and content while `ctx.glass_taken(id)` is true. An overlay of your own takes the glass with `ctx.take_glass(id)` in every frame it draws it.
 
+`SwipeActions` puts actions behind a row. A sideways drag or a touchpad uncovers them, a long swipe picks the first one, and a click elsewhere closes the row. Give each row a key that stays with its item. An action marked `destructive` closes the gap once your list leaves the row out.
+
+```rust
+use rust_glass::prelude::*;
+
+fn tasks(ui: &mut Ui, tasks: &mut Vec<(String, bool)>) {
+    let done = [SwipeAction::new(Icon::Check, "Done").tint(Color::GREEN)];
+    let delete = [SwipeAction::new(Icon::Trash, "Delete").destructive()];
+    let mut deleted = None;
+    for (i, (name, is_done)) in tasks.iter_mut().enumerate() {
+        let row = SwipeActions::new(&*name).leading(&done).trailing(&delete);
+        let picked = row.show(ui, |ui, _| {
+            ui.label(name);
+        });
+        *is_done |= picked.leading == Some(0);
+        if picked.trailing == Some(0) {
+            deleted = Some(i);
+        }
+    }
+    if let Some(i) = deleted {
+        tasks.remove(i);
+    }
+}
+```
+
 `context_menu(ui.ctx, &response, width, |ui| ...)` opens a menu on a right click on the widget that returned `response`. It grows at the pointer out of a small drop and shrinks back into it. A right click elsewhere on the widget while it is open closes it where it is and opens a new one at the new place, so the content closure is an `FnMut` that may run twice in a frame while the old menu leaves. `response.on_hover_text(ui, "text")` shows a tooltip.
 
 `ContextMenu` is the builder behind `context_menu`. With `preview(size, draw)` a secondary click or a long press lifts the target into a larger preview, as iOS 27 Photos does for a long press on a photo: the window behind dims and blurs, the preview flies to a place where it and the menu fit, and the menu grows in below it from its corner. Leave the target out while `ContextMenu::shown(ctx, &response)` is true, since the preview takes its place, and call `ContextMenu::close` when an item was chosen. `MenuPalette` puts a row of icon buttons with captions at the top of a menu, `MenuItem::submenu` opens a menu inside the menu, `MenuItem::chevron` marks an item that opens a sheet or a page with more choices, and `ui.separator()` divides the menu into sections.

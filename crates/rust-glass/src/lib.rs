@@ -95,6 +95,7 @@ pub mod prelude {
     pub use crate::widgets::segmented::Segmented;
     pub use crate::widgets::sheet::{Detent, Sheet, sheet};
     pub use crate::widgets::slider::{DragValue, Slider, Stepper};
+    pub use crate::widgets::swipe::{SwipeAction, SwipeActions, SwipeResponse};
     pub use crate::widgets::tab_bar::{TabBar, TabBarResponse};
     pub use crate::widgets::text_edit::TextEdit;
     pub use crate::widgets::toggle::Toggle;

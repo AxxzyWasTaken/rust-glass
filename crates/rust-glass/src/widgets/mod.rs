@@ -21,6 +21,7 @@ pub mod segmented;
 pub mod sheet;
 pub mod slider;
 mod submenu;
+pub mod swipe;
 pub mod tab_bar;
 pub mod text_edit;
 pub(crate) mod thumb;

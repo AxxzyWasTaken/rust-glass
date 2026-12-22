@@ -265,6 +265,19 @@ pub fn pages(dir: &str) -> Result<(), String> {
     rig.wait(60);
     shot(&mut rig, "submenu")?;
 
+    // The actions behind a message.
+    rig.open(Page::Inbox, DUNES);
+    rig.wait(30);
+    let row = rig.rect("inbox large title").max.y + 160.0;
+    rig.press(vec2(900.0, row));
+    for x in [860.0, 800.0, 740.0] {
+        rig.step(&[Event::PointerMoved(vec2(x, row))]);
+        rig.wait(4);
+    }
+    rig.step(&[Event::PointerUp]);
+    rig.wait(60);
+    shot(&mut rig, "swipe")?;
+
     rig.open(Page::Player, DUNES);
     rig.scroll(rig.mark("player content"), 260.0);
     shot(&mut rig, "scroll")?;

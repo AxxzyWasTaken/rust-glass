@@ -1992,3 +1992,91 @@ fn a_group_cut_off_by_a_narrow_bar_goes_into_the_overflow_menu() {
         });
     }
 }
+
+#[test]
+fn swipe_uncovers_actions_and_deletes_a_row() {
+    #[derive(Default)]
+    struct Seen {
+        rows: Vec<u32>,
+        tops: Vec<f32>,
+        clicks: u32,
+        read: u32,
+        flags: u32,
+    }
+    let seen = std::cell::RefCell::new(Seen { rows: vec![1, 2, 3], ..Seen::default() });
+    let mut rig = Rig::new();
+    let mut ui = |ctx: &mut Context| {
+        let mut s = seen.borrow_mut();
+        let s = &mut *s;
+        s.tops.clear();
+        let mut deleted = None;
+        page(ctx, |ui| {
+            ui.spacing = 0.0;
+            for &key in &s.rows {
+                let leading = [SwipeAction::new(Icon::Mail, "Read")];
+                let trailing = [
+                    SwipeAction::new(Icon::Trash, "Trash").destructive(),
+                    SwipeAction::new(Icon::Flag, "Flag"),
+                ];
+                let row = SwipeActions::new(key).leading(&leading).trailing(&trailing);
+                let picked = row.show(ui, |ui, _| {
+                    let rect = ui.allocate(vec2(600.0, 100.0));
+                    s.tops.push(rect.min.y);
+                    s.clicks += ui.interact(ui.id.with("row"), rect, Sense::Click).clicked() as u32;
+                });
+                s.read += (picked.leading == Some(0)) as u32;
+                s.flags += (picked.trailing == Some(1)) as u32;
+                if picked.trailing == Some(0) {
+                    deleted = Some(key);
+                }
+            }
+        });
+        s.rows.retain(|&r| Some(r) != deleted);
+    };
+    rig.idle(3, &mut ui);
+    let y = 200.0;
+    rig.click(vec2(300.0, y), &mut ui);
+    assert_eq!(seen.borrow().clicks, 1, "a click reaches the row");
+
+    // A swipe opens the row. The next click only closes it.
+    rig.drag(vec2(500.0, y), vec2(400.0, y), &mut ui);
+    rig.idle(60, &mut ui);
+    rig.click(vec2(300.0, y), &mut ui);
+    rig.idle(60, &mut ui);
+    assert_eq!(seen.borrow().clicks, 1);
+    rig.click(vec2(300.0, y), &mut ui);
+    assert_eq!(seen.borrow().clicks, 2, "closed again");
+
+    // The second button from the edge, then a swipe that is taken back.
+    rig.drag(vec2(500.0, y), vec2(400.0, y), &mut ui);
+    rig.idle(60, &mut ui);
+    rig.click(vec2(650.0 - 95.0, y - 9.0), &mut ui);
+    rig.idle(60, &mut ui);
+    assert_eq!(seen.borrow().flags, 1);
+    rig.drag(vec2(500.0, y), vec2(490.0, y), &mut ui);
+    rig.idle(60, &mut ui);
+
+    // An upright drag leaves the row alone.
+    rig.drag(vec2(300.0, 180.0), vec2(320.0, 240.0), &mut ui);
+    assert_eq!((seen.borrow().read, seen.borrow().rows.len()), (0, 3));
+
+    // Long swipes pick the action at the edge. The rows below move up.
+    rig.drag(vec2(100.0, y), vec2(400.0, y), &mut ui);
+    rig.idle(60, &mut ui);
+    assert_eq!(seen.borrow().read, 1);
+    rig.drag(vec2(640.0, y), vec2(60.0, y), &mut ui);
+    assert_eq!(seen.borrow().rows, [1, 3]);
+    let top = seen.borrow().tops[1];
+    assert!(top > 160.0 && top <= 250.0, "moving up at {top}");
+    rig.idle(60, &mut ui);
+    assert_eq!(seen.borrow().tops, [50.0, 150.0]);
+
+    // A touchpad opens a row too.
+    rig.frame(&[Event::PointerMoved(vec2(300.0, y))], &mut ui);
+    for _ in 0..10 {
+        rig.frame(&[Event::Scroll(vec2(12.0, 0.0))], &mut ui);
+    }
+    rig.idle(60, &mut ui);
+    rig.click(vec2(50.0 + 35.0, y - 9.0), &mut ui);
+    assert_eq!(seen.borrow().read, 2);
+}

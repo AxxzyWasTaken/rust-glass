@@ -34,14 +34,25 @@ pub struct State {
     picked: u16,
     /// Messages moved to the Trash or an archive.
     removed: u16,
-    /// Messages marked as read.
-    read: u16,
+    /// Messages that were not read yet.
+    unread: Unread,
+    /// Messages with a flag.
+    flagged: u16,
     /// The Filters sheet is open.
     pub filtering: bool,
     /// Only unread messages are listed.
     only_unread: bool,
     /// Only messages from today are listed.
     only_today: bool,
+}
+
+/// One bit for each unread message, at first the four newest.
+struct Unread(u16);
+
+impl Default for Unread {
+    fn default() -> Self {
+        Self(0b1111)
+    }
 }
 
 /// A message being written in the New Message sheet.
@@ -194,11 +205,27 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
                     let matches =
                         [sender, subject, preview].iter().any(|t| t.to_lowercase().contains(&query));
                     let removed = state.removed & (1 << i) != 0;
-                    let unread = i < 4 && state.read & (1 << i) == 0;
+                    let unread = state.unread.0 & (1 << i) != 0;
                     let today = message.1.contains(':');
                     let kept = (!state.only_unread || unread) && (!state.only_today || today);
                     if !removed && kept && (!state.searching || (!query.is_empty() && matches)) {
-                        row(ui, state, i, *message);
+                        let mark = if unread { "Read" } else { "Unread" };
+                        let leading = [
+                            SwipeAction::new(Icon::Mail, mark).tint(Color::BLUE),
+                            SwipeAction::new(Icon::Clock, "Remind Me").tint(Color::INDIGO),
+                        ];
+                        let trailing = [
+                            SwipeAction::new(Icon::Trash, "Trash").destructive(),
+                            SwipeAction::new(Icon::Flag, "Flag").tint(Color::ORANGE),
+                            SwipeAction::new(Icon::Ellipsis, "More"),
+                        ];
+                        // Rows stay in place while they are being checked.
+                        let mut swipe = SwipeActions::new(i);
+                        if !state.selecting {
+                            swipe = swipe.leading(&leading).trailing(&trailing);
+                        }
+                        let picked = swipe.show(ui, |ui, lifted| row(ui, state, i, *message, lifted));
+                        act(ui, state, i, picked);
                     }
                 }
                 if state.removed == ALL {
@@ -300,6 +327,22 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
     }
 }
 
+/// Does what was picked behind message `i`.
+fn act(ui: &mut Ui, state: &mut State, i: usize, picked: SwipeResponse) {
+    let bit = 1u16 << i;
+    match (picked.leading, picked.trailing) {
+        (Some(0), _) => state.unread.0 ^= bit,
+        (Some(_), _) => ui.ctx.toast(Some(Icon::Clock), "Reminder set for tomorrow".to_string()),
+        (_, Some(0)) => state.removed |= bit,
+        (_, Some(1)) => state.flagged ^= bit,
+        (_, Some(_)) => {
+            state.selecting = true;
+            state.picked = bit;
+        }
+        _ => {}
+    }
+}
+
 /// The Filters form: a title with a done button, and switches that narrow
 /// the list. Returns `true` when it should close.
 fn filters(ui: &mut Ui, unread: &mut bool, today: &mut bool) -> bool {
@@ -338,7 +381,7 @@ fn select_tools(state: &mut State, marks: &mut Marks, ctx: &mut Context, screen:
     let confirm = Id::new("inbox delete");
     match tools.clicked {
         Some(0) if count > 0 => {
-            state.read |= picked;
+            state.unread.0 &= !picked;
             state.selecting = false;
         }
         Some(2) if count > 0 => {
@@ -412,7 +455,13 @@ fn compose(ui: &mut Ui, draft: &mut Draft) -> bool {
 }
 
 /// One message: unread dot, sender, time, subject and two lines of preview.
-fn row(ui: &mut Ui, state: &mut State, i: usize, (sender, time, subject, preview): (&str, &str, &str, &str)) {
+fn row(
+    ui: &mut Ui,
+    state: &mut State,
+    i: usize,
+    (sender, time, subject, preview): (&str, &str, &str, &str),
+    lifted: f32,
+) {
     let width = ui.available_width();
     let rect = ui.allocate(vec2(width, 104.0));
     let id = ui.make_id(("message", i));
@@ -454,12 +503,15 @@ fn row(ui: &mut Ui, state: &mut State, i: usize, (sender, time, subject, preview
             p.stroke(ring, Corner::Capsule, 1.5, surface.tertiary_color());
         }
     }
-    if i < 4 && state.read & bit == 0 {
+    if state.unread.0 & bit != 0 {
         p.fill(
             Rect::from_center_size(vec2(rect.min.x + 20.0 + shift, rect.min.y + 22.0), vec2(10.0, 10.0)),
             5.0,
             accent,
         );
+    }
+    if state.flagged & bit != 0 {
+        p.icon(vec2(rect.min.x + 20.0 + shift, rect.min.y + 44.0), 14.0, Icon::Flag, Color::ORANGE);
     }
     p.text(vec2(left, rect.min.y + 10.0), &name, text);
     p.text(vec2(right - when.size.x, rect.min.y + 12.0), &when, secondary);
@@ -473,6 +525,6 @@ fn row(ui: &mut Ui, state: &mut State, i: usize, (sender, time, subject, preview
     p.fill(
         Rect { min: vec2(left, rect.max.y - 0.5), max: vec2(rect.max.x, rect.max.y) },
         0.0,
-        surface.separator_color(),
+        surface.separator_color().fade(1.0 - lifted),
     );
 }
