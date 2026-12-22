@@ -78,6 +78,50 @@ fn settings(dir: &str) {
     }
 }
 
+/// One panel of glass over a flat color, the size of a menu.
+struct FlatScene {
+    back: Color,
+    dark: bool,
+    /// Draws control glass instead of menu glass.
+    control: bool,
+}
+
+impl App for FlatScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = self.dark;
+        ctx.clear_color = self.back;
+        let material = if self.control { ctx.theme.regular } else { ctx.theme.thick };
+        let area = Rect::from_center_size(ctx.screen.center(), vec2(250.0, 300.0));
+        let glass = Glass::new(area, 25.0, material).darkness(self.dark as u32 as f32);
+        ctx.background().glass(&glass);
+    }
+}
+
+/// Backdrops the recordings show glass on, light first.
+const FLATS: [(u32, bool); 9] = [
+    (0xC5C5C5, false),
+    (0xFFFFFF, false),
+    (0x4080C0, false),
+    (0x000000, true),
+    (0x1A1A1A, true),
+    (0x00484A, true),
+    (0x323232, true),
+    (0x6C6C6C, true),
+    (0xF5F5F5, true),
+];
+
+/// Renders panels of glass over flat colors, to compare edges and tones.
+fn flat(dir: &str) {
+    for (i, (back, dark)) in FLATS.into_iter().enumerate() {
+        for (name, control) in [("thick", false), ("regular", true)] {
+            let (w, hh) = (1180, 1200);
+            let mut h = Headless::new(w, hh, 3.0).expect("gpu");
+            h.settle(&mut FlatScene { back: Color::hex(back), dark, control }, 0.5);
+            save(&h, w, hh, &format!("{dir}/flat_{name}_{i}.png"));
+        }
+    }
+}
+
 /// The Maps sheet at each of its three sizes, over a frame of the recording.
 struct MapsScene {
     map: Vec<u8>,
@@ -383,6 +427,10 @@ fn main() {
     std::fs::create_dir_all(&dir).expect("create output directory");
     if std::env::args().nth(2).as_deref() == Some("settings") {
         settings(&dir);
+        return;
+    }
+    if std::env::args().nth(2).as_deref() == Some("flat") {
+        flat(&dir);
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("calendar") {

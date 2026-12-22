@@ -86,6 +86,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- The edge of glass follows iOS 27 more closely, in light and dark: the thin dark line runs around the glass instead of inside it, and the light inside it keeps the color of the glass. Held thumbs are 1.2 points smaller, so their edge stays where it was.
+- `Material::THICK` for menus, sheets, dialogs and windows has the same edge as buttons and bars, and a softer shadow, measured on iOS 27 Maps, Safari and Photos.
 - Roadmap: a component guide in the showcase, with the steps in TODO.md.
 - The menu of a bar group melts into the group as on iOS 27 Calendar: it shrinks into a drop under the item that opened it while the glass of the group wells up out of it, both in one outline, and the other way round as it opens.
 - The held thumb of sliders and switches matches iOS 27: neutral edges, a soft shade under the top edge and a hollow shadow. Slider thumbs lift to 59 by 38 points over a 6 point track.

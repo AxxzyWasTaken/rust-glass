@@ -154,14 +154,15 @@ impl<'a> TabBar<'a> {
         let n = self.tabs.len();
         // Neighbouring selections overlap, as the pill is wider than the
         // distance between tabs: 82 points for tabs 65 apart on iOS 27, where
-        // the bar is 353 wide. Held, the selection grows to 105 by 71.
+        // the bar is 353 wide. Held, the selection grows to 104 by 70, with
+        // the dark line around it.
         let pad = 4.0;
         let (widest, over) = (86.0, 17.0);
         let room = self.max_width - pad * 2.0;
         let squeezed = ((room - widest) / (n - 1).max(1) as f32).max((room - over) / n as f32);
         let pitch = 77.0f32.min(squeezed.max(44.0));
         let pill = vec2((pitch + over).min(widest), 54.0);
-        let blob = pill + vec2(23.0, 17.3);
+        let blob = pill + vec2(21.8, 16.1);
         let size = vec2(pitch * (n - 1) as f32, 0.0) + pill + Vec2::splat(pad * 2.0);
         let bar = Rect::from_center_size(center, size).snap(ctx.pixels_per_point);
         let center = bar.center();

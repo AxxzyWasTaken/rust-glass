@@ -170,7 +170,7 @@ impl Widget for Segmented<'_> {
         let ppp = ui.ctx.pixels_per_point;
         let inset = (0.5 * k * ppp).round().max(1.0) / ppp;
         let rest = vec2(cell_w, h - 2.0 * inset);
-        let lifted = vec2(cell_w * 1.07 + 4.0 * k, h * 1.34);
+        let lifted = vec2(cell_w * 1.07 + 2.8 * k, h * 1.34 - 1.2 * k);
         let follow =
             if dragged.is_some() && !r.pressed { Tuning::new(0.13, 0.9) } else { Tuning::new(0.36, 0.80) };
         if r.changed && d.lift.value < 0.3 {

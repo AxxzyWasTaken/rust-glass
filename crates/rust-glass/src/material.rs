@@ -159,7 +159,8 @@ pub struct Material {
     /// Part of the bright edge that shows all around, whatever the light
     /// direction.
     pub rim_base: f32,
-    /// Strength of the thin dark line just inside the outline.
+    /// Strength of the thin dark line along the outline: just inside it, or
+    /// around it with [`Material::edge_sides`].
     pub dark_edge: f32,
     /// Where the dark line shows. At 0 it fades on the side away from the
     /// light. At 1 it is strongest on the left and right edges, and the bright
@@ -226,7 +227,7 @@ impl Material {
         dark_edge: 0.74,
         edge_sides: 1.0,
         light_spill: 0.0,
-        inner_glow: 0.2,
+        inner_glow: 0.4,
         inner_shadow: 0.0,
         shadow: 0.0,
         shadow_radius: 16.0,
@@ -261,8 +262,8 @@ impl Material {
         ..Material::REGULAR
     };
 
-    /// Menus, sheets, windows and panels: thicker, with a deeper shadow and
-    /// softer light.
+    /// Menus, sheets, windows and panels: thicker glass that bends and blurs
+    /// more, with the edge of [`Material::REGULAR`] and a soft shadow.
     pub const THICK: Material = Material {
         refraction: 34.0,
         depth: 26.0,
@@ -270,15 +271,11 @@ impl Material {
         outer_depth: 5.0,
         dispersion: 0.10,
         blur: 11.0,
+        saturation: 1.2,
         dark_range: (0.114, 0.44),
-        shadow: 0.26,
-        shadow_radius: 34.0,
-        shadow_y: 14.0,
-        rim: 0.75,
-        light_spill: 0.26,
-        inner_glow: 0.10,
-        dark_edge: 0.22,
-        edge_sides: 0.0,
+        shadow: 0.126,
+        shadow_radius: 24.0,
+        shadow_y: 7.0,
         ..Material::REGULAR
     };
 

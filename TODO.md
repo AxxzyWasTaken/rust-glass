@@ -71,7 +71,8 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 - [ ] Token field
 - [ ] Badges on tab bar items, sidebar rows and buttons
 - [ ] Inactive windows: how glass and controls change when the window loses focus
-- [ ] Check `CLEAR` and `THICK` against the footage: clear glass over photos, menus and sheets
+- [x] Edge, shadow and color of `THICK` measured on menus, sheets and dialogs of iOS 27
+- [ ] Check `CLEAR` against the footage: clear glass over photos
 
 #### References
 The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR`, track the scroll of a recording with frame matching, and replay it with `--offsets FILE` to compare frame by frame.

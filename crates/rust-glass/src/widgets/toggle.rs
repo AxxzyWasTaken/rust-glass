@@ -47,7 +47,7 @@ impl Widget for Toggle<'_> {
         let k = self.scale;
         let size = vec2(60.0, 27.0) * k;
         let rest = vec2(36.0, 23.0) * k;
-        let lifted = vec2(52.0, 35.0) * k;
+        let lifted = vec2(50.8, 33.8) * k;
         let st = TextStyle::new(ui.ctx.theme.body_size);
         let text = (!self.label.is_empty()).then(|| ui.layout_text(self.label, &st));
         let fill_row = text.is_some() && !ui.is_horizontal();

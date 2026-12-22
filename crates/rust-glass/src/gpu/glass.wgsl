@@ -322,7 +322,7 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
         ring = hollow_shadow(g, ds) * g.shadow_hollow;
         let full = 1.0 / (1.0 + exp(ds / (g.shadow_radius * 0.38)));
         let soft = full * (1.0 - g.shadow_hollow) + ring;
-        let contact = exp(-max(d, 0.0) / (1.2 * G.ppp)) * min(g.dark_edge, 0.3) * 0.30 * (1.0 - g.shadow_hollow);
+        let contact = exp(-max(d, 0.0) / (1.2 * G.ppp)) * min(g.dark_edge, 0.3) * 0.30 * (1.0 - g.shadow_hollow) * (1.0 - g.edge_sides);
         let a = clamp(g.shadow * soft + contact * g.opacity, 0.0, 1.0);
         var rgb = vec3f(0.0);
         if (g.shadow_tint > 0.0 && a > 0.004 && G.quality < 1.5) {
@@ -333,6 +333,21 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
             rgb = min(bg * bg * 1.05, vec3f(1.0)) * g.shadow_tint;
         }
         under = vec4f(rgb * a, a);
+    }
+    // The dark line of iOS 27, just outside the outline. It takes a fixed
+    // amount of light from what is behind it: most on the left and right, a
+    // third at the top and bottom of light glass, none there on dark glass.
+    if (cov < 1.0 && g.edge_sides > 0.0 && g.dark_edge > 0.0) {
+        let line = gauss(max(d, 0.0) / max(0.53 * G.ppp, 0.7));
+        let sides = mix(0.35 * (1.0 - g.tint.z), 1.0, n.x * n.x);
+        let amount = g.dark_edge * mix(0.50, 0.19, g.tint.z) * sides * line * g.opacity * g.edge_sides;
+        if (amount > 0.002) {
+            // The backdrop is only there below the glass, so it is read a
+            // little inside.
+            let behind = sample_bg(p - n * (max(d, 0.0) + 2.0 * G.ppp), 2.0);
+            let k = min(amount / max(luma(behind), 0.02), 0.95);
+            under = vec4f(under.rgb * (1.0 - k), 1.0 - (1.0 - under.a) * (1.0 - k));
+        }
     }
 
     var out = under;
@@ -445,31 +460,19 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
         // The hollow shadow of clear glass, seen through the glass itself.
         c *= 1.0 - g.shadow * ring * op;
 
-        // Dark line just inside the outline, then the specular rim on top. Both
-        // are soft profiles of the signed distance, so they stay even around
-        // corners. The rim is where rays turn the most, so the dark line takes
-        // the color of the whole body behind it.
+        // Dark line just inside the outline, on glass without the line around
+        // it, then the specular rim on top. Both are soft profiles of the
+        // signed distance, so they stay even around corners. The rim is where
+        // rays turn the most, so the dark line takes the color of the whole
+        // body behind it.
         let sd = inside;
-        let edge_at = mix(0.18, 0.08, g.edge_sides) * G.ppp;
-        let edge = gauss(max(sd - edge_at, 0.0) / max(mix(0.40, 0.32, g.edge_sides) * G.ppp, 0.7));
-        var line_k = 0.0;
-        var line_c = vec3f(0.0);
+        let edge = gauss(max(sd - 0.18 * G.ppp, 0.0) / max(0.40 * G.ppp, 0.7)) * (1.0 - g.edge_sides);
         if (edge > 0.01 && g.dark_edge > 0.0) {
-            if (g.edge_sides < 1.0) {
-                let q = mix(p - n * f.half, g.origin, 0.8);
-                line_c = vibrance(sample_wide(q, max(f.half * 0.85, 6.0 * G.ppp)), 10.0) * 0.5;
-            }
-            // A line that follows the sides is the glass itself, darkened:
-            // to about three quarters on light glass and half on dark glass.
-            line_c = mix(line_c, c * 0.5 * (1.0 - g.tint.z), g.edge_sides);
-            // Either it fades on the side away from the light, or, as on iOS
-            // 27, it is darkest on the left and right edges. At the top and
-            // bottom light glass keeps about a third of it, and dark glass
-            // only shows the rim.
+            let q = mix(p - n * f.half, g.origin, 0.8);
+            let line_c = vibrance(sample_wide(q, max(f.half * 0.85, 6.0 * G.ppp)), 10.0) * 0.5;
+            // It fades on the side away from the light.
             let by_light = 1.0 - 0.92 * smoothstep(0.1, 0.8, far);
-            let by_side = mix(0.35 * (1.0 - g.tint.z), 1.0, n.x * n.x);
-            line_k = g.dark_edge * edge * op * mix(by_light, by_side, g.edge_sides);
-            c = mix(c, line_c, line_k * (1.0 - g.edge_sides));
+            c = mix(c, line_c, g.dark_edge * edge * op * by_light);
         }
         // The specular rim: a fine line right on the outline.
         let line = gauss(sd / max(g.rim_width, 0.9));
@@ -481,10 +484,10 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
         let level = n.y * n.y;
         let by_level = level * (line + g.inner_glow * exp(-depth / max(2.7 * G.ppp, 1.0)));
         let rim_rgb = mix(vec3f(1.0), min(vibrance(c, 1.4) * 1.5 + 0.15, vec3f(1.0)), 0.25);
-        let rim_a = clamp(g.rim * mix(by_light, by_level, g.edge_sides), 0.0, 1.0) * op;
-        c = mix(c, rim_rgb, rim_a);
-        // A line that follows the sides goes over the rim.
-        c = mix(c, line_c, line_k * g.edge_sides);
+        c = mix(c, rim_rgb, clamp(g.rim * by_light * (1.0 - g.edge_sides), 0.0, 1.0) * op);
+        // The even light adds up with the glass and keeps its color.
+        let added = g.rim * by_level * mix(0.33, 0.72, g.tint.z) * g.edge_sides * op;
+        c = min(c + vec3f(added), vec3f(1.0));
 
         c = mix(c, vec3f(1.0), g.brightness * op);
 
