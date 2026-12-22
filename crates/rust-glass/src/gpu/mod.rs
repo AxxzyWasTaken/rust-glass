@@ -47,6 +47,9 @@ const HALF_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const HALF_BLUR: f32 = 6.0;
 /// The inside must be at least this large in pixels on both axes.
 const HALF_MIN: f32 = 64.0;
+/// Frames a backdrop is kept without glass that reads it, so a menu opened
+/// again soon finds it.
+const KEEP_LEVEL: u32 = 600;
 /// Drawn in place of an image that was removed or never had pixels: nothing.
 const NO_IMAGE: ImageId = ImageId(u32::MAX - 1);
 /// Shape kind of the inside of glass drawn at half resolution.
@@ -791,6 +794,8 @@ struct Targets {
     half_group: wgpu::BindGroup,
     /// The backdrop of each pass with glass, by pass.
     levels: Vec<Option<Level>>,
+    /// Frames since each pass last had glass.
+    unused: Vec<u32>,
 }
 
 /// What the glass of one pass reads: the scene up to that pass, blurred into
@@ -1408,6 +1413,7 @@ impl Renderer {
             half_view,
             half_group,
             levels: Vec::new(),
+            unused: Vec::new(),
         });
     }
 
@@ -1466,10 +1472,25 @@ impl Renderer {
         let t = self.targets.as_mut().expect("targets exist");
         while t.levels.len() <= pass {
             t.levels.push(None);
+            t.unused.push(0);
         }
         t.levels[pass] = Some(level);
         // The new backdrop holds nothing: its glass must capture.
         self.damage.valid = false;
+    }
+
+    /// Frees the backdrops of passes without glass for a while, such as those
+    /// of a menu that closed. Each takes as much memory as the window and a
+    /// third.
+    fn free_levels(&mut self, plan: &Plan) {
+        let Some(t) = &mut self.targets else { return };
+        for (pi, (level, unused)) in t.levels.iter_mut().zip(&mut t.unused).enumerate() {
+            let used = plan.passes.get(pi).is_some_and(|p| !p.glass.is_empty());
+            *unused = if used { 0 } else { unused.saturating_add(1) };
+            if *unused > KEEP_LEVEL {
+                *level = None;
+            }
+        }
     }
 
     /// Measures the adaptive glass of a backdrop: reads `backdrop` at the
@@ -1755,6 +1776,7 @@ impl Renderer {
                 self.ensure_level(pi);
             }
         }
+        self.free_levels(&plan);
         if self.full_redraw {
             self.damage.valid = false;
         }

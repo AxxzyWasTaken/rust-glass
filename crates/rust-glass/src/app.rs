@@ -503,8 +503,10 @@ impl<A: App> Host<A> {
                 self.redraw = true;
                 return;
             }
+            // The window is covered, or the display takes no frames right
+            // now. Look again soon instead of spinning.
             _ => {
-                self.redraw = !live.window.is_minimized().unwrap_or(false);
+                self.wake_at = Some(now + Duration::from_millis(100));
                 return;
             }
         };
