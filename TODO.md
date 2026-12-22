@@ -29,6 +29,7 @@ Several shapes that merge and split as one surface, with ids that morph between 
 - [x] Content that moves with its glass and fades with glass that forms, fades, splits off or flows back
 - [x] Groups in the navigation bar and toolbar: several items on one piece of glass, measured on iOS 27 Calendar and Photos
 - [x] Menus that melt into the glass of a bar group, measured on iOS 27 Calendar
+- [x] Calendar page in the showcase with groups in both bars
 - [ ] Glass that merges and splits elsewhere, as in the Photos search circle and the Safari bar
 - [x] Search tab that splits off the tab bar: `TabBar::search_tab`
 

@@ -264,9 +264,10 @@ pub fn compare(base: &str, head: &str) -> Result<(), String> {
             worse.push(format!("{kind} of {name}: {before:.2} -> {now:.2}"));
         }
     }
+    // A page that only one of them has is no change in speed.
     let total = |m: &Runs, worst: bool| {
         m.iter()
-            .filter(|((k, _), _)| k == "page_ms")
+            .filter(|(key, _)| key.0 == "page_ms" && base.contains_key(key) && head.contains_key(key))
             .map(|(_, &(lo, hi))| if worst { hi } else { lo })
             .sum::<f64>()
     };

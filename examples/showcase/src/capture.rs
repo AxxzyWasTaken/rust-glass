@@ -24,7 +24,7 @@ pub(crate) const PHOTOS: usize = 6;
 /// The wallpaper each page is captured on.
 pub(crate) fn wallpaper_for(page: Page) -> usize {
     match page {
-        Page::Player | Page::Inbox | Page::Text => DUNES,
+        Page::Player | Page::Inbox | Page::Calendar | Page::Text => DUNES,
         Page::Buttons | Page::Menus | Page::Feedback | Page::Lists => PETALS,
         Page::Controls | Page::Windows => AURORA,
         Page::Selection | Page::Settings | Page::Studio => RIBBONS,
@@ -317,6 +317,11 @@ pub fn pages(dir: &str) -> Result<(), String> {
     rig.click(rig.mark("places button"));
     rig.wait(70);
     shot(&mut rig, "sheet_medium")?;
+
+    rig.open(Page::Calendar, DUNES);
+    rig.click(rig.mark("calendar view"));
+    rig.wait(60);
+    shot(&mut rig, "group_menu")?;
 
     rig.open(Page::Lists, PETALS);
     rig.scroll(rig.mark("long list") + vec2(0.0, -150.0), 720.0);

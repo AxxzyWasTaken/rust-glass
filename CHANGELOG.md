@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Showcase: a Calendar page with groups of bar buttons in the navigation bar and the toolbar, and a menu and a search that grow out of them.
 - `NavigationBar::group` and `Toolbar::group` put several items on one piece of glass, with the spacing of iOS 27 Calendar and Photos. A press lights the whole group, and a menu from one of its items takes the whole glass. `GlassSource` holds up to eight icons and the point an overlay sets off from.
 - `Sheet::detents` lets a sheet stop at several sizes, `Detent::Height`, `Medium` and `Large`, measured on iOS 27 Maps: it floats when small, turns solid and dims the content behind it at the large size, and a flick goes on to the next stop. `Sheet::persistent` keeps it open.
 - `Slider::ticks` draws tick marks below the track, such as the ends and the middle of a balance slider. The marks of `Slider::step` moved there too, as on iOS 27, and the thumb stops over the first and the last one.

@@ -1,6 +1,7 @@
 //! The pages of the showcase. Each module draws one page and owns its state.
 
 mod buttons;
+mod calendar;
 mod controls;
 mod feedback;
 pub mod inbox;
@@ -24,6 +25,7 @@ use crate::Showcase;
 pub enum Page {
     Player,
     Inbox,
+    Calendar,
     Buttons,
     Controls,
     Selection,
@@ -37,9 +39,10 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 12] = [
+    pub const ALL: [Page; 13] = [
         Page::Player,
         Page::Inbox,
+        Page::Calendar,
         Page::Buttons,
         Page::Controls,
         Page::Selection,
@@ -53,9 +56,10 @@ impl Page {
     ];
 
     /// Icon and title of every page, for the sidebar.
-    pub const NAVIGATION: [(Icon, &'static str); 12] = [
+    pub const NAVIGATION: [(Icon, &'static str); 13] = [
         (Icon::Music, "Player"),
         (Icon::Mail, "Inbox"),
+        (Icon::Calendar, "Calendar"),
         (Icon::Drop, "Buttons"),
         (Icon::Sliders, "Sliders & Switches"),
         (Icon::Layers, "Segments & Tabs"),
@@ -96,6 +100,7 @@ pub struct State {
     pub marks: Marks,
     player: player::State,
     pub inbox: inbox::State,
+    calendar: calendar::State,
     pub buttons: buttons::State,
     controls: controls::State,
     selection: selection::State,
@@ -116,6 +121,7 @@ impl Default for State {
             marks: Marks::default(),
             player: Default::default(),
             inbox: Default::default(),
+            calendar: Default::default(),
             buttons: Default::default(),
             controls: Default::default(),
             selection: Default::default(),
@@ -136,6 +142,7 @@ pub fn show(app: &mut Showcase, ctx: &mut Context, info: &FrameInfo, area: Rect)
     match app.page {
         Page::Player => player::show(&mut state.player, &mut state.marks, &app.covers, ctx, area),
         Page::Inbox => inbox::show(&mut state.inbox, &mut state.marks, ctx, area, app.phone),
+        Page::Calendar => calendar::show(&mut state.calendar, &mut state.marks, ctx, area),
         Page::Studio => studio::show(&mut state.studio, &mut app.appearance, ctx, info, area),
         page => scrolling_page(state, ctx, area, page),
     }
@@ -173,7 +180,7 @@ fn scrolling_page(state: &mut State, ctx: &mut Context, area: Rect, page: Page) 
                 Page::Windows => windows::show(&mut state.windows, marks, ui),
                 Page::Lists => lists::show(&mut state.lists, marks, ui),
                 Page::Settings => settings::show(&mut state.settings, ui),
-                Page::Player | Page::Inbox | Page::Studio => {}
+                Page::Player | Page::Inbox | Page::Calendar | Page::Studio => {}
             }
         });
     });
