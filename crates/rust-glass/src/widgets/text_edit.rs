@@ -208,7 +208,7 @@ impl Widget for TextEdit<'_> {
         let w = self.width.unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
         let mut r = ui.allocate_response_min(vec2(w, h), vec2(w.min(80.0), h), Sense::Drag);
         let id = r.id;
-        ui.ctx.focusable(id);
+        ui.focusable(id);
         let mut e: Edit = ui.ctx.get(id);
         let mut hist: History = ui.ctx.take(id.with("undo"));
         if hist.known.as_deref() != Some(self.text.as_str()) {
@@ -436,6 +436,7 @@ impl Widget for TextEdit<'_> {
         let origin = inner.min - off;
         let caret_on = r.focused && (composing.is_some() || ((now - e.blink) % 1.06) < 0.56);
         if r.focused {
+            ui.ctx.typing = Some(id);
             if r.held {
                 // Dragging past the edge scrolls a little every frame.
                 ui.ctx.request_repaint();

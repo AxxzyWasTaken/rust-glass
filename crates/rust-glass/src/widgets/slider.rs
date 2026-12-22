@@ -74,7 +74,7 @@ impl Widget for Slider<'_> {
         let w = self.width.unwrap_or_else(|| ui.available_width().clamp(80.0, 420.0));
         let h = (rest.y + 8.0 * k).max(ui.ctx.theme.control_height.min(32.0));
         let mut r = ui.allocate_response_min(vec2(w, h), vec2(w.min(80.0), h), Sense::Drag);
-        ui.ctx.focusable(r.id);
+        ui.focusable(r.id);
         let (lo, hi) = (*self.range.start(), *self.range.end());
         // A range may run from high to low; its start is on the left.
         let span = match hi - lo {
@@ -257,7 +257,7 @@ impl Widget for DragValue<'_> {
         let l = ui.layout_text(&text, &st);
         let size = vec2((l.size.x + 26.0).max(64.0), 30.0);
         let mut r = ui.allocate_response_min(size, size, Sense::Drag);
-        ui.ctx.focusable(r.id);
+        ui.focusable(r.id);
         if r.hovered || r.held {
             ui.ctx.cursor = Cursor::ResizeHorizontal;
         }
@@ -312,7 +312,15 @@ impl Widget for Stepper<'_> {
         let rr = Rect { min: vec2(mid, rect.min.y), max: rect.max };
         let a = ui.interact(id.with(0), l, Sense::Click);
         let b = ui.interact(id.with(1), rr, Sense::Click);
+        ui.focusable(id);
         let before = *self.value;
+        if res.focused {
+            // As on a slider: right and up count up.
+            let input = &mut ui.ctx.input;
+            let up = input.take_key(Key::Right) | input.take_key(Key::Up);
+            let down = input.take_key(Key::Left) | input.take_key(Key::Down);
+            *self.value = self.value.saturating_add(up as i32 - down as i32);
+        }
         if a.clicked || ui.ctx.access_requested(id, &Action::Decrement) {
             *self.value = self.value.saturating_sub(1);
         }
@@ -371,6 +379,7 @@ impl Widget for Stepper<'_> {
             color.fade(if can.1 { 1.0 } else { 0.3 }),
         );
         p.line(vec2(mid, rect.min.y + 8.0), vec2(mid, rect.max.y - 8.0), 1.0, sep);
+        ui.focus_ring(id, bar, Corner::Capsule);
         res
     }
 }

@@ -412,7 +412,7 @@ fn the_keyboard_stays_in_a_modal_and_returns_to_what_opened_it() {
     rig.idle(40, &mut ui);
     assert_eq!(opened.get(), 1);
     // The button that opened the alert is below it now.
-    rig.frame(&key(Key::Enter), &mut ui);
+    rig.frame(&key(Key::Space), &mut ui);
     assert_eq!((opened.get(), open.get()), (1, true));
     // Tab only meets the two buttons of the alert.
     for _ in 0..5 {
@@ -1566,6 +1566,184 @@ fn a_tooltip_waits_without_drawing_frames() {
     assert!(!rig.ctx.wants_repaint());
     let wait = rig.ctx.repaint_deadline().expect("it wakes up to show the tooltip") - rig.t;
     assert!(wait > 0.3 && wait < 0.46, "{wait}");
+}
+
+/// Presses `keys` one after the other, with time for what they open.
+fn press(rig: &mut Rig, keys: &[Key], ui: Draw) {
+    for &k in keys {
+        rig.frame(&[Event::Key(k)], ui);
+        rig.idle(30, ui);
+    }
+}
+
+#[test]
+fn a_combo_box_works_from_the_keyboard() {
+    let mut rig = Rig::new();
+    let picked = Cell::new(1);
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            let mut sel = picked.get();
+            ComboBox::new(&mut sel, &["Alpha", "Beta", "Gamma", "Golf"]).show(ui);
+            picked.set(sel);
+            let mut after = true;
+            ui.add(Toggle::new(&mut after));
+        })
+    };
+    rig.idle(2, &mut ui);
+    // It opens at the selected row.
+    press(&mut rig, &[Key::Tab, Key::Enter, Key::Down, Key::Enter], &mut ui);
+    assert_eq!(picked.get(), 2);
+    // An arrow opens it as well, and the last row leads on to the first.
+    press(&mut rig, &[Key::Down, Key::End, Key::Down, Key::Space], &mut ui);
+    assert_eq!(picked.get(), 0);
+    // Typing goes to a row, one letter again to the next with that letter.
+    press(&mut rig, &[Key::Enter], &mut ui);
+    rig.frame(&[Event::Text("g".into())], &mut ui);
+    rig.frame(&[Event::Text("g".into())], &mut ui);
+    press(&mut rig, &[Key::Enter], &mut ui);
+    assert_eq!(picked.get(), 3);
+    press(&mut rig, &[Key::Enter], &mut ui);
+    rig.frame(&[Event::Text("ga".into())], &mut ui);
+    press(&mut rig, &[Key::Enter], &mut ui);
+    assert_eq!(picked.get(), 2);
+    // Escape leaves the choice and gives the focus back to the button.
+    press(&mut rig, &[Key::Enter, Key::Up, Key::Escape, Key::Enter, Key::Up, Key::Enter], &mut ui);
+    assert_eq!(picked.get(), 1);
+}
+
+#[test]
+fn a_menu_opened_with_the_pointer_takes_the_arrow_keys() {
+    let mut rig = Rig::new();
+    let picked = Cell::new(9);
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            let mut pick = None;
+            let r = MenuButton::new("Menu").show(ui, |ui| {
+                pick = MenuPalette::new(&[(Icon::Star, "One"), (Icon::Heart, "Two")]).show(ui);
+                if ui.add(MenuItem::new("Three")).clicked() {
+                    pick = Some(2);
+                }
+            });
+            if let Some(i) = pick {
+                picked.set(i);
+                ui.ctx.set_popup(r.id, false);
+            }
+        })
+    };
+    rig.idle(2, &mut ui);
+    let button = vec2(70.0, 66.0);
+    rig.click(button, &mut ui);
+    rig.idle(40, &mut ui);
+    // The pointer rests on nothing: the first key goes to the first row.
+    rig.frame(&[Event::PointerMoved(vec2(700.0, 10.0))], &mut ui);
+    press(&mut rig, &[Key::Down, Key::Right, Key::Enter], &mut ui);
+    assert_eq!(picked.get(), 1);
+    rig.click(button, &mut ui);
+    rig.idle(40, &mut ui);
+    rig.frame(&[Event::PointerMoved(vec2(700.0, 10.0))], &mut ui);
+    press(&mut rig, &[Key::Down, Key::Down, Key::Enter], &mut ui);
+    assert_eq!(picked.get(), 2);
+}
+
+#[test]
+fn suggestions_leave_the_keyboard_to_the_text_field() {
+    let mut rig = Rig::new();
+    let text = std::cell::RefCell::new(String::new());
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            let id = Id::new("suggestions");
+            let r = ui.add(TextEdit::new(&mut text.borrow_mut()));
+            ui.ctx.set_popup(id, r.focused);
+            popup(ui.ctx, id, r.rect, 200.0, |ui| {
+                ui.add(MenuItem::new("Suggestion"));
+            });
+        })
+    };
+    rig.idle(2, &mut ui);
+    rig.frame(&[Event::Key(Key::Tab)], &mut ui);
+    for c in ["a", "b", "c"] {
+        rig.idle(5, &mut ui);
+        rig.frame(&[Event::Text(c.into())], &mut ui);
+    }
+    assert_eq!(*text.borrow(), "abc");
+}
+
+#[test]
+fn enter_presses_the_primary_button_of_an_alert() {
+    let mut rig = Rig::new();
+    let open = Cell::new(false);
+    let answers = std::cell::RefCell::new(Vec::new());
+    let mut ui = |ctx: &mut Context| {
+        let mut now = open.get();
+        page(ctx, |ui| now |= ui.button("Open").clicked());
+        answers.borrow_mut().extend(alert(ctx, Id::new("a"), &mut now, "T", "M", &["Cancel", "OK"]));
+        open.set(now);
+    };
+    rig.idle(2, &mut ui);
+    rig.frame(&[Event::Key(Key::Tab)], &mut ui);
+    rig.frame(&[Event::Key(Key::Enter)], &mut ui);
+    // The key that opened the alert, held on, does not answer it.
+    for _ in 0..30 {
+        rig.frame(&[Event::KeyRepeat(Key::Enter)], &mut ui);
+    }
+    assert!(open.get() && answers.borrow().is_empty());
+    press(&mut rig, &[Key::Enter], &mut ui);
+    assert_eq!(*answers.borrow(), [1]);
+    // With the focus on another button, Enter presses that one.
+    press(&mut rig, &[Key::Enter, Key::Tab], &mut ui);
+    let cancel = usize::from(rig.ctx.theme.button_order.layout(2).next() == Some(1));
+    press(&mut rig, &[Key::Enter], &mut ui);
+    assert_eq!(*answers.borrow(), [1, cancel]);
+}
+
+#[test]
+fn a_disabled_widget_is_out_of_reach_of_the_keyboard() {
+    let mut rig = Rig::new();
+    let on = Cell::new(true);
+    let (clicks, mut value, mut toggled) = (Cell::new(0), 0.5, false);
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            // It takes the focus first, and is disabled then.
+            ui.add_enabled(on.get(), |ui| {
+                clicks.set(clicks.get() + ui.button("Off").clicked() as u32);
+                ui.add(Slider::new(&mut value, 0.0..=1.0));
+                ui.add(Toggle::new(&mut toggled));
+            });
+        })
+    };
+    rig.idle(2, &mut ui);
+    press(&mut rig, &[Key::Tab], &mut ui);
+    on.set(false);
+    press(&mut rig, &[Key::Enter, Key::Tab, Key::Right, Key::Space, Key::Tab, Key::Space], &mut ui);
+    assert_eq!((clicks.get(), value, toggled), (0, 0.5, false));
+}
+
+#[test]
+fn every_part_of_a_control_is_in_reach_of_the_keyboard() {
+    let mut rig = Rig::new();
+    let (mut count, mut picked, open) = (5, None, Cell::new(true));
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            ui.add(Stepper::new(&mut count, 0..=10));
+            let items = [(Icon::Star, Color::RED), (Icon::Heart, Color::BLUE)];
+            picked = SplitButton::new(Icon::Plus, &items).show(ui).or(picked);
+        });
+        let mut now = open.get();
+        Window::new("W").pos(vec2(400.0, 100.0)).width(240.0).open(&mut now).show(ctx, |ui| {
+            ui.label("Body");
+        });
+        open.set(now);
+    };
+    rig.idle(30, &mut ui);
+    press(&mut rig, &[Key::Tab, Key::Up, Key::Up, Key::Down, Key::Tab, Key::Enter], &mut ui);
+    press(&mut rig, &[Key::Tab, Key::Tab, Key::Enter, Key::Tab], &mut ui);
+    for _ in 0..4 {
+        if open.get() {
+            press(&mut rig, &[Key::Enter, Key::Tab], &mut ui);
+        }
+    }
+    assert!(!open.get());
+    assert_eq!((count, picked), (6, Some(1)));
 }
 
 #[test]

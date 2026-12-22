@@ -40,7 +40,7 @@ impl<'a> Collapsing<'a> {
             ui.text_min_width(self.title, &TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Semibold));
         let rect = ui.allocate_min(vec2(w, 30.0), vec2(title + 30.0, 30.0));
         let r = ui.interact(id, rect, Sense::Click);
-        ui.ctx.focusable(id);
+        ui.focusable(id);
         if r.clicked {
             s.open = !s.open;
         }

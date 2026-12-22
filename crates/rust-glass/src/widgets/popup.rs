@@ -334,6 +334,11 @@ fn flow(
     let layer = ctx.layer(key, Order::Popup);
     if id.is_some() {
         ctx.interact(key.with("block"), shape, Rect::EVERYTHING, layer, Sense::Hover);
+        if open {
+            // A menu at a point was asked for by a secondary click, on a text
+            // field too, so it always takes the keyboard.
+            ctx.hold_focus_unless_typing(layer, takes_over);
+        }
     }
 
     // The corners turn from those of the control, at its size, into the
@@ -395,7 +400,7 @@ fn flow(
         ui.surface = a.surface();
         ui.spacing = 2.0;
         // A popup that is leaving shows its content but takes no input.
-        ui.enabled = id.is_some();
+        ui.enabled = open;
         f(&mut ui);
         used = vec2(width, ui.used().height() + 16.0);
     }

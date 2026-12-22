@@ -1,5 +1,6 @@
 //! Floating windows.
 
+use crate::accessibility::Role;
 use crate::animation::{Spring, Tuning};
 use crate::context::{Context, Id, Order, Sense};
 use crate::geometry::{Rect, Vec2, lerp, smoothstep, vec2};
@@ -123,6 +124,14 @@ impl<'a> Window<'a> {
         }
         for (cr, what) in spots {
             let res = ctx.interact(id.with(("btn", what)), cr, Rect::EVERYTHING, layer, Sense::Click);
+            ctx.focusable(res.id);
+            let (name, folded) = if what == 0 { ("Close", None) } else { ("Collapse", Some(s.folded)) };
+            if let Some(n) = ctx.access_node(res.id, Role::Button, cr, layer) {
+                n.label(name);
+                if let Some(folded) = folded {
+                    n.expanded(!folded);
+                }
+            }
             let gel = PressEffect::update(ctx, &res, 1.0);
             let mut p = ctx.painter(layer, Rect::EVERYTHING);
             p.opacity = op;
@@ -136,6 +145,11 @@ impl<'a> Window<'a> {
                 if res.clicked {
                     s.folded = !s.folded;
                 }
+            }
+            if ctx.shows_focus(res.id) {
+                let accent = ctx.theme.accent;
+                let mut p = ctx.painter(layer, Rect::EVERYTHING);
+                p.stroke(gel.rect.expand(3.5), Corner::Capsule, 2.5, accent.alpha(0.85));
             }
         }
         if s.fold.value < 0.995 {

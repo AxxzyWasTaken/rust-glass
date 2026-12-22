@@ -100,7 +100,7 @@ impl Widget for Segmented<'_> {
                 (ui.layout_text(label, &quiet.truncate(room)), ui.layout_text(label, &loud.truncate(room)))
             })
             .collect();
-        ui.ctx.focusable(r.id);
+        ui.focusable(r.id);
         let rect = r.rect;
         let mut x = rect.min.x;
         let cells: Vec<Rect> = widths

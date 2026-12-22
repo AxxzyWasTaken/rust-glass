@@ -308,8 +308,17 @@ pub struct Context {
     focus_list: Vec<(Id, usize)>,
     /// The layer of the last widget that asked for input.
     input_layer: usize,
-    /// The layer that keeps the keyboard focus, see [`Self::hold_focus`].
-    focus_held: Option<usize>,
+    /// The layer that keeps the keyboard focus, see [`Self::hold_focus`], and
+    /// whether it leaves it to a text field below that is being typed in.
+    focus_held: Option<(usize, bool)>,
+    /// The layer that held the focus when this frame began.
+    focus_top: Option<usize>,
+    /// The rows of the menus drawn in this frame.
+    menu_rows: Vec<MenuRow>,
+    /// What was typed to find a menu row, and when.
+    menu_typed: (String, f64),
+    /// The text field that has focus.
+    pub(crate) typing: Option<Id>,
     /// What had focus before a layer took hold of it.
     focus_before: Option<Id>,
     focus_seen: bool,
@@ -412,6 +421,10 @@ impl Context {
             focus_list: Vec::new(),
             input_layer: 0,
             focus_held: None,
+            focus_top: None,
+            menu_rows: Vec::new(),
+            menu_typed: (String::new(), 0.0),
+            typing: None,
             focus_before: None,
             focus_seen: false,
             reveal: None,
@@ -549,8 +562,11 @@ impl Context {
         if self.input.take_key(Key::Tab) {
             self.move_focus(if self.input.modifiers.shift { -1 } else { 1 });
         }
+        self.move_in_menu();
         self.focus_list.clear();
+        self.menu_rows.clear();
         self.focus_held = None;
+        self.typing = None;
         self.focus_seen = false;
 
         // The virtual light stays put, except for device tilt and a hint of
@@ -1123,16 +1139,105 @@ impl Context {
     /// so the keyboard reaches no more than the pointer does. What had focus
     /// before gets it back afterwards.
     pub(crate) fn hold_focus(&mut self, layer: usize) {
+        self.hold_focus_unless_typing(layer, false);
+    }
+
+    /// Like [`Self::hold_focus`]. With `unless_typing` a text field below
+    /// keeps the focus, so a list of suggestions can open while it is used.
+    pub(crate) fn hold_focus_unless_typing(&mut self, layer: usize, unless_typing: bool) {
         let above = |i: usize| (self.layers[i].order, self.layers[i].z, i);
-        if self.focus_held.is_none_or(|held| above(layer) > above(held)) {
-            self.focus_held = Some(layer);
+        if self.focus_held.is_none_or(|held| above(layer) > above(held.0)) {
+            self.focus_held = Some((layer, unless_typing));
+        }
+    }
+
+    /// Whether `layer` holds the keyboard, and did already before this frame,
+    /// so a key pressed now is meant for it.
+    pub(crate) fn holds_focus(&self, layer: usize) -> bool {
+        self.focus_top == Some(layer)
+    }
+
+    /// Whether any widget has focus.
+    pub(crate) fn has_focus(&self) -> bool {
+        self.focus.is_some()
+    }
+
+    /// Makes the widget `id` a row of the menu it is in: the arrow keys, Home
+    /// and End move between the rows, and typing goes to the row whose
+    /// `label` starts with what is typed. `selected` marks the row a menu
+    /// opened from the keyboard starts at.
+    pub(crate) fn menu_row(&mut self, id: Id, rect: Rect, label: &str, selected: bool) {
+        self.focusable(id);
+        if self.hidden == 0 {
+            let label = label.to_lowercase();
+            self.menu_rows.push(MenuRow { id, layer: self.input_layer, rect, label, selected });
+        }
+    }
+
+    /// Moves the focus between the rows of the menu that holds the keyboard.
+    fn move_in_menu(&mut self) {
+        let Some(top) = self.focus_top else { return };
+        let mut rows = std::mem::take(&mut self.menu_rows);
+        rows.retain(|r| r.layer == top);
+        let at = self.focus.or(self.hovered).and_then(|f| rows.iter().position(|r| r.id == f));
+        // Keys belong to what has the focus, such as a text field in a popup.
+        if rows.is_empty() || (self.focus.is_some() && at.is_none()) {
+            return;
+        }
+        let start = || rows.iter().position(|r| r.selected);
+        let mut next = None;
+        for (key, dir) in [(Key::Down, 1), (Key::Up, -1)] {
+            if self.input.take_key(key) {
+                next = Some(match at {
+                    Some(i) => line_step(&rows, i, dir),
+                    None => start().unwrap_or(if dir > 0 { 0 } else { rows.len() - 1 }),
+                });
+            }
+        }
+        for (key, dir) in [(Key::Right, 1), (Key::Left, -1)] {
+            if let Some(i) = at
+                && self.input.take_key(key)
+            {
+                let beside = i.checked_add_signed(dir).filter(|&j| j < rows.len());
+                next = beside.filter(|&j| same_line(&rows[i].rect, &rows[j].rect)).or(next);
+            }
+        }
+        if self.input.take_key(Key::Home) {
+            next = Some(0);
+        }
+        if self.input.take_key(Key::End) {
+            next = Some(rows.len() - 1);
+        }
+        let typed: String = self.input.text.chars().filter(|c| !c.is_control() && *c != ' ').collect();
+        if !typed.is_empty() {
+            self.input.text.clear();
+            if self.time - self.menu_typed.1 > TYPE_AHEAD {
+                self.menu_typed.0.clear();
+            }
+            self.menu_typed.0.push_str(&typed.to_lowercase());
+            self.menu_typed.1 = self.time;
+            next = find_row(&rows, at, &self.menu_typed.0).or(next);
+        }
+        if let Some(i) = next {
+            self.focus = Some(rows[i].id);
+            self.focus_by_key = true;
+            self.reveal = Some((rows[i].id, 3));
+            self.repaint = true;
         }
     }
 
     /// Applies [`Self::hold_focus`] of the last frame: leaves only the widgets
     /// in reach, and moves the focus off a widget below them or back to it.
     fn settle_focus(&mut self) {
-        let Some(held) = self.focus_held else {
+        let above = |i: usize| (self.layers[i].order, self.layers[i].z, i);
+        let typing_below = |held: usize| {
+            self.focus.is_some()
+                && self.focus == self.typing
+                && self.focus_list.iter().any(|&(id, l)| Some(id) == self.focus && above(l) < above(held))
+        };
+        let held = self.focus_held.filter(|&(held, unless)| !(unless && typing_below(held)));
+        self.focus_top = held.map(|h| h.0);
+        let Some(held) = self.focus_top else {
             if let Some(before) = self.focus_before.take()
                 && self.focus.is_none()
                 && !self.input.pressed
@@ -1141,13 +1246,17 @@ impl Context {
             }
             return;
         };
-        let above = |i: usize| (self.layers[i].order, self.layers[i].z, i);
         let floor = above(held);
         if let Some(focus) = self.focus
             && self.focus_list.iter().any(|&(id, layer)| id == focus && above(layer) < floor)
         {
             self.focus_before.get_or_insert(focus);
-            self.focus = None;
+            // A menu opened from the keyboard starts at its selected row, or
+            // at the first.
+            let mut rows = self.menu_rows.iter().filter(|r| r.layer == held && self.focus_by_key);
+            let first = rows.clone().next();
+            self.focus = rows.find(|r| r.selected).or(first).map(|r| r.id);
+            self.reveal = self.focus.map(|id| (id, 3));
         }
         self.focus_list.retain(|&(_, layer)| above(layer) >= floor);
     }
@@ -1332,6 +1441,11 @@ impl Context {
     /// Returns `true` if a screen reader asked for `action` on `id` this frame.
     pub fn access_requested(&self, id: Id, action: &Action) -> bool {
         self.access.requests.iter().any(|(i, x)| *i == id && x == action)
+    }
+
+    /// Forgets what a screen reader asked of `id`, a disabled widget.
+    pub(crate) fn drop_access_requests(&mut self, id: Id) {
+        self.access.requests.retain(|r| r.0 != id);
     }
 
     /// Returns the text a screen reader wants to put into the field `id`.
@@ -1657,6 +1771,52 @@ impl Adapt {
     fn frame_young(&self, frame: u64) -> bool {
         self.used + 4 >= frame
     }
+}
+
+/// A row of a menu, see [`Context::menu_row`].
+struct MenuRow {
+    id: Id,
+    layer: usize,
+    rect: Rect,
+    /// In lowercase.
+    label: String,
+    selected: bool,
+}
+
+/// Seconds after which typing in a menu starts a new word.
+const TYPE_AHEAD: f64 = 1.0;
+
+/// Whether two menu rows are side by side, as those of a palette are.
+fn same_line(a: &Rect, b: &Rect) -> bool {
+    a.min.y < b.center().y && b.center().y < a.max.y
+}
+
+/// The row above or below row `at`, on to the other end after the last. Of
+/// rows side by side it is the one closest to the column of `at`.
+fn line_step(rows: &[MenuRow], at: usize, dir: isize) -> usize {
+    let n = rows.len() as isize;
+    let from = &rows[at].rect;
+    let other = |i: isize| (at as isize + dir * i).rem_euclid(n) as usize;
+    let Some(line) = (1..n).map(other).find(|&i| !same_line(from, &rows[i].rect)) else { return at };
+    let off = |i: usize| (rows[i].rect.center().x - from.center().x).abs();
+    (0..rows.len())
+        .filter(|&i| same_line(&rows[line].rect, &rows[i].rect))
+        .min_by(|&a, &b| off(a).total_cmp(&off(b)))
+        .unwrap_or(line)
+}
+
+/// The row whose label starts with `typed`. One letter, typed once or again
+/// and again, goes through the rows that start with it.
+fn find_row(rows: &[MenuRow], at: Option<usize>, typed: &str) -> Option<usize> {
+    let first = typed.chars().next()?;
+    let one = typed.chars().all(|c| c == first);
+    let whole = |i: &usize| rows[*i].label.starts_with(typed);
+    let n = rows.len();
+    let from = at.unwrap_or(n - 1);
+    if !one {
+        return (0..n).map(|i| (at.unwrap_or(0) + i) % n).find(whole);
+    }
+    (1..=n).map(|i| (from + i) % n).find(|&i| rows[i].label.starts_with(first))
 }
 
 #[cfg(test)]

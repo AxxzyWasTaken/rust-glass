@@ -102,8 +102,8 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] The album and `Context::morph` could squeeze and stretch with their change of speed like thumbs
 
 ### Keyboard
-- [ ] Arrow keys, Home, End and type to select in menus and combo boxes, with focus on the first item when a menu opens from the keyboard
-- [ ] Default button in alerts that Enter presses
+- [x] Arrow keys, Home, End and type to select in menus and combo boxes, with focus on the first item when a menu opens from the keyboard
+- [x] Default button in alerts that Enter presses
 
 ### Look
 - [x] Soft bright lip along the top of the held tab selection over white (2026-12-21)

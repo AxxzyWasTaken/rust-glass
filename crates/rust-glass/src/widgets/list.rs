@@ -41,7 +41,7 @@ pub fn nav_list(ui: &mut Ui, selected: &mut usize, items: &[(Icon, &str)]) -> bo
         // The icon, the label and the room around them.
         let text = ui.text_min_width(label, &TextStyle::new(ui.ctx.theme.body_size));
         let r = ui.allocate_response_min(vec2(w, h), vec2(text + 52.0, h), Sense::Press);
-        ui.ctx.focusable(r.id);
+        ui.focusable(r.id);
         if r.clicked {
             *selected = i;
         }

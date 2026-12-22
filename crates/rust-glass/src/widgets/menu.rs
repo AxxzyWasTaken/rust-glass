@@ -68,7 +68,7 @@ impl Widget for MenuItem<'_> {
         let shortcut = ui.text_min_width(self.shortcut, &TextStyle::new(ui.ctx.theme.caption_size));
         let least = vec2(label + shortcut + 64.0, 36.0);
         let mut r = ui.allocate_response_min(vec2(w, 36.0), least, Sense::Click);
-        ui.ctx.focusable(r.id);
+        ui.menu_row(r.id, r.rect, self.label, self.checked);
         if let Some(n) = ui.access(r.id, Role::MenuItem, r.rect) {
             n.label(self.label);
             if self.checked {
@@ -76,7 +76,8 @@ impl Widget for MenuItem<'_> {
             }
         }
         // Press on the menu button, slide, release on an item.
-        if r.rect.contains(ui.ctx.pointer_or(vec2(-1.0, -1.0)))
+        if ui.enabled
+            && r.rect.contains(ui.ctx.pointer_or(vec2(-1.0, -1.0)))
             && ui.ctx.input.released
             && ui.ctx.input.press_origin != ui.ctx.pointer_or(Vec2::ZERO)
             && ui.opacity > 0.6
@@ -171,7 +172,12 @@ impl<'a> MenuButton<'a> {
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
         }
-        if r.clicked && !ui.ctx.popup_open(r.id) {
+        // The arrow keys open it too, as on a pop-up button of macOS.
+        let arrow = r.focused && {
+            let input = &mut ui.ctx.input;
+            input.take_key(Key::Down) | input.take_key(Key::Up)
+        };
+        if (r.clicked || arrow) && !ui.ctx.popup_open(r.id) {
             ui.ctx.set_popup(r.id, true);
         }
         let open = ui.ctx.popup_open(r.id);
@@ -588,7 +594,7 @@ impl<'a> MenuPalette<'a> {
                 Rect::from_min_size(vec2(row.min.x + cell * i as f32, row.min.y), vec2(cell, row.height()));
             let id = ui.make_id(("palette", i));
             let resp = ui.interact(id, r, Sense::Click);
-            ui.ctx.focusable(id);
+            ui.menu_row(id, r, caption, false);
             if let Some(n) = ui.access(id, Role::MenuItem, r) {
                 n.label(*caption);
             }

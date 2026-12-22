@@ -33,7 +33,7 @@ impl Widget for Checkbox<'_> {
             vec2(b + 9.0 + l.size.x, 28.0),
             Sense::Click,
         );
-        ui.ctx.focusable(r.id);
+        ui.focusable(r.id);
         if r.clicked {
             *self.on = !*self.on;
             r.changed = true;
@@ -121,7 +121,7 @@ impl Widget for Radio<'_> {
             vec2(b + 9.0 + l.size.x, 28.0),
             Sense::Click,
         );
-        ui.ctx.focusable(r.id);
+        ui.focusable(r.id);
         if let Some(n) = ui.access(r.id, Role::RadioButton, r.rect) {
             n.label(self.label).toggled(self.selected);
         }

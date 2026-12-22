@@ -982,6 +982,8 @@ The state of widgets that are not drawn is kept for five minutes and 1200 frames
 
 Tab and Shift+Tab move the focus, and scroll areas scroll to show the focused widget. Space and Enter press, arrow keys move sliders, segments and tabs.
 
+Up or Down opens a focused menu button. In a menu, a combo box or a confirmation, the arrow keys, Home and End move between the rows, and typing goes to the row that starts with it. The focus stays in the popup and returns to its button when it closes. In an alert, Enter presses the primary button.
+
 ```rust
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
@@ -1007,7 +1009,7 @@ fn quit(ctx: &mut Context) {
 }
 ```
 
-`take_key` consumes the press, so a widget drawn later does not see it. `ctx.input` also has the pointer position, buttons, scroll and typed text.
+`take_key` consumes the press, so a widget drawn later does not see it. A held key repeats; `key_once` is for actions that should happen once per press. `ctx.input` also has the pointer position, buttons, scroll and typed text.
 
 Text fields undo with Ctrl+Z and redo with Ctrl+Shift+Z or Ctrl+Y (Command on macOS). Typing undoes a word at a time, while paste, cut and deleting a selection are steps of their own. When the app changes the text itself, the history of that field starts over.
 

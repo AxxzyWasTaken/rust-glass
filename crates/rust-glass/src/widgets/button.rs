@@ -189,9 +189,7 @@ impl Widget for Button<'_> {
                 n.selected(true);
             }
         }
-        if ui.enabled {
-            ui.ctx.focusable(id);
-        }
+        ui.focusable(id);
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
         }
@@ -294,7 +292,7 @@ impl<'a> ButtonGroup<'a> {
             if let Some(n) = ui.access(res.id, Role::Button, r) {
                 n.label(item.1);
             }
-            ui.ctx.focusable(res.id);
+            ui.focusable(res.id);
             if res.clicked {
                 clicked = Some(i);
             }
@@ -321,6 +319,9 @@ impl<'a> ButtonGroup<'a> {
         for (i, (g, r)) in gels.iter().enumerate() {
             p.fill(r.shrink(4.0), Corner::Capsule, hl.fade(g.hover * 0.8));
             p.icon(g.rect.center(), 18.0 * g.scale, self.items[i].0, color);
+        }
+        for (i, (_, r)) in gels.iter().enumerate() {
+            ui.focus_ring(id.with(i), r.shrink(4.0), Corner::Capsule);
         }
         clicked
     }
@@ -350,6 +351,7 @@ impl<'a> SplitButton<'a> {
         let mut open: bool = ui.ctx.get(id);
         let home = Rect::from_min_size(rect.min, Vec2::splat(d));
         let main = ui.interact(id.with("main"), home, Sense::Click);
+        ui.focusable(main.id);
         if main.clicked {
             open = !open;
         }
@@ -376,18 +378,24 @@ impl<'a> SplitButton<'a> {
             let r = Rect::from_center_size(vec2(x + d * 0.5, home.center().y), Vec2::splat(size));
             let hit = if open { r } else { Rect::NOTHING };
             let res = ui.interact(id.with(("item", i)), hit, if open { Sense::Click } else { Sense::Hover });
-            if open && let Some(n) = ui.access(res.id, Role::Button, r) {
-                n.label(item.0.name());
+            if open {
+                ui.focusable(res.id);
+                if let Some(n) = ui.access(res.id, Role::Button, r) {
+                    n.label(item.0.name());
+                }
             }
             let g = PressEffect::update(ui.ctx, &Response { rect: r, ..res }, if open { 1.0 } else { 0.0 });
             if res.clicked {
                 clicked = Some(i);
                 ui.ctx.set(id, false);
+                if ui.ctx.shows_focus(res.id) {
+                    ui.ctx.set_focus(Some(main.id));
+                }
             }
             shapes.push(
                 GlassShape::new(g.rect, Corner::Capsule).tint(Some(item.1.alpha(0.62 * t.clamp(0.0, 1.0)))),
             );
-            faces.push((g, item.0, t));
+            faces.push((g, item.0, t, res.id));
         }
         // The pull between drops exists only while they are in motion: none
         // while they sit inside the main one, none once they have parted.
@@ -414,9 +422,13 @@ impl<'a> SplitButton<'a> {
         } else {
             p.icon(c, 22.0 * gel.scale, self.icon, color);
         }
-        for (g, icon, t) in &faces {
+        for (g, icon, t, _) in &faces {
             let k = ((t - 0.35) / 0.5).clamp(0.0, 1.0);
             p.icon(g.rect.center(), 22.0 * g.scale * (0.6 + 0.4 * k), *icon, Color::white(k));
+        }
+        ui.focus_ring(main.id, gel.rect, Corner::Capsule);
+        for (g, .., id) in &faces {
+            ui.focus_ring(*id, g.rect, Corner::Capsule);
         }
         clicked
     }
@@ -449,7 +461,7 @@ impl Ui<'_> {
         if r.hovered {
             self.ctx.cursor = Cursor::Pointer;
         }
-        self.ctx.focusable(r.id);
+        self.focusable(r.id);
         let mut p = self.painter();
         p.text(r.rect.min, &l, c);
         let y = r.rect.max.y - 1.0;

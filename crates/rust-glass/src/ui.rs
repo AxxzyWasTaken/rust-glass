@@ -542,9 +542,27 @@ impl<'a> Ui<'a> {
         if !self.enabled {
             let mut res = self.ctx.interact(id, rect, self.clip, self.layer, Sense::Hover);
             res.hovered = false;
+            res.focused = false;
+            self.ctx.drop_access_requests(id);
             return res;
         }
         self.ctx.interact(id, rect, self.clip, self.layer, sense)
+    }
+
+    /// Lets `id` take the keyboard focus with Tab, unless this `Ui` is
+    /// disabled. Call it every frame the widget is visible.
+    pub fn focusable(&mut self, id: Id) {
+        if self.enabled {
+            self.ctx.focusable(id);
+        }
+    }
+
+    /// Lets the arrow keys and typing reach `id`, a row of a menu, see
+    /// [`Context::menu_row`].
+    pub(crate) fn menu_row(&mut self, id: Id, rect: Rect, label: &str, selected: bool) {
+        if self.enabled {
+            self.ctx.menu_row(id, rect, label, selected);
+        }
     }
 
     /// Registers `rect` as a scroll area for the wheel on the axes `x` and `y`

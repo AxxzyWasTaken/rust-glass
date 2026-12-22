@@ -17,7 +17,9 @@ pub use crate::widgets::sheet::sheet;
 ///
 /// List the buttons from the cancel button to the primary one. The alert lays
 /// them out in the [`Theme::button_order`](crate::Theme::button_order) of the
-/// platform, and the index always points into `buttons`.
+/// platform, and the index always points into `buttons`. Enter presses the
+/// primary button while no other has the keyboard focus, and Escape closes
+/// the alert without an answer.
 pub fn alert(
     ctx: &mut Context,
     id: Id,
@@ -47,6 +49,15 @@ pub fn alert(
                 }
             }
         });
+        let layer = ui.layer;
+        if out.is_none()
+            && !buttons.is_empty()
+            && ui.ctx.holds_focus(layer)
+            && !ui.ctx.has_focus()
+            && ui.ctx.input.key_once(Key::Enter)
+        {
+            out = Some(buttons.len() - 1);
+        }
     });
     if out.is_some() {
         *open = false;
@@ -202,7 +213,7 @@ impl Widget for ActionButton<'_, '_> {
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Semibold);
         let least = vec2(ui.text_min_width(action.label, &st) + 32.0, 45.0);
         let r = ui.allocate_response_min(vec2(width, 45.0), least, Sense::Click);
-        ui.ctx.focusable(r.id);
+        ui.menu_row(r.id, r.rect, action.label, false);
         if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
             n.label(action.label);
         }
