@@ -269,6 +269,8 @@ Most widgets get their identity from their position in the layout. If widgets co
 
 `ScrollArea::new()` scrolls vertically, `ScrollArea::horizontal()` sideways and `ScrollArea::both()` on two axes. An area fills the remaining height unless you call `.height(h)`. Two scroll areas in one `Ui` need different ids.
 
+The wheel, a touchpad and a finger on a touch screen all scroll. With `.refresh(&mut refreshing)` a finger can pull the content down to check for something new: `refreshing` turns `true`, a spinner shows, and the content goes back up when you set it to `false`. Offer a key or a button as well, since a mouse cannot pull.
+
 ```rust
 use rust_glass::prelude::*;
 

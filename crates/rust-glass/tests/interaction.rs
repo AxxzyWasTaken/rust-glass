@@ -1994,6 +1994,74 @@ fn a_group_cut_off_by_a_narrow_bar_goes_into_the_overflow_menu() {
 }
 
 #[test]
+fn a_finger_scrolls_throws_and_refreshes() {
+    type Run<'a> = dyn FnMut(&mut Rig, &[Event], usize, bool) -> (f32, u32, bool) + 'a;
+    let mut rig = Rig::new();
+    let (mut clicks, mut top, mut refreshing) = (0, 0.0, false);
+    let mut run = |rig: &mut Rig, events: &[Event], frames: usize, done: bool| {
+        let mut ui = |ctx: &mut Context| {
+            page(ctx, |ui| {
+                refreshing &= !done;
+                ui.spacing = 0.0;
+                ScrollArea::new().refresh(&mut refreshing).show(ui, |ui| {
+                    top = 50.0 - ui.cursor.y;
+                    for i in 0..40 {
+                        let rect = ui.allocate(vec2(500.0, 50.0));
+                        clicks += ui.interact(ui.id.with(i), rect, Sense::Click).clicked() as u32;
+                    }
+                });
+            })
+        };
+        rig.frame(events, &mut ui);
+        rig.idle(frames, &mut ui);
+        (top, clicks, refreshing)
+    };
+    let at = |y: f32| Event::PointerMoved(vec2(300.0, y));
+    run(&mut rig, &[], 3, false);
+
+    // A mouse drags nothing.
+    run(&mut rig, &[at(400.0), Event::PointerDown], 1, false);
+    run(&mut rig, &[at(300.0)], 1, false);
+    assert_eq!(run(&mut rig, &[Event::PointerUp], 5, false).0, 0.0);
+
+    // A finger does, without a click, and a throw goes on.
+    run(&mut rig, &[at(400.0), Event::TouchDown], 1, false);
+    run(&mut rig, &[at(390.0)], 0, false);
+    let start = run(&mut rig, &[at(380.0)], 0, false).0;
+    let held = run(&mut rig, &[at(330.0)], 0, false).0;
+    assert!((held - start - 50.0).abs() < 1.0, "follows the finger: {start} to {held}");
+    let after = run(&mut rig, &[Event::PointerUp], 60, false);
+    assert!(after.0 > held + 100.0, "glides on: {held} to {}", after.0);
+    assert_eq!(after.1, 0, "a drag is no click");
+
+    // A press stops the glide, and picks nothing either.
+    let stopped = run(&mut rig, &[Event::TouchDown], 0, false).0;
+    let rest = run(&mut rig, &[Event::PointerUp], 30, false);
+    assert!((rest.0 - stopped).abs() < 4.0 && rest.1 == 0, "{stopped} to {}", rest.0);
+
+    // Back to the top and pulled past it.
+    let pull = |rig: &mut Rig, run: &mut Run, to: f32| {
+        run(rig, &[at(100.0), Event::TouchDown], 1, false);
+        for i in 1..=20 {
+            run(rig, &[at(100.0 + (to - 100.0) * i as f32 / 20.0)], 0, false);
+        }
+        run(rig, &[], 10, false)
+    };
+    for _ in 0..4 {
+        pull(&mut rig, &mut run, 500.0);
+        run(&mut rig, &[Event::PointerUp], 90, true);
+    }
+    let short = pull(&mut rig, &mut run, 200.0);
+    assert!(short.0 < -30.0 && !short.2, "gives and waits: {}", short.0);
+    assert_eq!(run(&mut rig, &[Event::PointerUp], 90, false).0, 0.0);
+    let long = pull(&mut rig, &mut run, 500.0);
+    assert!(long.2, "refreshes at {}", long.0);
+    // It stays down until the app is done.
+    assert_eq!(run(&mut rig, &[Event::PointerUp], 120, false), (-60.0, 0, true));
+    assert_eq!(run(&mut rig, &[], 30, true), (0.0, 0, false));
+}
+
+#[test]
 fn page_dots_step_and_follow_a_drag() {
     let mut rig = Rig::new();
     let (mut page, mut dots) = (0, Rect::default());

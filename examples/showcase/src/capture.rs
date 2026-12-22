@@ -780,6 +780,24 @@ pub fn phone(dir: &str) -> Result<(), String> {
             rig.save(&format!("{dir}/inbox-{name}-{offset:03}.png"))?;
         }
     }
+    // The list pulled down until it checks for mail, held, and let go.
+    rig.app.appearance = 1;
+    rig.app.pages.inbox.jump = Some(0.0);
+    rig.settle(1.0);
+    let folder = format!("{dir}/pull-light");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let finger = |i: usize| Event::PointerMoved(vec2(200.0, 240.0 + 7.0 * i.min(70) as f32));
+    rig.step(&[finger(0), Event::TouchDown]);
+    let mut tops = String::new();
+    for i in 1..240 {
+        rig.step(&[if i == 110 { Event::PointerUp } else { finger(i.min(109)) }]);
+        tops += &format!("{i} {:.1}\n", rig.rect("inbox large title").min.y);
+        if i % 3 == 0 {
+            rig.save(&format!("{folder}/{i:03}.png"))?;
+        }
+    }
+    std::fs::write(format!("{folder}/tops.txt"), tops).map_err(|e| e.to_string())?;
+
     // New Message grows out of the compose button and flows back into it,
     // frame by frame, to lay over the recording of Mail.
     let folder = format!("{dir}/compose-light");

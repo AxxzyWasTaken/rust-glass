@@ -6,7 +6,7 @@ use crate::accessibility::Role;
 use crate::animation::Tuning;
 use crate::color::Color;
 use crate::context::{Response, Sense};
-use crate::geometry::{Rect, Vec2, vec2};
+use crate::geometry::{Rect, Vec2, lerp, vec2};
 use crate::material::Corner;
 use crate::text::{TextStyle, Weight};
 use crate::ui::{Ui, Widget};
@@ -199,25 +199,37 @@ impl Spinner {
 impl Widget for Spinner {
     fn ui(self, ui: &mut Ui) -> Response {
         let r = ui.allocate_response_min(Vec2::splat(self.size), Vec2::splat(self.size), Sense::Hover);
-        let t = ui.ctx.time as f32;
-        let c = ui.surface.text_color();
-        let n = 8;
-        let head = (t * 1.1).fract() * n as f32;
-        let mut p = ui.painter();
-        for i in 0..n {
-            let a = i as f32 / n as f32 * TAU - TAU / 4.0;
-            let dir = vec2(a.cos(), a.sin());
-            let age = (head - i as f32).rem_euclid(n as f32) / n as f32;
-            let k = self.size * 0.5;
-            p.line(
-                r.rect.center() + dir * k * 0.46,
-                r.rect.center() + dir * k * 0.86,
-                self.size * 0.10,
-                c.alpha(0.12 + 0.62 * (1.0 - age).powf(1.8)),
-            );
-        }
+        let t = ui.ctx.time;
+        petals(ui, r.rect.center(), self.size, 0.0, |i| turning(t, i));
         ui.ctx.request_repaint();
         r
+    }
+}
+
+/// Petals of a spinner.
+pub(crate) const PETALS: usize = 8;
+
+/// Strength of petal `i` of a turning spinner. It moves on in steps, eight in
+/// 1.07 seconds, as on iOS 27.
+pub(crate) fn turning(time: f64, i: usize) -> f32 {
+    let head = (time * PETALS as f64 / 1.07) as i64;
+    let age = (head - i as i64).rem_euclid(PETALS as i64) as f32 / (PETALS - 1) as f32;
+    lerp(0.37, 0.05, age)
+}
+
+/// Draws the petals of a spinner, turned by `turn` radians. The first one is
+/// at the top.
+pub(crate) fn petals(ui: &mut Ui, center: Vec2, size: f32, turn: f32, ink: impl Fn(usize) -> f32) {
+    let color = ui.surface.text_color();
+    let k = size * 0.5;
+    let mut p = ui.painter();
+    for i in 0..PETALS {
+        let alpha = ink(i);
+        if alpha > 0.004 {
+            let a = i as f32 / PETALS as f32 * TAU - TAU / 4.0 + turn;
+            let dir = vec2(a.cos(), a.sin());
+            p.line(center + dir * k * 0.46, center + dir * k * 0.88, size * 0.12, color.alpha(alpha));
+        }
     }
 }
 

@@ -3,6 +3,7 @@
 //! window, or a phone sized screen with the Phone button. Laid out like iOS 27
 //! Mail, so `--phone` renders can be laid over recordings of it.
 
+use rust_glass::input::Key;
 use rust_glass::prelude::*;
 use rust_glass::widgets::scroll::set_scroll_offset;
 
@@ -38,6 +39,11 @@ pub struct State {
     unread: Unread,
     /// Messages with a flag.
     flagged: u16,
+    /// The inbox is being checked for new mail, until the time after it.
+    refreshing: bool,
+    checked_at: f64,
+    /// It was checked at least once.
+    checked: bool,
     /// The Filters sheet is open.
     pub filtering: bool,
     /// Only unread messages are listed.
@@ -183,6 +189,9 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
     let dark = ctx.theme.dark;
     let background = if dark { Color::BLACK } else { Color::WHITE };
     let mut large_title = Rect::NOTHING;
+    // There is no server to ask, so a check takes a moment and finds nothing.
+    let mut refreshing = state.refreshing;
+    let subtitle = if state.checked { "All Inboxes · Updated Just Now" } else { "All Inboxes · 4 Unread" };
     region(ctx, "inbox", area, |ui| {
         ui.painter().fill(screen, corner, background);
         ui.mask = ui.painter().add_mask(screen, corner, false, Default::default());
@@ -192,10 +201,11 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
                 set_scroll_offset(ui, "inbox", vec2(0.0, y));
             }
             // Content starts below the bar buttons and ends above the toolbar.
-            ScrollArea::new().id("inbox").insets(top_inset + 44.0, 28.0 + 48.0 + 16.0).show(ui, |ui| {
+            let list = ScrollArea::new().id("inbox").insets(top_inset + 44.0, 28.0 + 48.0 + 16.0);
+            list.refresh(&mut refreshing).show(ui, |ui| {
                 ui.spacing = 0.0;
                 ui.padded(vec2(16.0, 0.0), |ui| {
-                    large_title = ui.add(LargeTitle::new("Inbox").subtitle("All Inboxes · 4 Unread")).rect;
+                    large_title = ui.add(LargeTitle::new("Inbox").subtitle(subtitle)).rect;
                 });
                 // While searching, only the messages that match, and none
                 // before anything is typed, as in Mail.
@@ -239,6 +249,18 @@ pub fn show(state: &mut State, marks: &mut Marks, ctx: &mut Context, area: Rect,
             });
         });
     });
+    // The mouse cannot pull, so there is a key as well.
+    refreshing |= ctx.input.modifiers.command && ctx.input.take_key(Key::Char('r'));
+    if refreshing && !state.refreshing {
+        state.checked_at = ctx.time + 1.6;
+    } else if refreshing && ctx.time >= state.checked_at {
+        refreshing = false;
+        state.checked = true;
+    }
+    if refreshing {
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+    }
+    state.refreshing = refreshing;
     marks.set("inbox large title", large_title);
 
     let bar = NavigationBar::new("inbox")

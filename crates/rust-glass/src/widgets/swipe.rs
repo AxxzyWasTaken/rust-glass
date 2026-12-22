@@ -227,7 +227,7 @@ impl<'a, K: Hash> SwipeActions<'a, K> {
         let mut s = state.unwrap_or_default();
         let layer = ui.layer;
         let enabled = ui.enabled && !(self.leading.is_empty() && self.trailing.is_empty());
-        let started = enabled && s.grab.is_none() && ui.ctx.take_swipe(id, rect, layer);
+        let started = enabled && s.grab.is_none() && ui.ctx.take_drag(id, rect, layer, 0);
         let r = ui.interact(id, rect, Sense::Click);
         let wheel = if enabled { self.wheel(ui, id, rect) } else { 0.0 };
         if state.is_none() && !started && wheel == 0.0 {

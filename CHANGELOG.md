@@ -5,6 +5,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- A finger drags scroll areas: content follows it, glides on after the release and gives at the ends, with the bounce of iOS 27. A press stops a glide without a click.
+- `ScrollArea::refresh` checks for new content when the list is pulled down, as in iOS 27 Mail: the petals of the spinner appear with the pull, the list stays down while the refresh runs, and the large title moves along.
 - `PageDots` shows which of several pages is open, on glass, with the size, springs and light of iOS 27 Weather. A click steps, a drag runs through the pages, and the first page can show an icon.
 - `SwipeActions` puts actions behind a row, with the look and motion of iOS 27 Mail: buttons grow as a drag or a touchpad uncovers them, a long swipe picks the one at the edge, and the rows below close over a deleted one. The Inbox page of the showcase uses it.
 - `Icon::Flag`, `Icon::Clock` and `Icon::Location`.
@@ -90,6 +92,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- `Spinner` turns in steps with the shades of iOS 27.
 - A press lights glass like an exposure, as on iOS 27: colors behind it get brighter and richer instead of milky, up to 2.7 times at the pointer, and less on wide glass. It fades out a little faster.
 - Check marks lead the rows of a menu, separators in menus start at the labels, and check marks and chevrons are bolder, as on iOS 27.
 - Breaking: glass is light or dark with the theme over any backdrop, as on iOS 27. `Theme::adaptive`, which switches small glass with what is behind it, is an option and off by default. `Glass::darkness` is an `Option`, and `None` follows `Theme::dark`, so glass an app draws itself is dark in a dark theme.

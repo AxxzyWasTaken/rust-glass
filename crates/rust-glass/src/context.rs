@@ -302,6 +302,8 @@ pub struct Context {
     pub(crate) hovered: Option<Id>,
     scroll_target: [Option<Id>; 2],
     pub(crate) active: Option<Id>,
+    /// What the current press went down on.
+    press_hit: Option<Hit>,
     /// When the press held now turns into a long press.
     long_press_at: Option<f64>,
     pub(crate) focus: Option<Id>,
@@ -417,6 +419,7 @@ impl Context {
             hovered: None,
             scroll_target: [None; 2],
             active: None,
+            press_hit: None,
             long_press_at: None,
             focus: None,
             focus_by_key: false,
@@ -537,6 +540,9 @@ impl Context {
                     self.scroll_target[axis] = Some(s.id);
                 }
             }
+            if self.input.pressed {
+                self.press_hit = best.map(|(_, h)| h);
+            }
             if let Some((_, h)) = best {
                 self.hovered = Some(h.id);
                 if self.input.pressed {
@@ -589,7 +595,7 @@ impl Context {
     /// presses of a touch screen count, with [`Idiom::Touch`] every press.
     fn long_press(&mut self) {
         if self.input.pressed {
-            let counts = self.input.touch || self.theme.idiom == Idiom::Touch;
+            let counts = self.by_touch();
             self.long_press_at = counts.then_some(self.time + self.theme.long_press as f64);
         }
         let Some(at) = self.long_press_at else { return };
@@ -1320,17 +1326,27 @@ impl Context {
     pub fn grab(&mut self, id: Id) {
         self.active = Some(id);
     }
-    /// Hands the current press to `id` once it moved sideways, if it started
-    /// in `area` of `layer` on something that only takes clicks. Returns
-    /// `true` in the frame it does.
-    pub(crate) fn take_swipe(&mut self, id: Id, area: Rect, layer: usize) -> bool {
-        let (Some(active), Some(p)) = (self.active, self.input.pointer) else { return false };
+    /// Presses act as those of a finger: they come from a touch screen, or
+    /// the theme shows the touch idiom.
+    pub(crate) fn by_touch(&self) -> bool {
+        self.input.touch || self.theme.idiom == Idiom::Touch
+    }
+    /// The current press started in `area` of `layer`, on nothing that needs
+    /// the drag itself.
+    pub(crate) fn may_take(&self, area: Rect, layer: usize) -> bool {
+        let free = match self.press_hit {
+            Some(h) => h.layer == layer && h.sense != Sense::Drag && self.active.is_none_or(|a| a == h.id),
+            None => self.active.is_none(),
+        };
+        free && self.hidden == 0 && self.input.down && area.contains(self.input.press_origin)
+    }
+    /// Hands the current press to `id` once it moved along `axis`, 0 for x and
+    /// 1 for y, if it may be taken. Returns `true` in the frame it does.
+    pub(crate) fn take_drag(&mut self, id: Id, area: Rect, layer: usize, axis: usize) -> bool {
+        let Some(p) = self.input.pointer else { return false };
         let by = (p - self.input.press_origin).abs();
-        if !self.input.down || by.x < SLOP || by.x < by.y * 1.2 || !area.contains(self.input.press_origin) {
-            return false;
-        }
-        let takes = |h: &Hit| h.id == active && h.layer == layer && matches!(h.sense, Sense::Click);
-        let take = self.hidden == 0 && self.prev_hits.iter().any(takes);
+        let (along, across) = if axis == 0 { (by.x, by.y) } else { (by.y, by.x) };
+        let take = along > SLOP && along > across * 1.2 && self.may_take(area, layer);
         if take {
             self.active = Some(id);
         }

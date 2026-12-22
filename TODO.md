@@ -61,7 +61,7 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 
 #### 5. Bars driven by scrolling
 `ScrollArea` publishes its offset and speed, and bars read them.
-- [ ] Large title stretch when the list is pulled down past the top
+- [x] Large title and spinner when the list is pulled down: `ScrollArea::refresh`, touch dragging, measured on iOS 27 Mail
 - [x] Tab bar that minimizes on scroll, with the mini player as bottom accessory: `TabBar::accessory` and `TabBar::minimize_on_scroll`, measured on iOS 27 Music at 240 fps
 - [ ] Desktop toolbar over scrolling content
 
