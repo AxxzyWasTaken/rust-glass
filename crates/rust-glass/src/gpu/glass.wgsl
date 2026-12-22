@@ -262,13 +262,10 @@ fn tone(l: f32, lo: f32, hi: f32, slope: f32) -> f32 {
 }
 
 // Adds the color `chroma`, which has no brightness of its own, to the gray
-// `l`. A color that does not fit is weakened rather than cut off, so it keeps
-// its hue.
+// `l`. A channel that does not fit is cut off and the others keep their
+// strength, as on iOS 27.
 fn colored(l: f32, chroma: vec3f) -> vec3f {
-    let up = max(max(chroma.r, chroma.g), chroma.b);
-    let down = -min(min(chroma.r, chroma.g), chroma.b);
-    let fit = min((1.0 - l) / max(up, 0.0001), l / max(down, 0.0001));
-    return vec3f(l) + chroma * clamp(fit, 0.0, 1.0);
+    return clamp(vec3f(l) + chroma, vec3f(0.0), vec3f(1.0));
 }
 
 fn vibrance(c: vec3f, s: f32) -> vec3f {

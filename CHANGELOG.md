@@ -81,6 +81,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- Light glass takes on more of the color behind it, and tinted light glass is less white over dark content. Both match iOS 27 recordings of Maps and Settings.
 - Breaking: `Material::range_slope`, how fast the brightness of glass follows its backdrop in the light and the dark appearance. A slope of 0 fills the range evenly, as `light_range` and `dark_range` did before.
 - Regular and thick glass show the colors iOS 27 shows, measured on 13 colors behind its bars and menus: brightness is remapped along a soft curve and color passes through at full strength, so dark glass follows what is behind it. A test pins the measured colors. `Material::saturation` scales the color that passes through, with 1 as full strength.
 - The edge of regular glass follows iOS 27: a bright line right on the outline, equal at the top and bottom, and a thin darker line on the sides. The held blob of a tab bar has that side line too, in light and dark.

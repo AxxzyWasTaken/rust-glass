@@ -287,11 +287,44 @@ fn glass_shows_the_colors_that_ios_27_shows() {
         (bar, false, [200, 200, 200], [229, 229, 229]),
         (bar, false, [15, 15, 15], [129, 129, 129]),
         (sheet, false, [22, 22, 22], [136, 136, 136]),
+        (bar, false, [101, 195, 251], [114, 228, 255]),
+        (sheet, false, [101, 195, 251], [114, 228, 255]),
+        (sheet, false, [77, 150, 192], [109, 201, 253]),
+        (sheet, false, [188, 225, 153], [199, 241, 162]),
     ];
+    let preset = Theme::DEFAULT_GLASS_TINT;
+    assert_shows(&mut host, cases.map(|(material, dark, back, want)| (material, dark, preset, back, want)));
+}
+
+/// The same at the tinted end of the setting, read from the Liquid Glass page
+/// of Settings.
+#[test]
+fn tinted_glass_shows_the_colors_that_ios_27_shows() {
+    let Some(mut host) = host() else { return };
+    let cases = [
+        (false, [34, 22, 10], [194, 180, 167]),
+        (false, [51, 59, 26], [190, 193, 174]),
+        (false, [135, 167, 208], [212, 230, 253]),
+        (false, [178, 197, 218], [222, 235, 250]),
+        (false, [228, 224, 219], [243, 242, 240]),
+        (true, [17, 17, 17], [41, 41, 41]),
+        (true, [52, 52, 52], [52, 52, 52]),
+        (true, [112, 112, 112], [68, 68, 68]),
+    ];
+    assert_shows(&mut host, cases.map(|(dark, back, want)| (Material::REGULAR, dark, 1.0, back, want)));
+}
+
+/// A material, dark or light, the transparency setting, the backdrop and what
+/// the glass turns it into.
+type Shown = (Material, bool, f32, [u8; 3], [i32; 3]);
+
+/// Checks what glass turns an even backdrop into.
+fn assert_shows<const N: usize>(host: &mut Headless, cases: [Shown; N]) {
     let mut wrong = String::new();
-    for (material, dark, back, want) in cases {
+    for (material, dark, setting, back, want) in cases {
         let mut app = Over {
             paint: move |ctx: &mut Context| {
+                ctx.theme.glass_tint = setting;
                 let [r, g, b] = back.map(|v| v as f32 / 255.0);
                 let screen = ctx.screen;
                 ctx.background().fill(screen, 0.0, Color::rgb(r, g, b));
@@ -303,12 +336,14 @@ fn glass_shows_the_colors_that_ios_27_shows() {
                 glass
             },
         };
+        // The setting applies from the frame after it changes.
+        host.step(&mut app, 1.0 / 60.0, &[]);
         host.step(&mut app, 1.0 / 60.0, &[]);
         let at = (120 * 320 + 160) * 4;
         let got = &host.pixels()[at..at + 3];
         let off = got.iter().zip(want).map(|(a, b)| (*a as i32 - b).abs()).max().unwrap_or(0);
         if off > 12 {
-            wrong += &format!("{back:?} dark {dark}: {got:?}, iOS shows {want:?}\n");
+            wrong += &format!("{back:?} dark {dark} setting {setting}: {got:?}, iOS shows {want:?}\n");
         }
     }
     assert!(wrong.is_empty(), "{wrong}");

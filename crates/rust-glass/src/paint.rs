@@ -106,10 +106,11 @@ pub(crate) struct GlassInst {
 }
 
 /// What black and white turn into on fully tinted glass, and how much color
-/// it keeps. The dark numbers are measured on the settings page of iOS 27.
-const TINTED_LIGHT: (f32, f32) = (0.83, 0.99);
+/// it keeps on light and on dark glass. Measured on the settings page of
+/// iOS 27.
+const TINTED_LIGHT: (f32, f32) = (0.689, 0.998);
 const TINTED_DARK: (f32, f32) = (0.145, 0.42);
-const TINTED_COLOR: f32 = 0.42;
+const TINTED_COLOR: (f32, f32) = (0.556, 0.42);
 
 const RRECT: u32 = 0;
 pub(crate) const GLYPH: u32 = 1;
@@ -851,7 +852,7 @@ impl Painter<'_> {
             opacity: presence,
             face_lo: lo,
             face_hi: hi,
-            saturation: m.saturation * lerp(1.0, TINTED_COLOR, frost),
+            saturation: m.saturation * lerp(1.0, lerp(TINTED_COLOR.0, TINTED_COLOR.1, d), frost),
             light_bend: g.light_bend,
             rim: (m.rim * lerp(1.0, 0.72, d)).min(1.0),
             rim_width: m.rim_width * s.max(1.0),

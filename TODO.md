@@ -109,7 +109,7 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [x] Soft bright lip along the top of the held tab selection over white (2026-12-21)
 - [x] Held tab selection at the size of iOS 27, 105 by 71 points, compared at the true scale of the clip (2026-12-21)
 - [ ] Rainbow on the outline of a lifted slider thumb, brighter and more cyan on iOS 27
-- [ ] Tinted light glass and large light panels over dark content (waiting on recordings)
+- [x] Tinted light glass and large light panels matched to iOS 27 (2026-12-22)
 
 ### Speed
 - [x] Bench repeats each page and interaction and keeps the fastest pass (2026-12-21)
