@@ -312,3 +312,41 @@ fn glass_shows_the_colors_that_ios_27_shows() {
     }
     assert!(wrong.is_empty(), "{wrong}");
 }
+
+/// Draws `image` over the whole window, on white.
+struct Picture {
+    size: (u32, u32),
+    remove: bool,
+    image: Option<ImageId>,
+}
+
+impl App for Picture {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        let (w, h) = self.size;
+        let image = *self
+            .image
+            .get_or_insert_with(|| ctx.add_image(w, h, [255, 0, 0, 255].repeat(w as usize * h as usize)));
+        if std::mem::take(&mut self.remove) {
+            ctx.remove_image(image);
+        }
+        let screen = ctx.screen;
+        let mut p = ctx.background();
+        p.fill(screen, 0.0, Color::WHITE);
+        p.image(screen, 0.0, image, rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+    }
+}
+
+#[test]
+fn images_of_any_size_are_drawn() {
+    let Some(mut host) = host() else { return };
+    let middle = |host: &Headless| <[u8; 3]>::try_from(&host.pixels()[(120 * 320 + 160) * 4..][..3]).unwrap();
+    // Red where there are pixels. One side is larger than any GPU takes.
+    for (size, color) in [((1, 1), [255, 0, 0]), ((70_000, 2), [255, 0, 0]), ((0, 9), [255, 255, 255])] {
+        let mut app = Picture { size, remove: false, image: None };
+        host.step(&mut app, 1.0 / 60.0, &[]);
+        assert_eq!(middle(&host), color, "{size:?}");
+        app.remove = true;
+        host.step(&mut app, 1.0 / 60.0, &[]);
+        assert_eq!(middle(&host), [255, 255, 255], "{size:?} removed");
+    }
+}

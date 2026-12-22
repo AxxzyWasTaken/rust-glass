@@ -47,6 +47,8 @@ const HALF_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const HALF_BLUR: f32 = 6.0;
 /// The inside must be at least this large in pixels on both axes.
 const HALF_MIN: f32 = 64.0;
+/// Drawn in place of an image that was removed or never had pixels: nothing.
+const NO_IMAGE: ImageId = ImageId(u32::MAX - 1);
 /// Shape kind of the inside of glass drawn at half resolution.
 const HALF_SHAPE: u32 = 6;
 
@@ -845,7 +847,6 @@ pub struct Renderer {
     atlas_layout: wgpu::BindGroupLayout,
     atlas_group: wgpu::BindGroup,
     images: HashMap<u32, (wgpu::Texture, wgpu::BindGroup)>,
-    next_image: u32,
     targets: Option<Targets>,
     probes: wgpu::Buffer,
     stats: wgpu::Buffer,
@@ -1145,7 +1146,6 @@ impl Renderer {
             atlas_layout,
             atlas_group,
             images: HashMap::new(),
-            next_image: 0,
             targets: None,
             probes,
             stats,
@@ -1167,7 +1167,8 @@ impl Renderer {
             auto: AutoQuality::default(),
             frame_stats: FrameStats::default(),
         };
-        r.add_image(1, 1, &[255; 4]);
+        r.add_image(ImageId(0), 1, 1, &[255; 4]);
+        r.add_image(NO_IMAGE, 1, 1, &[0; 4]);
         r
     }
 
@@ -1213,9 +1214,17 @@ impl Renderer {
         device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
     }
 
-    /// Upload an RGBA8 image (not premultiplied).
-    pub fn add_image(&mut self, w: u32, h: u32, rgba: &[u8]) -> ImageId {
-        assert_eq!(rgba.len(), (w * h * 4) as usize, "image data does not match its size");
+    /// Uploads an RGBA8 image (not premultiplied) as `id`. One larger than
+    /// the GPU takes is stored at a smaller size.
+    pub fn add_image(&mut self, id: ImageId, w: u32, h: u32, rgba: &[u8]) {
+        let max = self.device.limits().max_texture_dimension_2d;
+        let mut smaller = None;
+        let (mut w, mut h) = (w, h);
+        while w > max || h > max {
+            let next = halve(smaller.as_deref().unwrap_or(rgba), w, h);
+            (w, h, smaller) = (next.0, next.1, Some(next.2));
+        }
+        let rgba = smaller.as_deref().unwrap_or(rgba);
         let levels = 32 - w.max(h).max(1).leading_zeros();
         let t = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("image"),
@@ -1245,15 +1254,13 @@ impl Renderer {
                 resource: wgpu::BindingResource::TextureView(&t.create_view(&Default::default())),
             }],
         });
-        let id = self.next_image;
-        self.next_image += 1;
-        self.images.insert(id, (t, group));
-        ImageId(id)
+        self.images.insert(id.0, (t, group));
+        self.damage.valid = false;
     }
 
     pub fn remove_image(&mut self, id: ImageId) {
-        if id.0 != 0 {
-            self.images.remove(&id.0);
+        if id.0 != 0 && self.images.remove(&id.0).is_some() {
+            self.damage.valid = false;
         }
     }
 
@@ -2072,7 +2079,7 @@ impl Renderer {
                             rp.set_bind_group(0, &self.shape_group, &[]);
                             rp.set_bind_group(1, &self.atlas_group, &[]);
                         }
-                        let img = self.images.get(&image.0).or_else(|| self.images.get(&0));
+                        let img = self.images.get(&image.0).or_else(|| self.images.get(&NO_IMAGE.0));
                         if let Some((_, g)) = img {
                             rp.set_bind_group(2, g, &[]);
                             rp.draw(0..4, start..end);
@@ -2175,13 +2182,13 @@ impl Renderer {
 /// Box filtered half size image.
 fn halve(src: &[u8], w: u32, h: u32) -> (u32, u32, Vec<u8>) {
     let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
-    let mut out = Vec::with_capacity((nw * nh * 4) as usize);
+    let mut out = Vec::with_capacity(nw as usize * nh as usize * 4);
     for y in 0..nh {
         for x in 0..nw {
             let (x0, y0) = ((x * 2).min(w - 1), (y * 2).min(h - 1));
             let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
             for c in 0..4 {
-                let at = |x: u32, y: u32| src[((y * w + x) * 4 + c) as usize] as u32;
+                let at = |x: u32, y: u32| src[(y as usize * w as usize + x as usize) * 4 + c] as u32;
                 out.push(((at(x0, y0) + at(x1, y0) + at(x0, y1) + at(x1, y1) + 2) / 4) as u8);
             }
         }
@@ -2192,6 +2199,12 @@ fn halve(src: &[u8], w: u32, h: u32) -> (u32, u32, Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn halving_keeps_the_average() {
+        let (w, h, out) = halve(&[0, 0, 0, 255, 200, 100, 0, 255], 2, 1);
+        assert_eq!((w, h, out), (1, 1, vec![100, 50, 0, 255]));
+    }
 
     fn glass_at(data: &mut DrawData, x: f32, probe: bool) {
         let mut g: GlassInst = Zeroable::zeroed();

@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Images of any size are accepted: larger ones than the GPU takes are stored smaller, and removed or empty ones draw nothing.
 - Numbers such as NaN, zero or a reversed range no longer panic in any widget, and very large text and icons are drawn scaled up.
 - `Material::across_dispersion` lets colors part along the outline.
 - The held tab selection has the size, dark outline, bright strip and color stripes of the iOS 27 clip, and the bar fills its maximum width.

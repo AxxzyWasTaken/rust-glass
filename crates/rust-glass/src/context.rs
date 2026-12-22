@@ -1545,10 +1545,21 @@ impl Context {
 
     /// Adds an image of `width` by `height` pixels in RGBA order, 8 bits per
     /// channel, and returns its id. Draw it with [`Ui::image`](crate::Ui::image)
-    /// or [`Painter::image`](crate::Painter::image).
+    /// or [`Painter::image`](crate::Painter::image). An image larger than the
+    /// GPU takes is stored at a smaller size, and one without pixels shows
+    /// nothing.
+    ///
+    /// # Panics
+    ///
+    /// When `rgba` does not hold exactly `width * height * 4` bytes.
     pub fn add_image(&mut self, width: u32, height: u32, rgba: Vec<u8>) -> ImageId {
+        let bytes = width as u64 * height as u64 * 4;
+        assert_eq!(rgba.len() as u64, bytes, "image data does not match its size");
         let id = ImageId(self.next_image);
         self.next_image += 1;
+        if bytes == 0 {
+            return id;
+        }
         self.uploads.push(ImageUpload { id, w: width, h: height, rgba });
         id
     }
