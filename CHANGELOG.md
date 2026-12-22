@@ -5,6 +5,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `MenuItem::submenu` opens a menu inside a menu, with the look and motion of iOS 27 Safari: the row lifts into a brighter panel, its chevron turns, and the menu steps back and dims. It works in menu buttons, context menus and previews, and from the keyboard.
 - Showcase: a Calendar page with groups of bar buttons in the navigation bar and the toolbar, and a menu and a search that grow out of them.
 - `NavigationBar::group` and `Toolbar::group` put several items on one piece of glass, with the spacing of iOS 27 Calendar and Photos. A press lights the whole group, and a menu from one of its items takes the whole glass. `GlassSource` holds up to eight icons and the point an overlay sets off from.
 - `Sheet::detents` lets a sheet stop at several sizes, `Detent::Height`, `Medium` and `Large`, measured on iOS 27 Maps: it floats when small, turns solid and dims the content behind it at the large size, and a flick goes on to the next stop. `Sheet::persistent` keeps it open.
@@ -86,6 +87,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- Check marks lead the rows of a menu, separators in menus start at the labels, and check marks and chevrons are bolder, as on iOS 27.
 - Breaking: glass is light or dark with the theme over any backdrop, as on iOS 27. `Theme::adaptive`, which switches small glass with what is behind it, is an option and off by default. `Glass::darkness` is an `Option`, and `None` follows `Theme::dark`, so glass an app draws itself is dark in a dark theme.
 - The edge of glass follows iOS 27 more closely, in light and dark: the thin dark line runs around the glass instead of inside it, and the light inside it keeps the color of the glass. Held thumbs are 1.2 points smaller, so their edge stays where it was.
 - `Material::THICK` for menus, sheets, dialogs and windows has the same edge as buttons and bars, and a softer shadow, measured on iOS 27 Maps, Safari and Photos.

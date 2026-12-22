@@ -650,7 +650,7 @@ A control of your own can lend its glass to such an overlay: describe it in a `G
 
 `context_menu(ui.ctx, &response, width, |ui| ...)` opens a menu on a right click on the widget that returned `response`. It grows at the pointer out of a small drop and shrinks back into it. A right click elsewhere on the widget while it is open closes it where it is and opens a new one at the new place, so the content closure is an `FnMut` that may run twice in a frame while the old menu leaves. `response.on_hover_text(ui, "text")` shows a tooltip.
 
-`ContextMenu` is the builder behind `context_menu`. With `preview(size, draw)` a secondary click or a long press lifts the target into a larger preview, as iOS 27 Photos does for a long press on a photo: the window behind dims and blurs, the preview flies to a place where it and the menu fit, and the menu grows in below it from its corner. Leave the target out while `ContextMenu::shown(ctx, &response)` is true, since the preview takes its place, and call `ContextMenu::close` when an item was chosen. `MenuPalette` puts a row of icon buttons with captions at the top of a menu, `MenuItem::chevron` marks an item that leads to more choices, and `ui.separator()` divides the menu into sections.
+`ContextMenu` is the builder behind `context_menu`. With `preview(size, draw)` a secondary click or a long press lifts the target into a larger preview, as iOS 27 Photos does for a long press on a photo: the window behind dims and blurs, the preview flies to a place where it and the menu fit, and the menu grows in below it from its corner. Leave the target out while `ContextMenu::shown(ctx, &response)` is true, since the preview takes its place, and call `ContextMenu::close` when an item was chosen. `MenuPalette` puts a row of icon buttons with captions at the top of a menu, `MenuItem::submenu` opens a menu inside the menu, `MenuItem::chevron` marks an item that opens a sheet or a page with more choices, and `ui.separator()` divides the menu into sections.
 
 ```rust
 use rust_glass::prelude::*;
@@ -667,7 +667,11 @@ fn photo(ui: &mut Ui, image: ImageId) {
             let actions = [(Icon::Copy, "Copy"), (Icon::Share, "Share"), (Icon::Eye, "Hide")];
             chosen |= MenuPalette::new(&actions).show(ui).is_some();
             ui.separator();
-            chosen |= ui.add(MenuItem::new("Add To").icon(Icon::Folder).chevron()).clicked();
+            MenuItem::new("Add To").icon(Icon::Folder).submenu(ui, |ui| {
+                for album in ["Favorites", "Holidays"] {
+                    chosen |= ui.add(MenuItem::new(album)).clicked();
+                }
+            });
             ui.separator();
             chosen |= ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked();
         });

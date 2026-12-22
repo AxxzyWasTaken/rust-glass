@@ -294,6 +294,92 @@ fn menu_closes_on_outside_press_and_escape() {
 }
 
 #[test]
+fn submenu_opens_picks_and_goes_back() {
+    #[derive(Clone, Copy, Default)]
+    struct Seen {
+        menu: bool,
+        row: Rect,
+        behind: Rect,
+        item: Rect,
+        picks: u32,
+        wrong: u32,
+    }
+    let seen = Cell::new(Seen::default());
+    let mut rig = Rig::new();
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            let mut s = seen.get();
+            s.item = Rect::default();
+            let r = MenuButton::new("Menu").show(ui, |ui| {
+                for name in ["One", "Two", "Three"] {
+                    let r = ui.add(MenuItem::new(name));
+                    s.wrong += r.clicked() as u32;
+                    s.behind = r.rect;
+                }
+                let row = MenuItem::new("More").submenu(ui, |ui| {
+                    let r = ui.add(MenuItem::new("Inner"));
+                    s.picks += r.clicked() as u32;
+                    s.item = r.rect;
+                });
+                s.row = row.rect;
+            });
+            s.menu = ui.ctx.popup_open(r.id);
+            seen.set(s);
+        })
+    };
+    let inside = |s: Seen| s.item != Rect::default();
+    rig.idle(2, &mut ui);
+    rig.click(vec2(70.0, 66.0), &mut ui);
+    rig.idle(60, &mut ui);
+    assert!(!inside(seen.get()), "closed at first");
+
+    // A press on the menu behind the submenu goes back, and picks nothing.
+    rig.click(seen.get().row.center(), &mut ui);
+    rig.idle(60, &mut ui);
+    assert!(inside(seen.get()));
+    rig.click(vec2(seen.get().behind.center().x, 60.0), &mut ui);
+    rig.idle(60, &mut ui);
+    let s = seen.get();
+    assert!(s.menu && !inside(s) && s.wrong == 0);
+
+    // So does its header, and Escape closes one menu at a time.
+    for key in [false, true] {
+        rig.click(seen.get().row.center(), &mut ui);
+        rig.idle(60, &mut ui);
+        let s = seen.get();
+        assert!(inside(s));
+        if key {
+            rig.frame(&[Event::Key(Key::Escape)], &mut ui);
+        } else {
+            rig.click(vec2(s.item.center().x, s.item.min.y - 24.0), &mut ui);
+        }
+        rig.idle(60, &mut ui);
+        let s = seen.get();
+        assert!(s.menu && !inside(s), "key {key}");
+    }
+
+    // The keyboard goes in with Right and picks the first row.
+    for key in [Key::End, Key::Right] {
+        rig.frame(&[Event::Key(key)], &mut ui);
+        rig.idle(60, &mut ui);
+    }
+    assert!(inside(seen.get()));
+    for key in [Key::End, Key::Enter] {
+        rig.frame(&[Event::Key(key)], &mut ui);
+        rig.idle(2, &mut ui);
+    }
+    assert_eq!(seen.get().picks, 1, "picked by key");
+    rig.click(seen.get().item.center(), &mut ui);
+    let s = seen.get();
+    assert_eq!((s.picks, s.wrong), (2, 0), "picked by click");
+
+    // A press outside of both closes everything.
+    rig.click(vec2(600.0, 500.0), &mut ui);
+    rig.idle(90, &mut ui);
+    assert!(!seen.get().menu);
+}
+
+#[test]
 fn context_menu_asked_for_elsewhere_closes_and_opens_there() {
     let mut rig = Rig::new();
     // Left edges of the first item of every menu drawn in the last frame.

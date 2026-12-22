@@ -4,13 +4,14 @@ use super::{Marks, hint, section};
 
 pub struct State {
     sort_by_date: bool,
+    folder: usize,
     size: usize,
     color: Color,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { sort_by_date: false, size: 1, color: Color::INDIGO }
+        Self { sort_by_date: false, folder: 0, size: 1, color: Color::INDIGO }
     }
 }
 
@@ -23,6 +24,19 @@ pub fn show(state: &mut State, marks: &mut Marks, ui: &mut Ui) {
                 close |= ui.add(MenuItem::new("New Folder").icon(Icon::Folder).shortcut("Ctrl N")).clicked();
                 close |= ui.add(MenuItem::new("Duplicate").icon(Icon::Copy).shortcut("Ctrl D")).clicked();
                 close |= ui.add(MenuItem::new("Share").icon(Icon::Share)).clicked();
+                let moves = MenuItem::new("Move to").icon(Icon::Folder).submenu(ui, |ui| {
+                    close |= ui.add(MenuItem::new("New Folder").icon(Icon::Plus)).clicked();
+                    ui.separator();
+                    let folders =
+                        [(Icon::Mail, "Inbox"), (Icon::Layers, "Archive"), (Icon::Star, "Favorites")];
+                    for (i, (icon, name)) in folders.into_iter().enumerate() {
+                        if ui.add(MenuItem::new(name).icon(icon).checked(state.folder == i)).clicked() {
+                            state.folder = i;
+                            close = true;
+                        }
+                    }
+                });
+                marks.set("move submenu", moves.rect);
                 ui.separator();
                 for (by_date, name) in [(false, "Sort by Name"), (true, "Sort by Date")] {
                     if ui.add(MenuItem::new(name).checked(state.sort_by_date == by_date)).clicked() {

@@ -68,6 +68,8 @@ pub struct Ui<'a> {
     pub align: Align,
     /// Widgets react to input. Disabled widgets are drawn faded.
     pub enabled: bool,
+    /// Room left free at both ends of a separator between rows, for menus.
+    pub(crate) separator_inset: f32,
     /// What widgets are drawn on. It decides label and fill colors.
     pub surface: Surface,
     /// Id of this `Ui`. Widget ids are derived from it.
@@ -229,6 +231,7 @@ impl<'a> Ui<'a> {
             spacing,
             align: Align::Start,
             enabled: true,
+            separator_inset: 0.0,
             surface,
             id,
             dir: Dir::Vertical,
@@ -256,6 +259,7 @@ impl<'a> Ui<'a> {
             spacing: self.spacing,
             align: self.align,
             enabled: self.enabled,
+            separator_inset: self.separator_inset,
             surface: self.surface,
             id,
             dir,
@@ -1085,7 +1089,9 @@ impl<'a> Ui<'a> {
         match self.dir {
             Dir::Vertical => {
                 let w = self.available_width();
-                let r = self.allocate_min(vec2(w, 1.0), vec2(0.0, 1.0));
+                let mut r = self.allocate_min(vec2(w, 1.0), vec2(0.0, 1.0));
+                r.min.x += self.separator_inset;
+                r.max.x -= self.separator_inset;
                 self.painter().fill(r, 0.0, c);
             }
             Dir::Horizontal { .. } => {

@@ -261,6 +261,9 @@ pub fn pages(dir: &str) -> Result<(), String> {
     shot(&mut rig, "menu")?;
     rig.wait(60);
     shot(&mut rig, "menu_open")?;
+    rig.click(rig.mark("move submenu"));
+    rig.wait(60);
+    shot(&mut rig, "submenu")?;
 
     rig.open(Page::Player, DUNES);
     rig.scroll(rig.mark("player content"), 260.0);

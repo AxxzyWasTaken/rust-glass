@@ -15,21 +15,32 @@ use crate::widgets::popup::{
     PopupFrom, popup_cover, popup_from, popup_presence, popup_progress, popup_shown,
 };
 use crate::widgets::press::PressEffect;
+use crate::widgets::submenu::{self, MenuHost};
 
 /// Row inside a menu.
 pub struct MenuItem<'a> {
     label: &'a str,
     icon: Option<Icon>,
     shortcut: &'a str,
-    checked: bool,
+    checked: Option<bool>,
     destructive: bool,
     chevron: bool,
+    /// How far the submenu of the row is open, for the row at its top.
+    turn: Option<f32>,
 }
 
 impl<'a> MenuItem<'a> {
     /// Creates a menu item.
     pub fn new(label: &'a str) -> Self {
-        Self { label, icon: None, shortcut: "", checked: false, destructive: false, chevron: false }
+        Self {
+            label,
+            icon: None,
+            shortcut: "",
+            checked: None,
+            destructive: false,
+            chevron: false,
+            turn: None,
+        }
     }
     /// Shows a chevron at the end, for an item that leads to more choices,
     /// as Add To and Adjust Info do in the menus of iOS 27 Photos.
@@ -47,15 +58,39 @@ impl<'a> MenuItem<'a> {
         self.shortcut = shortcut;
         self
     }
-    /// Shows a check mark when `checked`.
+    /// Shows a check mark at the start of the row when `checked`. All rows of
+    /// a menu leave room for it once one of them can have it.
     pub fn checked(mut self, checked: bool) -> Self {
-        self.checked = checked;
+        self.checked = Some(checked);
         self
     }
     /// Shows the item in red, for actions that delete something.
     pub fn destructive(mut self) -> Self {
         self.destructive = true;
         self
+    }
+    /// Shows the row, which opens a submenu with the items drawn by `f`. The
+    /// row lifts into a panel of its own, and the menu steps back behind it.
+    /// A click on its header, on the menu behind it, or Escape goes back.
+    ///
+    /// ```
+    /// # use rust_glass::prelude::*;
+    /// # fn items(ui: &mut Ui) {
+    /// MenuItem::new("Move to").icon(Icon::Folder).submenu(ui, |ui| {
+    ///     ui.add(MenuItem::new("Archive"));
+    ///     ui.add(MenuItem::new("Drafts"));
+    /// });
+    /// # }
+    /// ```
+    pub fn submenu(self, ui: &mut Ui, f: impl FnOnce(&mut Ui)) -> Response {
+        submenu::show(self.chevron(), ui, f)
+    }
+    /// The same row for the top of its submenu.
+    pub(crate) fn header(&self) -> Self {
+        Self { turn: Some(0.0), chevron: true, ..*self }
+    }
+    pub(crate) fn turned(self, turn: f32) -> Self {
+        Self { turn: Some(turn), ..self }
     }
 }
 
@@ -68,15 +103,21 @@ impl Widget for MenuItem<'_> {
         let shortcut = ui.text_min_width(self.shortcut, &TextStyle::new(ui.ctx.theme.caption_size));
         let least = vec2(label + shortcut + 64.0, 36.0);
         let mut r = ui.allocate_response_min(vec2(w, 36.0), least, Sense::Click);
-        ui.menu_row(r.id, r.rect, self.label, self.checked);
+        let column = match self.turn {
+            Some(_) => 0.0,
+            None => MenuHost::check_column(ui, self.checked.is_some()),
+        };
+        let checked = self.checked == Some(true);
+        ui.menu_row(r.id, r.rect, self.label, checked);
         if let Some(n) = ui.access(r.id, Role::MenuItem, r.rect) {
             n.label(self.label);
-            if self.checked {
+            if checked {
                 n.selected(true);
             }
         }
         // Press on the menu button, slide, release on an item.
         if ui.enabled
+            && !MenuHost::covered(ui.ctx, ui.layer)
             && r.rect.contains(ui.ctx.pointer_or(vec2(-1.0, -1.0)))
             && ui.ctx.input.released
             && ui.ctx.input.press_origin != ui.ctx.pointer_or(Vec2::ZERO)
@@ -86,14 +127,19 @@ impl Widget for MenuItem<'_> {
             r.clicked = true;
         }
         let h = ui.ctx.animate_bool(r.id, r.hovered, Tuning::SNAP);
-        let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Medium);
+        // While its submenu is open, the row shows at the top of that.
+        if self.chevron && self.turn.is_none() && submenu::lifted(ui.ctx, r.id) {
+            return r;
+        }
         let s = ui.layout_text(self.shortcut, &TextStyle::new(ui.ctx.theme.caption_size));
         // The label ends where what follows it begins.
-        let lead = if self.icon.is_some() { 42.0 } else { 12.0 };
-        let marks = if self.checked { 24.0 } else { 0.0 } + if self.chevron { 22.0 } else { 0.0 };
+        let lead = if self.icon.is_some() { 42.0 } else { 12.0 } + column;
+        let marks = if self.chevron { 22.0 } else { 0.0 };
         let gap = if s.size.x > 0.0 { 12.0 } else { 0.0 };
-        let l =
-            ui.layout_text(self.label, &st.truncate(r.rect.width() - lead - marks - s.size.x - gap - 12.0));
+        let st = st.truncate(r.rect.width() - lead - marks - s.size.x - gap - 12.0);
+        let l = ui.layout_text(self.label, &st);
+        let turn = self.turn.unwrap_or(0.0).clamp(0.0, 1.0);
+        let bold = (turn > 0.0).then(|| ui.layout_text(self.label, &st.weight(Weight::Bold)));
         let c = if self.destructive { Color::RED } else { ui.surface.text_color() };
         let (fill, sec) = (ui.surface.fill_color(), ui.surface.secondary_color());
         if r.hovered {
@@ -102,24 +148,48 @@ impl Widget for MenuItem<'_> {
         let mut p = ui.painter();
         p.fill(r.rect, 14.0, fill.fade(h));
         let cy = r.rect.center().y;
-        let mut x = r.rect.min.x + 12.0;
+        if checked {
+            p.icon_with_stroke(vec2(r.rect.min.x + 10.0, cy), 14.0, Icon::Check, c, MARKS);
+        }
+        let mut x = r.rect.min.x + 12.0 + column;
         if let Some(i) = self.icon {
             p.icon(vec2(x + 9.0, cy), 18.0, i, c);
             x += 30.0;
         }
-        p.text(vec2(x, cy - l.size.y * 0.5), &l, c);
-        let mut rx = r.rect.max.x - 12.0;
-        if self.checked {
-            p.icon(vec2(rx - 8.0, cy), 16.0, Icon::Check, c);
-            rx -= 24.0;
+        // The label turns bold as its submenu opens.
+        let heavy = crate::geometry::smoothstep(0.30, 0.42, turn);
+        p.text(vec2(x, cy - l.size.y * 0.5), &l, c.fade(1.0 - heavy));
+        if let Some(b) = bold {
+            p.text(vec2(x, cy - b.size.y * 0.5), &b, c.fade(heavy));
         }
+        let mut rx = r.rect.max.x - 12.0;
         if self.chevron {
-            p.icon(vec2(rx - 6.0, cy), 14.0, Icon::ChevronRight, c);
+            chevron(&mut p, vec2(rx - 6.0, cy), 14.0, turn, c);
             rx -= 22.0;
         }
         p.text(vec2(rx - s.size.x, cy - s.size.y * 0.5), &s, sec);
         ui.focus_ring(r.id, r.rect, 14.0);
         r
+    }
+}
+
+/// Width of the lines of check marks and chevrons, which are bolder than the
+/// icons of the rows.
+const MARKS: f32 = 3.2;
+
+/// The chevron of a row, `turn` of the way from right to down.
+fn chevron(p: &mut Painter, center: Vec2, size: f32, turn: f32, color: Color) {
+    match turn {
+        t if t <= 0.0 => p.icon_with_stroke(center, size, Icon::ChevronRight, color, MARKS),
+        t if t >= 1.0 => p.icon_with_stroke(center, size, Icon::ChevronDown, color, MARKS),
+        _ => {
+            let unit = size / 24.0;
+            let (sin, cos) = (turn * std::f32::consts::FRAC_PI_2).sin_cos();
+            let at = |x: f32, y: f32| center + vec2(x * cos - y * sin, x * sin + y * cos) * unit;
+            let (a, tip, b) = (at(-3.5, -7.0), at(3.5, 0.0), at(-3.5, 7.0));
+            p.line(a, tip, MARKS * unit, color);
+            p.line(tip, b, MARKS * unit, color);
+        }
     }
 }
 
@@ -547,6 +617,10 @@ fn preview_menu(
     let show = crate::geometry::smoothstep(0.0, 0.4, t);
     let settled = open && t > 0.98;
     let mut used = s.menu;
+    // It steps back behind a submenu towards the preview it hangs from.
+    let pivot = vec2(menu_rest.center().x, menu_rest.min.y);
+    let host = MenuHost::begin(ctx, layer, menu_rest, pivot, open);
+    let mut reach = None;
     ctx.paint_scaled(layer, anchor, hang, scale, |ctx| {
         let mut g = Glass::new(menu_rest, Corner::Radius(25.0), ctx.theme.thick).presence(if measuring {
             0.0
@@ -562,16 +636,19 @@ fn preview_menu(
         ui.spacing = 2.0;
         ui.opacity = if measuring { 0.0 } else { show };
         ui.enabled = settled;
+        MenuHost::prepare(&mut ui);
         f(&mut ui);
         used = vec2(width, ui.used().height() + 16.0);
+        reach = MenuHost::end(ctx, layer, host);
     });
+    let menu_area = reach.map_or(menu_rest, |r| r.union(menu_rest));
     if (used - s.menu).length() > 0.5 {
         s.menu = used;
         ctx.request_repaint();
     }
     // A press outside the menu, or Escape, closes it; so does an item that
     // asks to, with `ctx.set_popup`.
-    if open && settled && (ctx.pressed_outside(menu_rest) || ctx.input.take_key(Key::Escape)) {
+    if open && settled && (ctx.pressed_outside(menu_area) || ctx.input.take_key(Key::Escape)) {
         ctx.set_popup(id, false);
     }
     ctx.set(id, s);

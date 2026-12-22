@@ -54,7 +54,9 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 - [ ] Popover
 - [x] Context menu with a preview of its target: `ContextMenu::preview`, measured on iOS 27 Photos at 120 fps
 - [x] Menu sections, a palette row and chevron items: `MenuPalette`, `MenuItem::chevron`
-- [ ] Nested submenus and inline pickers in menus
+- [x] Submenus that lift out of their row: `MenuItem::submenu`, measured on iOS 27 Safari
+- [x] Check marks at the start of menu rows, measured on iOS 27 Calendar and Safari
+- [ ] Inline pickers in menus
 
 #### 5. Bars driven by scrolling
 `ScrollArea` publishes its offset and speed, and bars read them.

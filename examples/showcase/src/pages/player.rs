@@ -158,9 +158,15 @@ fn album_menu(ui: &mut Ui, target: &Response, image: ImageId, album: usize) {
                 }
             }
             ui.separator();
-            if ui.add(MenuItem::new("Add to Playlist").icon(Icon::Music).chevron()).clicked {
-                done = Some("Add to Playlist");
-            }
+            MenuItem::new("Add to Playlist").icon(Icon::Music).submenu(ui, |ui| {
+                for (icon, label) in
+                    [(Icon::Plus, "New Playlist"), (Icon::Heart, "Focus"), (Icon::Moon, "Late Night")]
+                {
+                    if ui.add(MenuItem::new(label).icon(icon)).clicked {
+                        done = Some(label);
+                    }
+                }
+            });
             ui.separator();
             if ui.add(MenuItem::new("Remove").icon(Icon::Trash).destructive()).clicked {
                 done = Some("Remove");

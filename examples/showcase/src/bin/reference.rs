@@ -421,11 +421,98 @@ fn save(h: &Headless, w: u32, hgt: u32, path: &str) {
     image::save_buffer(path, &px, w, hgt, image::ColorType::Rgba8).expect("write png");
 }
 
+/// The menu of the address bar of Safari, with its two submenus.
+#[derive(Default)]
+struct SafariScene {
+    dark: bool,
+    rows: [Rect; 2],
+}
+
+impl App for SafariScene {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        ctx.theme.dark = self.dark;
+        ctx.clear_color = Color::hex(if self.dark { 0x323232 } else { 0xC5C5C5 });
+        let bar = Rect { min: vec2(75.0, 270.0), max: vec2(325.0, 328.7) };
+        let rows = &mut self.rows;
+        popup_from(
+            ctx,
+            Id::new("menu"),
+            PopupFrom::Fill { rect: bar, corner: Corner::Capsule },
+            250.0,
+            |ui| {
+                for (icon, label) in
+                    [(Icon::Share, "Share"), (Icon::Link, "Copy"), (Icon::Mic, "Voice Search")]
+                {
+                    ui.add(MenuItem::new(label).icon(icon));
+                }
+                ui.separator();
+                let one = |ui: &mut Ui| {
+                    ui.add(MenuItem::new("1 Tab").icon(Icon::Phone).checked(true));
+                };
+                rows[0] = MenuItem::new("Switch Tab Groups")
+                    .icon(Icon::Copy)
+                    .submenu(ui, |ui| {
+                        one(ui);
+                        ui.add(MenuItem::new("Private").icon(Icon::Eye));
+                    })
+                    .rect;
+                rows[1] = MenuItem::new("Move to Tab Group")
+                    .icon(Icon::Compose)
+                    .submenu(ui, |ui| {
+                        ui.add(MenuItem::new("New Tab Group").icon(Icon::Plus));
+                        ui.separator();
+                        one(ui);
+                    })
+                    .rect;
+                ui.separator();
+                ui.add(MenuItem::new("Close Tab").icon(Icon::Close).destructive());
+            },
+        );
+    }
+}
+
+/// Renders both submenus open, and the second as it opens and closes.
+fn safari(dir: &str) {
+    let (w, hh) = (1180, 1200);
+    for (tone, dark) in [("light", false), ("dark", true)] {
+        let mut h = Headless::new(w, hh, 3.0).expect("gpu");
+        let mut app = SafariScene { dark, ..SafariScene::default() };
+        h.ctx.set_popup(Id::new("menu"), true);
+        h.settle(&mut app, 2.0);
+        save(&h, w, hh, &format!("{dir}/safari_{tone}.png"));
+        for (i, name) in [(1, "move"), (0, "switch")] {
+            let row = app.rows[i].center();
+            let press = [Event::PointerMoved(row), Event::PointerDown];
+            for event in press.into_iter().chain([Event::PointerUp]) {
+                h.step(&mut app, 1.0 / 60.0, &[event]);
+            }
+            for n in 0..60 {
+                h.step(&mut app, 1.0 / 60.0, &[]);
+                if n < 24 && i == 1 {
+                    save(&h, w, hh, &format!("{dir}/safari_{tone}_open_{n:02}.png"));
+                }
+            }
+            save(&h, w, hh, &format!("{dir}/safari_{tone}_{name}.png"));
+            h.step(&mut app, 1.0 / 60.0, &[Event::Key(rust_glass::input::Key::Escape)]);
+            for n in 0..60 {
+                h.step(&mut app, 1.0 / 60.0, &[]);
+                if n < 30 && i == 1 {
+                    save(&h, w, hh, &format!("{dir}/safari_{tone}_close_{n:02}.png"));
+                }
+            }
+        }
+    }
+}
+
 fn main() {
     let dir = std::env::args().nth(1).unwrap_or_else(|| "captures".into());
     std::fs::create_dir_all(&dir).expect("create output directory");
     if std::env::args().nth(2).as_deref() == Some("settings") {
         settings(&dir);
+        return;
+    }
+    if std::env::args().nth(2).as_deref() == Some("safari") {
+        safari(&dir);
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("flat") {

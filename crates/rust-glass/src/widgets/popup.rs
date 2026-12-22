@@ -10,6 +10,7 @@ use crate::material::{Corner, Glass, GlassShape, Material};
 use crate::paint::{Feather, Painter};
 use crate::text::{TextStyle, Weight};
 use crate::ui::Ui;
+use crate::widgets::submenu::MenuHost;
 
 #[derive(Clone, Copy, Default)]
 struct PopupState {
@@ -533,6 +534,10 @@ fn flow(
         }
         g.shapes.push(GlassShape::new(own, from.corner()));
     }
+    // It steps back behind a submenu towards the control it came from.
+    let above = from.rect().center().y > full.center().y;
+    let pivot = vec2(full.center().x, if above { full.max.y } else { full.min.y });
+    let host = MenuHost::begin(ctx, layer, full, pivot, open);
     let mut a = ctx.prepare_glass(key, &mut g, false);
     if let Some(darkness) = darkness {
         a.darkness = lerp(darkness, a.darkness, k);
@@ -568,6 +573,7 @@ fn flow(
         ui.spacing = 2.0;
         // A popup that is leaving shows its content but takes no input.
         ui.enabled = open;
+        MenuHost::prepare(&mut ui);
         f(&mut ui);
         used = vec2(width, ui.used().height() + 16.0);
     }
@@ -593,6 +599,7 @@ fn flow(
             source.paint_icons(&mut p, shape, grow, color);
         }
     }
+    let reach = MenuHost::end(ctx, layer, host);
     if id.is_some() && (used - s.size).length() > 0.5 {
         s.size = used;
         ctx.request_repaint();
@@ -602,7 +609,8 @@ fn flow(
         && open
         && !young
     {
-        let outside = ctx.pressed_outside(shape.union(anchor));
+        let area = shape.union(anchor);
+        let outside = ctx.pressed_outside(reach.map_or(area, |r| r.union(area)));
         if outside || ctx.input.take_key(Key::Escape) {
             ctx.set_popup(id, false);
         }

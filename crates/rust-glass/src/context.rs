@@ -1198,11 +1198,13 @@ impl Context {
             }
         }
         for (key, dir) in [(Key::Right, 1), (Key::Left, -1)] {
+            // Without a row beside this one the key is left to its submenu.
             if let Some(i) = at
+                && let Some(j) = i.checked_add_signed(dir).filter(|&j| j < rows.len())
+                && same_line(&rows[i].rect, &rows[j].rect)
                 && self.input.take_key(key)
             {
-                let beside = i.checked_add_signed(dir).filter(|&j| j < rows.len());
-                next = beside.filter(|&j| same_line(&rows[i].rect, &rows[j].rect)).or(next);
+                next = Some(j);
             }
         }
         if self.input.take_key(Key::Home) {
