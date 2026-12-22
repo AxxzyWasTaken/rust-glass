@@ -6,7 +6,7 @@ use crate::context::{Context, Id, Order, Response, Sense};
 use crate::geometry::{Rect, Vec2, lerp, smoothstep, vec2};
 use crate::icon::Icon;
 use crate::input::Key;
-use crate::material::{Corner, Glass, Material};
+use crate::material::{Corner, Glass, GlassShape, Material};
 use crate::paint::{Feather, Painter};
 use crate::text::{TextStyle, Weight};
 use crate::ui::Ui;
@@ -28,6 +28,91 @@ struct PopupState {
     /// The drop the popup grows out of, placed as it sets off. It stays put
     /// while the press of the control still moves.
     drop: Rect,
+    pour: Pour,
+}
+
+/// Glass shared by several items keeps its own shape next to that of the
+/// popup, melted into one outline. As the popup opens it drains into the
+/// drop; as the popup closes it wells up out of the top of the popup, which
+/// shrinks into a drop under the item that opened it. Measured on the view
+/// menu of iOS 27 Calendar at 60 fps, within 3 points in every frame.
+#[derive(Clone, Copy, Default)]
+struct Pour {
+    /// How far the glass of the control has come up, and how far it has
+    /// spread to its sides, 0 to 1.
+    rise: Spring,
+    spread: Spring,
+    /// The popup on its way back: its shape as it closed, its size as a part
+    /// of that, and how far it is from the control as a part of that.
+    from: Rect,
+    size: Spring,
+    away: Spring,
+    closing: bool,
+}
+
+/// How close the shapes of a [`Pour`] start to melt, as a part of the short
+/// side of the popup, and the least it is, in points.
+const POUR_FUSE: f32 = 0.75;
+const POUR_FUSE_LEAST: f32 = 32.0;
+
+impl Pour {
+    fn full() -> Self {
+        let one = Spring::new(1.0);
+        Self { rise: one, spread: one, size: one, ..Self::default() }
+    }
+
+    /// Runs one frame, with the popup at `shape` while it opens, and returns
+    /// `true` while still moving.
+    fn step(&mut self, ctx: &Context, open: bool, shape: Rect) -> bool {
+        let dt = ctx.dt;
+        if open {
+            self.closing = false;
+            let rising = self.rise.step(0.0, ctx.tuning(Tuning::new(0.30, 1.0)), dt);
+            return self.spread.step(0.0, ctx.tuning(Tuning::new(0.16, 1.0)), dt) | rising;
+        }
+        if !self.closing {
+            // The popup is pushed away first, and then drawn in.
+            let mut away = Spring::new(1.0);
+            away.velocity = 17.3;
+            *self = Self { from: shape, size: Spring::new(1.0), away, closing: true, ..*self };
+        }
+        let mut moving = self.size.step(-0.088, ctx.tuning(Tuning::new(0.517, 1.0)), dt);
+        moving |= self.away.step(0.34, ctx.tuning(Tuning::new(0.428, 0.47)), dt);
+        moving |= self.rise.step(1.0, ctx.tuning(Tuning::new(0.25, 1.0)), dt);
+        if self.rise.value > 0.5 {
+            // It sets off at full speed and slows down all the way.
+            if self.spread.value < 0.01 && self.spread.velocity < 1.0 {
+                self.spread.velocity = 12.6;
+            }
+            moving |= self.spread.step(1.0, ctx.tuning(Tuning::new(0.50, 1.0)), dt);
+        }
+        moving | (self.spread.value < 0.99)
+    }
+
+    /// The popup as it shrinks towards `start` on the glass `control`, until
+    /// it has gone into it.
+    fn drop(&self, control: Rect, start: Vec2) -> Option<Rect> {
+        let (size, from) = (self.size.value, self.from.center());
+        let x = lerp(control.center().x + start.x, from.x, size);
+        let y = control.center().y + (from.y - control.center().y) * self.away.value;
+        (size > 0.01).then(|| Rect::from_center_size(vec2(x, y), self.from.size() * size))
+    }
+
+    /// The glass of `control` on its way in or out of the edge of `popup`
+    /// that is closest to it.
+    fn control(&self, control: Rect, popup: Rect) -> Rect {
+        let half = control.height().min(popup.height()) * 0.4;
+        let near = match popup.center().y > control.center().y {
+            true => popup.min.y + half,
+            false => popup.max.y - half,
+        };
+        let small = Rect::from_center_size(vec2(popup.center().x, near), Vec2::splat(half * 2.0));
+        let (x, y) = (self.spread.value, self.rise.value);
+        Rect {
+            min: vec2(lerp(small.min.x, control.min.x, x), lerp(small.min.y, control.min.y, y)),
+            max: vec2(lerp(small.max.x, control.max.x, x), lerp(small.max.y, control.max.y, y)),
+        }
+    }
 }
 
 /// Popups from a point that were asked for again elsewhere while open, on
@@ -127,6 +212,11 @@ pub struct GlassIcon {
 }
 
 impl GlassSource {
+    /// Several items share the glass.
+    fn shared(&self) -> bool {
+        self.start != Vec2::ZERO || self.icons.iter().flatten().count() > 1
+    }
+
     /// The same glass with an overlay that sets off at `point`.
     pub(crate) fn starting_at(self, point: Vec2) -> Self {
         Self { start: point - self.rect.center(), ..self }
@@ -282,6 +372,7 @@ fn flow(
             cover: 0.0,
             pinching: false,
             drop: seed(from, full),
+            pour: Pour::full(),
         };
         if let PopupFrom::Point(_) = from {
             s.shape.set(s.drop);
@@ -293,7 +384,12 @@ fn flow(
     if carried != Vec2::ZERO {
         s.shape.translate(carried);
         s.drop = s.drop.translate(carried);
+        s.pour.from = s.pour.from.translate(carried);
     }
+    let shared = match from {
+        PopupFrom::Source(source) if source.shared() => Some(source),
+        _ => None,
+    };
     let dt = ctx.dt;
     // In the frame it opens the popup measures its content and the glass
     // stays as the control, pressed. It sets off in the next frame towards
@@ -306,6 +402,8 @@ fn flow(
             // A point has no glass to pour from: the drop appears there and
             // fades in. It now knows the size of the popup, so where to sit.
             PopupFrom::Point(_) => s.shape.set(s.drop),
+            // The drop forms inside glass that several items share.
+            _ if shared.is_some() => s.shape.set(s.drop),
             // The glass of the control pinches into the drop first.
             _ => s.pinching = true,
         }
@@ -318,7 +416,22 @@ fn flow(
         _ => from.rect(),
     };
     let mut moving = measuring;
-    if measuring {
+    // The glass of a group on its way back, next to that of the popup.
+    let mut beside = None;
+    if let Some(source) = shared
+        && !measuring
+    {
+        let closing = s.pour.closing;
+        moving |= s.pour.step(ctx, open, s.shape.rect());
+        if let Some(drop) = s.pour.drop(source.rect, source.start)
+            && closing
+        {
+            s.shape.set(drop);
+        }
+        let own = s.pour.control(source.rect, s.shape.rect());
+        beside = (s.pour.rise.value > 0.01).then_some(own);
+    }
+    if measuring || (shared.is_some() && !open) {
     } else if s.pinching {
         // Once the drop is formed, it swells round and stretches into the
         // popup, like the menus of iOS 27.
@@ -340,7 +453,9 @@ fn flow(
     // the control's own glass or fill takes its place without a jump. Glass
     // from a point is gone once it has faded out, even if its shape is still
     // a fraction of a point from the anchor.
-    let home = (shape.min - anchor.min).abs().max((shape.max - anchor.max).abs());
+    let gone = s.pour.closing && s.pour.size.value <= 0.01;
+    let landing = if gone { beside.unwrap_or(anchor) } else { shape };
+    let home = (landing.min - anchor.min).abs().max((landing.max - anchor.max).abs());
     let home = home.x.max(home.y);
     let takes_over = !matches!(from, PopupFrom::Point(_));
     let back =
@@ -384,7 +499,13 @@ fn flow(
     // It takes on its corners as it settles.
     let k = smoothstep(0.0, 1.0, t);
     let settled = from.corner().blend(Corner::Radius(22.0), k, shape.size());
-    let corner = settled.blend(Corner::Capsule, s.shape.unsettled(), shape.size());
+    let corner = match s.pour.closing {
+        true => {
+            let round = smoothstep(0.05, 0.45, 1.0 - s.pour.size.value);
+            Corner::Radius(22.0).blend(Corner::Capsule, round, shape.size())
+        }
+        false => settled.blend(Corner::Capsule, s.shape.unsettled(), shape.size()),
+    };
     // Glass from a control covers it at once and leaves it only as it lands,
     // so control and popup never show as two pieces. A fill is lifted into
     // glass in the first frames, and comes back over the last points.
@@ -403,6 +524,15 @@ fn flow(
         _ => (ctx.theme.regular.lerp(&ctx.theme.thick, k), None, None),
     };
     let mut g = Glass::new(shape, corner, m).presence(presence);
+    if let Some(own) = beside {
+        // The blend comes and goes with the glass, so neither end jumps.
+        let formed = smoothstep(0.0, 0.25, s.pour.rise.value);
+        g.fuse = (shape.width().min(shape.height()) * POUR_FUSE).max(POUR_FUSE_LEAST) * formed;
+        if gone {
+            g.shapes.clear();
+        }
+        g.shapes.push(GlassShape::new(own, from.corner()));
+    }
     let mut a = ctx.prepare_glass(key, &mut g, false);
     if let Some(darkness) = darkness {
         a.darkness = lerp(darkness, a.darkness, k);
@@ -457,7 +587,9 @@ fn flow(
             let grow = (short(shape) / short(source.rect).max(1.0)).min(1.0);
             let color = a.surface().text_color().fade(fade);
             let mut p = ctx.painter(layer, Rect::EVERYTHING);
-            p.mask = p.add_mask(shape, inside, false, Feather::default());
+            // Icons of a group show where its own glass has come up.
+            let (on, corner) = beside.map_or((shape, inside), |own| (own, Corner::Capsule));
+            p.mask = p.add_mask(on, corner, false, Feather::default());
             source.paint_icons(&mut p, shape, grow, color);
         }
     }

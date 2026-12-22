@@ -949,4 +949,67 @@ mod tests {
         // The menu took the glass over, so there is as much of it as before.
         assert_eq!((closed, open), (3, 3));
     }
+
+    /// The glass of a group and of its menu is one piece in every frame, it
+    /// never jumps, and it ends as the group, for bars at both edges and for
+    /// a menu that opens again halfway back.
+    #[test]
+    fn the_menu_of_a_group_flows_without_a_jump() {
+        let items = [BarItem::Icon(Icon::Filter), BarItem::Icon(Icon::Search), BarItem::Icon(Icon::Plus)];
+        let size = vec2(400.0, 800.0);
+        for (bottom, item, again) in [(false, 0, false), (true, 2, false), (false, 1, true), (true, 0, true)]
+        {
+            let mut ctx = Context::new();
+            let id = Id::new("menu");
+            let mut t = 0.0;
+            let mut frame = |ctx: &mut Context| {
+                t += 1.0 / 60.0;
+                ctx.begin_frame(size, 1.0, t, &[]);
+                let screen = Rect::from_min_size(Vec2::ZERO, size);
+                let bar = if bottom {
+                    Toolbar::new("bar", &items).group(0..3).show(ctx, screen)
+                } else {
+                    NavigationBar::new("bar").trailing(&items).group(0..3).show(ctx, screen)
+                };
+                popup_from(ctx, id, bar.source(item).unwrap().into(), 250.0, |ui| {
+                    for label in ["One", "Two", "Three", "Four"] {
+                        ui.add(MenuItem::new(label));
+                    }
+                });
+                ctx.end_frame();
+                // The blur that brings the menu into focus has no rim.
+                let mut glass = ctx.paint.data.glasses.iter().filter(|g| g.rim > 0.0);
+                let one = glass.next().expect("glass in every frame");
+                assert!(glass.next().is_none(), "one piece of glass in every frame");
+                let shapes = &ctx.paint.data.gshapes[one.shape_start as usize..];
+                let shapes = &shapes[..one.shape_count as usize];
+                shapes.iter().fold(Rect::NOTHING, |r, s| {
+                    let (c, h) = (vec2(s.center[0], s.center[1]), vec2(s.half[0], s.half[1]));
+                    r.union(Rect { min: c - h, max: c + h })
+                })
+            };
+            let rest = frame(&mut ctx);
+            let mut last = rest;
+            let mut run = |ctx: &mut Context, open: bool, frames: usize| {
+                ctx.set_popup(id, open);
+                for i in 0..frames {
+                    let now = frame(ctx);
+                    let step = (now.min - last.min).abs().max((now.max - last.max).abs());
+                    assert!(step.x.max(step.y) < 50.0, "a jump of {step:?} in frame {i}, open {open}");
+                    last = now;
+                }
+                last
+            };
+            let open = run(&mut ctx, true, 90);
+            assert!(open.height() > 150.0, "the menu is open: {open:?}");
+            if again {
+                run(&mut ctx, false, 7);
+                let back = run(&mut ctx, true, 90);
+                assert!((back.min - open.min).length() < 1.0, "it opens again: {back:?}");
+            }
+            let end = run(&mut ctx, false, 90);
+            assert!((end.min - rest.min).length() < 0.5 && (end.max - rest.max).length() < 0.5);
+            assert!(!ctx.wants_repaint(), "nothing moves at the end");
+        }
+    }
 }

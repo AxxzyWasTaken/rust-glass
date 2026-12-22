@@ -28,7 +28,8 @@ Several shapes that merge and split as one surface, with ids that morph between 
 - [x] Shapes blend only where their outlines face each other; glass splits off and springs back into its neighbour, and parting glass stretches a neck that snaps with a ripple
 - [x] Content that moves with its glass and fades with glass that forms, fades, splits off or flows back
 - [x] Groups in the navigation bar and toolbar: several items on one piece of glass, measured on iOS 27 Calendar and Photos
-- [ ] Glass that merges and splits, as in the Photos search circle and the Safari bar
+- [x] Menus that melt into the glass of a bar group, measured on iOS 27 Calendar
+- [ ] Glass that merges and splits elsewhere, as in the Photos search circle and the Safari bar
 - [x] Search tab that splits off the tab bar: `TabBar::search_tab`
 
 #### 3. Layout constraints and concentric corners
