@@ -475,6 +475,8 @@ enum Stage {
 struct PreviewState {
     live: bool,
     born: u64,
+    /// The last frame that drew it, and whether it was open there.
+    seen: (u64, bool),
     center: crate::animation::Spring2d,
     width: crate::animation::Spring,
     height: crate::animation::Spring,
@@ -528,7 +530,8 @@ impl<'a> ContextMenu<'a> {
     /// Returns `true` while the preview of the menu for `target` is shown,
     /// on its way out or back included. Leave the target out meanwhile.
     pub fn shown(ctx: &mut Context, target: &Response) -> bool {
-        ctx.try_get::<PreviewState>(target.id.with("ctx preview")).is_some_and(|s| s.live)
+        ctx.try_get::<PreviewState>(target.id.with("ctx preview"))
+            .is_some_and(|s| s.live && s.seen.0 + 1 >= ctx.frame)
     }
 
     /// Closes the menu for `target`, as when one of its items was chosen.
@@ -601,11 +604,16 @@ fn preview_menu(
 ) {
     let id = target.id.with("ctx preview");
     let mut s: PreviewState = ctx.get(id);
+    if s.live && ctx.popup_left(id, s.seen) {
+        s = PreviewState { menu: s.menu, ..PreviewState::default() };
+        ctx.set(id, s);
+    }
     if target.secondary_clicked && !s.live {
         let r = target.rect;
         s = PreviewState {
             live: true,
             born: ctx.frame,
+            seen: (ctx.frame, true),
             center: crate::animation::Spring2d::new(r.center()),
             width: crate::animation::Spring::new(r.width()),
             height: crate::animation::Spring::new(r.height()),
@@ -617,6 +625,7 @@ fn preview_menu(
         return;
     }
     let open = ctx.popup_open(id);
+    s.seen = (ctx.frame, open);
     let screen = ctx.screen;
     let lift = matches!(stage, Stage::Lift);
     let (place, menu_rest) = match stage {

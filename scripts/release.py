@@ -103,7 +103,7 @@ def bump(kind):
     today = datetime.date.today().isoformat()
     write("Cargo.toml", read("Cargo.toml").replace(f'version = "{old}"', f'version = "{new}"', 1))
     lock = read("Cargo.lock")
-    for name in (CRATE, "showcase"):
+    for name in (CRATE, "example-support", "guide", "showcase"):
         lock = lock.replace(f'name = "{name}"\nversion = "{old}"', f'name = "{name}"\nversion = "{new}"', 1)
     write("Cargo.lock", lock)
     write("CHANGELOG.md", bump_changelog(read("CHANGELOG.md"), old, new, today, subjects))

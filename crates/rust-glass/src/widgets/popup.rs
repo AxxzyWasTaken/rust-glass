@@ -21,6 +21,8 @@ struct PopupState {
     anchor: Vec2,
     /// Frame in which it opened, so the opening click does not close it.
     born: u64,
+    /// The last frame that drew it, and whether it was open there.
+    seen: (u64, bool),
     /// How much of the control the glass of the popup covers, 0 to 1.
     cover: f32,
     /// The glass of the control is pinching into the drop the popup grows
@@ -304,9 +306,13 @@ pub fn popup(ctx: &mut Context, id: Id, anchor: Rect, width: f32, f: impl FnMut(
 /// and a new one grows at the new point. `f` draws the content of both while
 /// the old one leaves.
 pub fn popup_from(ctx: &mut Context, id: Id, from: PopupFrom, width: f32, mut f: impl FnMut(&mut Ui)) {
-    let open = ctx.popup_open(id);
     let key = id.with("popup");
     let mut s: PopupState = ctx.get(key);
+    if s.live && ctx.popup_left(id, s.seen) {
+        s = PopupState { size: s.size, ..PopupState::default() };
+        ctx.set(key, s);
+    }
+    let open = ctx.popup_open(id);
     let away = key.with("leaving");
     let mut raise = false;
     if let PopupFrom::Point(p) = from
@@ -328,7 +334,9 @@ pub fn popup_from(ctx: &mut Context, id: Id, from: PopupFrom, width: f32, mut f:
         for slot in &mut leaving.0 {
             if let Some(state) = slot {
                 let (k, at) = (away.with(state.born), state.anchor);
-                if !flow(ctx, None, k, state, PopupFrom::Point(at), false, width, &mut f) {
+                if state.seen.0 + 1 < ctx.frame
+                    || !flow(ctx, None, k, state, PopupFrom::Point(at), false, width, &mut f)
+                {
                     *slot = None;
                 }
             }
@@ -360,6 +368,7 @@ fn flow(
     width: f32,
     f: &mut dyn FnMut(&mut Ui),
 ) -> bool {
+    s.seen = (ctx.frame, open);
     let size = if s.size == Vec2::ZERO { vec2(width, 60.0) } else { s.size };
     let full = place(from.rect(), size, ctx.screen);
     if open && !s.live {
@@ -370,6 +379,7 @@ fn flow(
             live: true,
             anchor: from.rect().min,
             born: ctx.frame,
+            seen: (ctx.frame, true),
             cover: 0.0,
             pinching: false,
             drop: seed(from, full),

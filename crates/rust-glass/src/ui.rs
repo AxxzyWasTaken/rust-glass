@@ -88,6 +88,8 @@ pub struct Ui<'a> {
     container: Option<(Rect, Corner)>,
     /// In a row: the top of the current line.
     line_top: f32,
+    /// The length of the lines above the current one, gaps included.
+    lines_before: f32,
     /// In a row: the tallest child of the current line.
     line_tallest: f32,
     /// In a row: the tallest child of all lines.
@@ -245,6 +247,7 @@ impl<'a> Ui<'a> {
             flex: None,
             container: None,
             line_top: max.min.y,
+            lines_before: 0.0,
             line_tallest: 0.0,
             tallest: 0.0,
             ideal: Vec2::ZERO,
@@ -274,6 +277,7 @@ impl<'a> Ui<'a> {
             flex: None,
             container: self.container,
             line_top: max.min.y,
+            lines_before: 0.0,
             line_tallest: 0.0,
             tallest: 0.0,
             ideal: Vec2::ZERO,
@@ -307,8 +311,18 @@ impl<'a> Ui<'a> {
         if let Some(slot) = self.flex {
             let size = self.content.size();
             let along = if self.is_horizontal() { size.x } else { size.y };
+            // A row that went on in a new line is measured as one line when
+            // it fits there, so it goes back to one line once there is room.
+            let one_line = self.lines_before + self.cursor.x - self.max_rect.min.x;
             let now = &mut self.ctx.flex_now[slot];
             now.fixed = along - now.taken;
+            if self.lines_before > 0.0 {
+                let fixed = one_line - now.taken;
+                let least: f32 = now.items.iter().map(|i| i.0).sum();
+                if fixed + least <= self.max_rect.width() + 0.5 {
+                    now.fixed = fixed;
+                }
+            }
         }
     }
 
@@ -472,6 +486,7 @@ impl<'a> Ui<'a> {
             Dir::Horizontal { row, .. } => {
                 let (at, new_line) = self.row_slot(size);
                 if new_line {
+                    self.lines_before += self.cursor.x - self.max_rect.min.x + gap;
                     self.line_top = at.y;
                     self.line_tallest = 0.0;
                 }

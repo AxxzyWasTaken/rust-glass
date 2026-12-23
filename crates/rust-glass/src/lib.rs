@@ -100,6 +100,7 @@ pub mod prelude {
     pub use crate::widgets::swipe::{SwipeAction, SwipeActions, SwipeResponse};
     pub use crate::widgets::tab_bar::{TabBar, TabBarResponse};
     pub use crate::widgets::text_edit::TextEdit;
+    pub use crate::widgets::thumbnail::Thumbnail;
     pub use crate::widgets::toggle::Toggle;
     pub use crate::widgets::wheel_picker::{WheelColumn, WheelPicker};
     pub use crate::widgets::window::Window;

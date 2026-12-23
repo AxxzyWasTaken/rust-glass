@@ -219,7 +219,7 @@ impl<'a, K: Hash> SwipeActions<'a, K> {
         let below = ui.ctx.take::<Below>(id).0;
         let mut out = SwipeResponse::default();
         let width = ui.available_width();
-        let origin = ui.cursor;
+        let origin = ui.next_pos();
         let height: f32 = ui.ctx.get(id);
         let rect = Rect::from_min_size(origin, vec2(width, height));
         let key = id.with("state");
@@ -505,7 +505,7 @@ fn close_gap(ui: &mut Ui, id: Id) {
     let moving = gap.height.step(0.0, tuning, dt);
     gap.fill.step(0.0, ui.ctx.tuning(FILL), dt);
     let height = gap.height.value.max(0.0);
-    let place = Rect::from_min_size(ui.cursor, vec2(ui.available_width(), height));
+    let place = Rect::from_min_size(ui.next_pos(), vec2(ui.available_width(), height));
     let clip = ui.clip.intersect(place);
     let mut p = ui.painter();
     p.clip = clip;

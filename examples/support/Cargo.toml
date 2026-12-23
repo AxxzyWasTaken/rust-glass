@@ -1,0 +1,12 @@
+[package]
+name = "example-support"
+description = "What the example apps of rust-glass share: wallpapers, headless renders and the frame budget."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rust-glass = { path = "../../crates/rust-glass" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

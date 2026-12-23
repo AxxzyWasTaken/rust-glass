@@ -10,12 +10,11 @@ mod menus;
 mod player;
 mod selection;
 mod settings;
-pub(crate) mod studio;
 mod text;
 mod windows;
 
-use std::collections::HashMap;
-
+use example_support::page_title;
+pub use example_support::{MUSIC_TABS, Marks};
 use rust_glass::prelude::*;
 
 use crate::Showcase;
@@ -35,11 +34,10 @@ pub enum Page {
     Windows,
     Lists,
     Settings,
-    Studio,
 }
 
 impl Page {
-    pub const ALL: [Page; 13] = [
+    pub const ALL: [Page; 12] = [
         Page::Player,
         Page::Inbox,
         Page::Calendar,
@@ -52,11 +50,10 @@ impl Page {
         Page::Windows,
         Page::Lists,
         Page::Settings,
-        Page::Studio,
     ];
 
     /// Icon and title of every page, for the sidebar.
-    pub const NAVIGATION: [(Icon, &'static str); 13] = [
+    pub const NAVIGATION: [(Icon, &'static str); 12] = [
         (Icon::Music, "Player"),
         (Icon::Mail, "Inbox"),
         (Icon::Calendar, "Calendar"),
@@ -69,26 +66,10 @@ impl Page {
         (Icon::Window, "Windows & Sheets"),
         (Icon::Grid, "Lists & Drag"),
         (Icon::Gear, "Settings"),
-        (Icon::Palette, "Glass Studio"),
     ];
 
     pub fn title(self) -> &'static str {
         Self::NAVIGATION[self as usize].1
-    }
-}
-
-/// Rectangles of widgets that the capture code presses and drags.
-#[derive(Default)]
-pub struct Marks(HashMap<&'static str, Rect>);
-
-impl Marks {
-    pub fn set(&mut self, name: &'static str, rect: Rect) {
-        self.0.insert(name, rect);
-    }
-
-    /// Rectangle of a marked widget. Panics if the widget was never drawn.
-    pub fn rect(&self, name: &str) -> Rect {
-        *self.0.get(name).unwrap_or_else(|| panic!("nothing marked as {name}"))
     }
 }
 
@@ -110,7 +91,6 @@ pub struct State {
     windows: windows::State,
     lists: lists::State,
     settings: settings::State,
-    pub studio: studio::State,
 }
 
 impl Default for State {
@@ -131,19 +111,17 @@ impl Default for State {
             windows: Default::default(),
             lists: Default::default(),
             settings: Default::default(),
-            studio: Default::default(),
         }
     }
 }
 
 /// Draws the current page into `area`, the window right of the sidebar.
-pub fn show(app: &mut Showcase, ctx: &mut Context, info: &FrameInfo, area: Rect) {
+pub fn show(app: &mut Showcase, ctx: &mut Context, area: Rect) {
     let state = &mut app.pages;
     match app.page {
         Page::Player => player::show(&mut state.player, &mut state.marks, &app.covers, ctx, area),
         Page::Inbox => inbox::show(&mut state.inbox, &mut state.marks, ctx, area, app.phone),
         Page::Calendar => calendar::show(&mut state.calendar, &mut state.marks, ctx, area),
-        Page::Studio => studio::show(&mut state.studio, &mut app.appearance, ctx, info, area),
         page => scrolling_page(state, &app.covers, ctx, area, page),
     }
     windows::overlays(&mut state.windows, ctx, area, app.page == Page::Windows);
@@ -180,36 +158,14 @@ fn scrolling_page(state: &mut State, covers: &[ImageId], ctx: &mut Context, area
                 Page::Windows => windows::show(&mut state.windows, marks, ui),
                 Page::Lists => lists::show(&mut state.lists, marks, ui),
                 Page::Settings => settings::show(&mut state.settings, ui),
-                Page::Player | Page::Inbox | Page::Calendar | Page::Studio => {}
+                Page::Player | Page::Inbox | Page::Calendar => {}
             }
         });
     });
 }
 
-/// The page title, on a soft shade so it reads over any wallpaper.
-fn page_title(ui: &mut Ui, title: &str) {
-    let style = TextStyle::new(ui.ctx.theme.title_size + 4.0).weight(Weight::Bold).wrap(ui.available_width());
-    let layout = ui.layout_text(title, &style);
-    let rect = ui.allocate(layout.size);
-    let dark = ui.surface.darkness() > 0.5;
-    let shade = if dark { Color::black(0.32) } else { Color::white(0.55) };
-    let color = ui.surface.text_color();
-    let mut painter = ui.painter();
-    painter.shadow(rect.expand2(vec2(10.0, 2.0)), 14.0, 18.0, shade);
-    painter.text(rect.min, &layout, color);
-}
-
 /// Blur of a page's content when it starts to appear, in points.
 const APPEAR_BLUR: f32 = 8.0;
-
-/// The tabs of the music app on the Player and Segments & Tabs pages.
-const MUSIC_TABS: [(Icon, &str); 5] = [
-    (Icon::Home, "Home"),
-    (Icon::Grid, "New"),
-    (Icon::Wifi, "Radio"),
-    (Icon::Music, "Library"),
-    (Icon::Search, "Search"),
-];
 
 /// A titled card, like [`rust_glass::prelude::section`], that comes into
 /// focus while its page appears. The page sets the opacity of the `Ui` as it

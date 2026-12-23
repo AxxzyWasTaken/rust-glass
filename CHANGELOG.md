@@ -5,6 +5,10 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- The guide app, `cargo run --release -p guide`: a tile for every component, drawn live, that opens on the component at full size with the code that draws it, a table of its options and switches for light and dark, desktop and touch, and enabled and disabled.
+- Glass Studio asks where to save an export and which file to load, with the file dialogs of the system. It accepts only `.rs` files with valid Rust and a theme in them, and says what is wrong with any other.
+- `Thumbnail` draws a whole window in miniature inside another layout, such as a page in an overview.
+- `Context::move_focus_to` moves the keyboard focus to a widget and scrolls it into view.
 - `ContextMenu::lift` raises the target itself out of the page with its menu growing out of it, as the address bar of iOS 27 Safari does, with the size, motion and dimming measured there.
 - `TabBar::search` puts a round search button beside the tabs that stretches into a field over them, with a close button that parts from its end like a drop, measured on iOS 27 Photos. `TabBarResponse::searching` says when it is open.
 - `WheelPicker` with `WheelColumn`s: rows on a turning wheel with a lens over the chosen one, that can be dragged, thrown, clicked and stepped with the arrow keys, measured on iOS 27.
@@ -40,7 +44,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - The window takes its minimum size from its content. Every layout adds up the smallest size its widgets take with nothing going out of it, `Ui::minimum`: buttons and segmented controls down to the first letter of each label and an ellipsis, wrapping text down to its longest word, sliders and text fields down to 80 points, a scroll area down to one row along the way it scrolls. `Panel` and `region` report theirs with `Context::report_container`, and `Context::min_window_size` is the smallest window that keeps every one of them at its minimum, learned from each resize for how each container follows the window.
 - `Ui::allocate_min`, `Ui::allocate_fixed` and `Ui::allocate_response_min` take space for a widget that still works down to a smaller size, or not at all; `Ui::min_size` and `Panel::min_size` set the minimum of a container; `Ui::text_min_width` is the narrowest a text gets.
 - `Vec2` can be indexed by axis: `v[0]` is `x` and `v[1]` is `y`.
-- Glass Studio in the showcase, in place of the Material Lab: a slider for every number of the four materials of the theme, the theme's transparency, accent, appearance, contrast, transparency and motion settings, a live preview on a button, a switch, a slider, a segmented control, a combo box, a tab bar and a lens, and Export as Rust, Copy and Load. The export is a `glass_theme.rs` with `material()` and `theme()` that leaves out every value that matches the preset or `Theme::default()`, and Load reads such a file back. A test compiles an exported file.
+- Glass Studio in place of the Material Lab: a slider for every number of the four materials of the theme, the theme's transparency, accent, appearance, contrast, transparency and motion settings, a live preview on a button, a switch, a slider, a segmented control, a combo box, a tab bar and a lens, and Export as Rust, Copy and Load. The export is a Rust file with `material()` and `theme()` that leaves out every value that matches the preset or `Theme::default()`, and Load reads such a file back. A test compiles an exported file.
 - `TextStyle::truncate` keeps text to one line of a width and ends it in an ellipsis.
 - `Ui::bottom` pins content to the bottom of a layout and leaves the space above it to what comes after.
 - `TabBar::max_width`: the tabs move closer together when the bar has less room than on a phone.
@@ -96,13 +100,13 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- Glass Studio moved from the showcase to the guide app. The wallpapers, the headless renders and the frame budget of both apps are in `examples/support`.
 - `Spinner` turns in steps with the shades of iOS 27.
 - A press lights glass like an exposure, as on iOS 27: colors behind it get brighter and richer instead of milky, up to 2.7 times at the pointer, and less on wide glass. It fades out a little faster.
 - Check marks lead the rows of a menu, separators in menus start at the labels, and check marks and chevrons are bolder, as on iOS 27.
 - Breaking: glass is light or dark with the theme over any backdrop, as on iOS 27. `Theme::adaptive`, which switches small glass with what is behind it, is an option and off by default. `Glass::darkness` is an `Option`, and `None` follows `Theme::dark`, so glass an app draws itself is dark in a dark theme.
 - The edge of glass follows iOS 27 more closely, in light and dark: the thin dark line runs around the glass instead of inside it, and the light inside it keeps the color of the glass. Held thumbs are 1.2 points smaller, so their edge stays where it was.
 - `Material::THICK` for menus, sheets, dialogs and windows has the same edge as buttons and bars, and a softer shadow, measured on iOS 27 Maps, Safari and Photos.
-- Roadmap: a component guide in the showcase, with the steps in TODO.md.
 - The menu of a bar group melts into the group as on iOS 27 Calendar: it shrinks into a drop under the item that opened it while the glass of the group wells up out of it, both in one outline, and the other way round as it opens.
 - The held thumb of sliders and switches matches iOS 27: neutral edges, a soft shade under the top edge and a hollow shadow. Slider thumbs lift to 59 by 38 points over a 6 point track.
 - Light glass takes on more of the color behind it, and tinted light glass is less white over dark content. Both match iOS 27 recordings of Maps and Settings.
@@ -112,7 +116,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - The upper half of the `Theme::glass_tint` slider compresses highlights and color, and the lower half changes only the blur, as the transparency setting of iOS 27 does.
 - Breaking: `Options::min_size` is an `Option`, `None` by default, which takes the minimum size from the content. `Some((width, height))` sets a fixed minimum as before.
 - `Ui::allocate` counts only the height of a widget towards the minimum of its layout, so a widget that fills the width it is offered never holds the window at its size.
-- The showcase opens on the Ribbons wallpaper and takes its minimum window size from its pages. Four photo wallpapers from Unsplash join the drawn ones: Violet, Pastel, Lenses and Prism, at 3840 by 2160, credited in `examples/showcase/wallpapers/CREDITS.md`. `--capture` renders Glass Studio on each of them.
+- The showcase opens on the Ribbons wallpaper and takes its minimum window size from its pages. Four photo wallpapers from Unsplash join the drawn ones: Violet, Pastel, Lenses and Prism, at 3840 by 2160, credited in `examples/support/wallpapers/CREDITS.md`. `--capture` renders Glass Studio on each of them.
 - Shapes of one glass element blend only where their outlines face each other, with the orientation weighted smooth union recovered from Apple's renderer: the blend is full across the gap between two shapes and falls to none where their outlines face the same way. Two shapes are bridged by a narrow neck instead of swelling towards each other, and shapes that lie over each other keep their outline without a crease. This changes the look of `Glass::group`, the split button and toasts.
 - Breaking: `TextStyle` has a new field, `truncate`, so a struct literal without `..` needs it.
 - Breaking: `Glass::shapes` is a `GlassShapes`, which keeps up to two shapes inline, so most glass paints without a heap allocation (about 2 to 4 percent fewer allocations per frame on every page). `Glass::group` takes a `Vec`, an array or a `GlassShapes`.
@@ -152,6 +156,10 @@ All notable changes are listed here. Format: Keep a Changelog.
 - Breaking: `Corner` has new variants, `Corner::Exact` and `Corner::Each`, so a `match` on it needs arms for them.
 
 ### Fixed
+- A row with a spacer goes back to one line when its content fits again. It stayed on two lines once it had wrapped.
+- A label keeps its last letters on screens between whole scales, such as 150 percent. It could end in an ellipsis inside a widget made to fit it.
+- Rows with `SwipeActions` keep the spacing of their layout.
+- A menu that was open when the app showed another page is closed when its page comes back.
 - The rows of a context menu with a preview and the content of a sheet come in smoothly. They stayed at 40 percent until the motion ended and then jumped to full strength.
 - The window behind a context menu with a preview stays sharp and dims less in the light appearance, as measured on iOS 27 Photos.
 - The keyboard stays inside an open alert, sheet or context menu with a preview, and focus returns to the control that opened it. Tab, Enter and Space reached the controls behind it.

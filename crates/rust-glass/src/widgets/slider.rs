@@ -44,7 +44,7 @@ impl<'a> Slider<'a> {
             track: None,
         }
     }
-    /// Snap to multiples of `s`. Up to 12 steps show a tick mark each.
+    /// Snaps to multiples of `s`. Up to 12 steps show a tick mark each.
     pub fn step(mut self, s: f32) -> Self {
         self.step = Some(s);
         self
@@ -61,7 +61,7 @@ impl<'a> Slider<'a> {
         self.width = Some(width);
         self
     }
-    /// Enlarge track and thumb.
+    /// Enlarges the track and the thumb.
     pub fn scale(mut self, s: f32) -> Self {
         self.scale = s;
         self

@@ -100,39 +100,39 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 ### Glass Studio: export settings as Rust
 - [x] Glass Studio in place of the Material Lab: a slider for every `Material` field of the four theme materials, and the theme settings (glass tint, accent, dark mode, contrast, reduce transparency and motion)
 - [x] Live preview on a button, a switch, a slider, a segmented control, a combo box, a tab bar and a lens, over any wallpaper
-- [x] "Export as Rust" writes a `glass_theme.rs` with `pub fn material() -> Material` and `pub fn theme() -> Theme`, leaving out values that match the defaults
+- [x] "Export as Rust" asks where to save, with the file dialog of the system, and writes a Rust file with `pub fn material() -> Material` and `pub fn theme() -> Theme`, leaving out values that match the defaults
 - [x] Copy the same code to the clipboard
-- [x] Load an exported file back by parsing the values it wrote
+- [x] Load from a file picked in the file dialog of the system, which lists Rust files. Files that are not valid Rust or hold no theme are turned down with the reason
 - [x] A test that compiles an exported file
-- [x] Four photo wallpapers from Unsplash in the showcase, in the style of the iOS 27 and macOS 27 abstract wallpapers
+- [x] Four photo wallpapers from Unsplash in the example apps, in the style of the iOS 27 and macOS 27 abstract wallpapers
 
-### Component guide in the showcase
-A Components page under Glass Studio: a table of every component, drawn live, with its name below. A click opens the component with the code that draws it.
+### Guide app
+`examples/guide`, an app of its own: a table of every component, drawn live, with its name below. A click opens the component with the code that draws it. Glass Studio is part of it, and the showcase only shows the components at work.
 
 #### 1. One file per example
-- [ ] `examples/showcase/src/components/`: one small file per component with a `pub fn show(ui: &mut Ui, state: &mut State)`. The page runs the file and shows its text through `include_str!`, so the code on screen is the code that runs
-- [ ] An entry per component: name, group, one line on what it is for, the example, and links to its section of the guide and to docs.rs
-- [ ] A test that every widget in the prelude has an entry, so new components cannot be left out
+- [x] `examples/guide/src/components/`: one small file per component. The app runs the file and shows its text through `include_str!`, so the code on screen is the code that runs
+- [x] An entry per component: name, group, one line on what it is for, the examples, and links to its section of the guide and to docs.rs
+- [x] A test that every widget in the prelude has an entry, so new components cannot be left out
 
 #### 2. Table
-- [ ] Sidebar entry "Components" below Glass Studio
-- [ ] Grid of equal tiles with a live preview at rest and the name below, as many columns as fit, two on a phone screen
-- [ ] Groups in this order: buttons, selection, sliders and values, text, menus and pickers, bars, lists, presentations, feedback, layout and glass
-- [ ] Search field that filters by name and group, and a line of text when nothing matches
-- [ ] Tiles reached with Tab and the arrow keys, opened with Enter, and named for screen readers
+- [x] Grid of equal tiles with a live preview at rest and the name below, as many columns as fit, two on a phone screen
+- [x] Ten groups, from buttons to layout and glass, each with a page in the sidebar
+- [x] Search field that filters by name and group, and a line of text when nothing matches
+- [x] Tiles reached with Tab and the arrow keys, opened with Enter, and named for screen readers
 
 #### 3. Component view
-- [ ] The tile grows into the view with `Context::morph`, and Back or Escape returns to the same scroll position
-- [ ] The component at full size over the wallpaper, ready to use, with switches for light and dark, desktop and touch, and enabled and disabled
-- [ ] Variants below it, such as every kind and size of a button, each with its own code
-- [ ] Code panel with line numbers, colors for keywords, types, strings, numbers and comments, sideways scrolling for long lines, and a Copy button that confirms with a toast
-- [ ] Table of the builder options with type, default and meaning
-- [ ] Buttons for the previous and next component
+- [x] The tile grows into the view with `Context::morph`, and Back or Escape returns to the same scroll position
+- [x] The component at full size over the wallpaper, ready to use, with switches for light and dark, desktop and touch, and enabled and disabled
+- [x] Variants, such as every kind and size of a button, each with its own code
+- [x] Code panel with line numbers, colors, sideways scrolling for long lines, and a Copy button that confirms with a toast
+- [x] Table of the builder options with type, default and meaning, read from the source of the crate
+- [x] Buttons for the previous and next component
 
 #### 4. Checks
-- [ ] The page in `--capture`, `--exact` and `--bench`, inside the frame budget of the other pages. Previews outside the visible part of the table are skipped
-- [ ] A capture of every component view in light and dark, for the README and the web build
-- [ ] A line in the README and the guide that points to the page
+- [x] The app has `--capture`, `--exact`, `--sizes` and `--bench`, and CI runs its frame budget. Previews outside the visible part of the table are skipped
+- [x] A capture of every component view in light and dark
+- [x] A section in the README and a line in the guide that point to the app
+- [ ] Pictures of the guide app in the README
 
 ### Motion
 - [ ] Check on the Windows desktop whether edges still look pixelated during morphs now that `Quality::Auto` ignores the clock up after idle; run with `RUST_GLASS_TRACE` to see the quality step of each frame

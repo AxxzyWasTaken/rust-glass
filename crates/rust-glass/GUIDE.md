@@ -2,6 +2,8 @@
 
 How to build an app with rust-glass. Every Rust block on this page is compiled by `cargo test`.
 
+To see each component live next to its code and its options, run the guide app from a clone of the [repository](https://github.com/MasterKPG/rust-glass): `cargo run --release -p guide`.
+
 - [Set up a project](#set-up-a-project)
 - [The app loop](#the-app-loop)
 - [Put things on screen](#put-things-on-screen)
@@ -752,6 +754,22 @@ impl App for Gallery {
 }
 ```
 
+`Thumbnail` draws a whole window in miniature, for an overview of pages or documents. Its content gets a `Context` with a window of its own, so bars, menus and sheets place themselves inside it, and it is laid out again only in the frames that show it. It takes no input. Sense clicks on the area around it.
+
+```rust
+use rust_glass::prelude::*;
+
+fn overview(ui: &mut Ui) {
+    let card = ui.allocate_response(vec2(240.0, 150.0), Sense::Click);
+    Thumbnail::new("notes", vec2(480.0, 300.0)).corner(16.0).show(ui, card.rect, |ctx| {
+        let screen = ctx.screen;
+        let page = ctx.theme.background_color();
+        ctx.background().fill(screen, 0.0, page);
+        region(ctx, "page", screen.shrink(24.0), |ui| ui.heading("Notes"));
+    });
+}
+```
+
 ## Theme
 
 `ctx.theme` is a plain struct. Change it in `setup` or at any time in `update`.
@@ -801,7 +819,7 @@ Text uses the interface font of the platform. `ctx.text.add_font(bytes)` registe
 
 A `Material` holds every parameter of the glass. Presets: `REGULAR` for controls and bars, `CLEAR` for controls over photos and video, `THICK` for menus and panels, `LENS` for lifted thumbs, `BLOB` for the tab bar selection.
 
-Start from a preset and change what you need. The Material Lab page of the showcase edits most of this live.
+Start from a preset and change what you need. Glass Studio in the guide app edits every number live and exports the result as Rust.
 
 ```rust
 use rust_glass::prelude::*;

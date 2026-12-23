@@ -1131,6 +1131,35 @@ fn a_spacer_pushes_the_rest_of_a_row_to_its_end() {
 }
 
 #[test]
+fn a_row_with_a_spacer_goes_back_to_one_line() {
+    let mut rig = Rig::new();
+    let (mut first, mut last) = (Rect::default(), Rect::default());
+    let mut show = |rig: &mut Rig, width: f32| {
+        let mut ui = |ctx: &mut Context| {
+            page(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    first = ui.allocate(vec2(width, 30.0));
+                    ui.spacer();
+                    last = ui.allocate(vec2(200.0, 30.0));
+                });
+            })
+        };
+        rig.idle(4, &mut ui);
+        (first, last)
+    };
+    show(&mut rig, 100.0);
+    // Too wide for one line of 600 points, then narrow again.
+    let (first, last) = show(&mut rig, 500.0);
+    assert!(last.min.y >= first.max.y, "{first:?} {last:?}");
+    for width in [100.0, 300.0] {
+        let (first, last) = show(&mut rig, width);
+        assert_eq!(first.min.y, last.min.y, "the row stays wrapped at {width}");
+        assert!((last.max.x - 650.0).abs() < 0.5, "{last:?}");
+    }
+    assert!(!rig.ctx.wants_relayout());
+}
+
+#[test]
 fn fills_share_the_room_within_their_limits() {
     let mut rig = Rig::new();
     let (mut a, mut b) = (Rect::default(), Rect::default());
@@ -1628,6 +1657,76 @@ fn the_target_or_its_preview_shows_in_every_frame() {
     rig.idle(60, &mut draw);
     assert!(!rig.ctx.wants_repaint());
     assert_eq!(missing.get(), 0, "frames with neither the target nor its preview");
+}
+
+#[test]
+fn a_menu_left_with_its_page_is_closed_when_the_page_returns() {
+    // A menu button with a submenu, and a context menu with a preview.
+    for preview in [false, true] {
+        let mut rig = Rig::new();
+        let (away, rows, inner, target) = (Cell::new(false), Cell::new(0), Cell::new(0), Cell::new(0));
+        let mut draw = |ctx: &mut Context| {
+            rows.set(0);
+            inner.set(0);
+            target.set(0);
+            page(ctx, |ui| {
+                if away.get() {
+                    ui.label("Another page");
+                } else if preview {
+                    let r = ui.allocate_response(vec2(120.0, 120.0), Sense::Click);
+                    target.set(!ContextMenu::shown(ui.ctx, &r) as u32);
+                    ContextMenu::new(&r)
+                        .preview(vec2(200.0, 260.0), |_, _| target.set(1))
+                        .show(ui.ctx, |_| rows.set(rows.get() + 1));
+                } else {
+                    target.set(1);
+                    MenuButton::new("Menu").show(ui, |ui| {
+                        rows.set(rows.get() + 1);
+                        MenuItem::new("More").submenu(ui, |_| inner.set(inner.get() + 1));
+                    });
+                }
+            });
+        };
+        let at = vec2(70.0, 66.0);
+        let open = |rig: &mut Rig, draw: Draw| {
+            if preview {
+                rig.frame(&[Event::PointerMoved(at), Event::SecondaryDown], draw);
+            } else {
+                rig.click(at, draw);
+            }
+            rig.idle(60, draw);
+        };
+        rig.idle(2, &mut draw);
+        open(&mut rig, &mut draw);
+        assert!(rows.get() > 0, "open, preview {preview}");
+        if !preview {
+            for key in [Key::End, Key::Right] {
+                rig.frame(&[Event::Key(key)], &mut draw);
+                rig.idle(60, &mut draw);
+            }
+            assert!(inner.get() > 0, "the submenu is open");
+        }
+
+        // Left while open, then while it closes.
+        for closing in [false, true] {
+            if closing {
+                open(&mut rig, &mut draw);
+                assert!(rows.get() > 0 && inner.get() == 0, "opens again, preview {preview}");
+                rig.frame(&[Event::Key(Key::Escape)], &mut draw);
+                rig.idle(2, &mut draw);
+                assert!(rows.get() > 0, "still closing");
+            }
+            away.set(true);
+            rig.idle(60, &mut draw);
+            assert!(!rig.ctx.wants_repaint());
+            away.set(false);
+            for _ in 0..5 {
+                rig.idle(1, &mut draw);
+                let state = (rows.get(), inner.get(), target.get());
+                assert_eq!(state, (0, 0, 1), "back, preview {preview}, closing {closing}");
+            }
+        }
+    }
 }
 
 /// How far a list is from its top after the wheel pulled it past it, every
@@ -2257,6 +2356,28 @@ fn page_dots_step_and_follow_a_drag() {
     step(&mut rig, &mut page, &mut dots, 1.0, 9.0);
     assert_eq!(page, 3);
     assert_eq!(dots.size(), vec2(104.0, 48.0));
+}
+
+#[test]
+fn swipe_rows_keep_the_spacing_of_their_layout() {
+    let mut rig = Rig::new();
+    let mut rows = Vec::new();
+    let mut ui = |ctx: &mut Context| {
+        rows.clear();
+        page(ctx, |ui| {
+            ui.spacing = 12.0;
+            for i in 0..3 {
+                SwipeActions::new(i).show(ui, |ui, _| {
+                    rows.push(ui.allocate(vec2(200.0, 40.0)));
+                });
+            }
+            rows.push(ui.allocate(vec2(200.0, 40.0)));
+        });
+    };
+    rig.idle(3, &mut ui);
+    for (i, row) in rows.iter().enumerate() {
+        assert!((row.min.y - rows[0].min.y - 52.0 * i as f32).abs() < 0.5, "row {i} is at {row:?}");
+    }
 }
 
 #[test]

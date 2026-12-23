@@ -147,6 +147,12 @@ impl LayerList {
         slot
     }
 
+    fn clear(&mut self) {
+        self.shapes.clear();
+        self.glasses.clear();
+        self.order.clear();
+    }
+
     /// The image the shape at `index` is drawn with.
     pub(crate) fn image_of(&self, index: u32) -> ImageId {
         self.order.iter().rev().find(|o| !o.0 && o.1 == index).map_or(ImageId(0), |o| o.2)
@@ -214,11 +220,7 @@ impl Paint {
     pub fn begin(&mut self, ppp: f32) {
         self.ppp = ppp;
         self.collect.clear();
-        for l in &mut self.layers {
-            l.shapes.clear();
-            l.glasses.clear();
-            l.order.clear();
-        }
+        self.layers.iter_mut().for_each(LayerList::clear);
         let d = &mut self.data;
         d.shapes.clear();
         d.glasses.clear();
@@ -390,6 +392,106 @@ impl Paint {
             k.rect = rect(k.rect);
             k.radius = [k.radius[0] * s, k.radius[1] * s];
             k.feather = k.feather.map(|f| f * s);
+        }
+    }
+}
+
+/// How far the lists that all layers point into were filled at a moment:
+/// the masks and the shapes of glass.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ListMark {
+    masks: usize,
+    gshapes: usize,
+}
+
+/// What everything painted by a nested window is held to in the window
+/// around it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Inset {
+    pub layer: usize,
+    pub clip: Rect,
+    /// A mask of the outer window, 0 for none.
+    pub mask: u32,
+    pub opacity: f32,
+}
+
+impl Paint {
+    pub(crate) fn mark_all(&self) -> ListMark {
+        ListMark { masks: self.data.masks.len(), gshapes: self.data.gshapes.len() }
+    }
+
+    /// Starts a nested window over: empties its layers and drops what it
+    /// added to the shared lists since `mark`.
+    pub(crate) fn restart(&mut self, ppp: f32, mark: ListMark) {
+        self.ppp = ppp;
+        self.collect.clear();
+        self.layers.iter_mut().for_each(LayerList::clear);
+        self.data.masks.truncate(mark.masks);
+        self.data.gshapes.truncate(mark.gshapes);
+    }
+
+    /// Moves everything a nested window painted into its layers, from the
+    /// bottom up in `order`, into one layer of this window. `offset` is where
+    /// the nested window starts, in pixels.
+    pub(crate) fn absorb(
+        &mut self,
+        from: &mut Paint,
+        order: &[usize],
+        mark: ListMark,
+        inset: Inset,
+        offset: Vec2,
+    ) {
+        let Inset { layer, clip, mask, opacity } = inset;
+        let ppp = self.ppp;
+        let outer = [clip.min.x * ppp, clip.min.y * ppp, clip.max.x * ppp, clip.max.y * ppp];
+        let by = |r: [f32; 4]| [r[0] + offset.x, r[1] + offset.y, r[2] + offset.x, r[3] + offset.y];
+        let cut = |r: [f32; 4]| {
+            let r = by(r);
+            [r[0].max(outer[0]), r[1].max(outer[1]), r[2].min(outer[2]), r[3].min(outer[3])]
+        };
+        for m in &mut self.data.masks[mark.masks..] {
+            m.rect = by(m.rect);
+            if m.parent == 0 {
+                m.parent = mask;
+            }
+        }
+        for s in &mut self.data.gshapes[mark.gshapes..] {
+            s.center = [s.center[0] + offset.x, s.center[1] + offset.y];
+        }
+        self.ensure_layer(layer);
+        let into = &mut self.layers[layer];
+        for &i in order {
+            let l = &from.layers[i];
+            for &(is_glass, index, image) in &l.order {
+                if is_glass {
+                    let mut g = l.glasses[index as usize].0;
+                    if g.shape_count == 0 {
+                        continue;
+                    }
+                    g.bounds = by(g.bounds);
+                    g.clip = cut(g.clip);
+                    g.origin = [g.origin[0] + offset.x, g.origin[1] + offset.y];
+                    g.glow_pos = [g.glow_pos[0] + offset.x, g.glow_pos[1] + offset.y];
+                    g.opacity *= opacity;
+                    if g.mask == 0 {
+                        g.mask = mask;
+                    }
+                    into.order.push((true, into.glasses.len() as u32, image));
+                    // Not measured: the key belongs to the widget at full size.
+                    into.glasses.push((g, None));
+                } else {
+                    let mut s = l.shapes[index as usize];
+                    s.rect = by(s.rect);
+                    s.clip = cut(s.clip);
+                    s.color[3] *= opacity;
+                    s.color2[3] *= opacity;
+                    if s.mask == 0 {
+                        s.mask = mask;
+                    }
+                    into.order.push((false, into.shapes.len() as u32, image));
+                    into.shapes.push(s);
+                }
+            }
         }
     }
 }

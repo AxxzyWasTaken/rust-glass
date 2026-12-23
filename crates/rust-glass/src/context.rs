@@ -11,7 +11,7 @@ use crate::color::Color;
 use crate::geometry::{Rect, Vec2, vec2};
 use crate::input::{Event, Input, Key, SLOP};
 use crate::material::Glass;
-use crate::paint::{ImageId, Paint, Painter};
+use crate::paint::{ImageId, Inset, Paint, Painter};
 use crate::platform::Idiom;
 use crate::text::{TextEngine, TextStyle, Weight};
 use crate::theme::{Surface, Theme};
@@ -389,11 +389,15 @@ impl Default for Context {
 impl Context {
     /// Creates the state of a window with the default theme.
     pub fn new() -> Self {
+        Self::with_text(TextEngine::new())
+    }
+
+    fn with_text(text: TextEngine) -> Self {
         Self {
             input: Input::new(),
             theme: Theme::default(),
             paint: Paint::default(),
-            text: TextEngine::new(),
+            text,
             time: 0.0,
             dt: 0.0,
             frame: 0,
@@ -460,6 +464,14 @@ impl Context {
     /// the start, with the input `events`. The window host and
     /// [`Headless`](crate::headless::Headless) call it for you.
     pub fn begin_frame(&mut self, size: Vec2, ppp: f32, time: f64, events: &[Event]) {
+        self.paint.begin(ppp);
+        self.text.begin_frame(ppp, time);
+        self.start(size, ppp, time, events);
+    }
+
+    /// Everything a frame starts with but the draw list and the text, which a
+    /// [`Self::nested`] window shares with the one around it.
+    fn start(&mut self, size: Vec2, ppp: f32, time: f64, events: &[Event]) {
         // A long idle gap must not turn into one huge animation step.
         self.dt = ((time - self.time) as f32).clamp(0.0, 1.0 / 24.0);
         self.time = time;
@@ -495,12 +507,10 @@ impl Context {
                 self.access_request(*id, a.clone());
             }
         }
-        self.paint.begin(ppp);
         self.paint.glass_tint = self.theme.glass_tint;
         self.paint.reduce_transparency = self.theme.reduce_transparency;
         self.paint.increase_contrast = self.theme.increase_contrast;
         self.paint.dark = self.theme.dark;
-        self.text.begin_frame(ppp, time);
 
         std::mem::swap(&mut self.hits, &mut self.prev_hits);
         self.hits.clear();
@@ -616,6 +626,28 @@ impl Context {
     /// Ends the frame and builds the draw list. The window host and
     /// [`Headless`](crate::headless::Headless) call it for you.
     pub fn end_frame(&mut self) {
+        let order = self.finish();
+        self.paint.flatten(&order);
+        self.drawn = order;
+        let a = self.light.value;
+        let d = &mut self.paint.data;
+        d.clear = self.clear_color.to_array();
+        d.light = [a.sin(), -a.cos()];
+        d.time = self.time as f32;
+        d.ppp = self.pixels_per_point;
+        d.quality = self.quality;
+        if self.input.pending() || self.text.needs_rebuild() {
+            self.repaint = true;
+        }
+        // Glyphs drawn before the atlas grew point at the old layout of it.
+        if self.text.take_grown() {
+            self.relayout = true;
+        }
+    }
+
+    /// Ends the frame but for the draw list, and returns the layers drawn in
+    /// it from the bottom up.
+    fn finish(&mut self) -> Vec<usize> {
         self.settle_flex();
         self.settle_min_window();
         // A focused widget is revealed once. Give up on one that is not drawn.
@@ -652,22 +684,83 @@ impl Context {
         let mut order: Vec<usize> =
             (0..self.layers.len()).filter(|&i| self.layers[i].used == self.frame).collect();
         order.sort_by_key(|&i| (self.layers[i].order, self.layers[i].z, i));
-        self.paint.flatten(&order);
-        self.drawn = order;
-        let a = self.light.value;
-        let d = &mut self.paint.data;
-        d.clear = self.clear_color.to_array();
-        d.light = [a.sin(), -a.cos()];
-        d.time = self.time as f32;
-        d.ppp = self.pixels_per_point;
-        d.quality = self.quality;
-        if self.input.pending() || self.text.needs_rebuild() {
-            self.repaint = true;
+        order
+    }
+
+    /// Runs `f` in a window of its own, `window` points large, and paints it
+    /// into `layer` of this one, scaled into `place`. The inner window takes
+    /// no input and is painted as it looks once everything in it has come to
+    /// rest. It keeps its own layers, popups and widget state under `id`, so
+    /// the same content can show elsewhere at the same time.
+    /// [`Thumbnail`](crate::widgets::thumbnail::Thumbnail) is the way to use
+    /// it.
+    pub(crate) fn nested(
+        &mut self,
+        id: Id,
+        window: Vec2,
+        place: Rect,
+        inset: Inset,
+        f: &mut dyn FnMut(&mut Context),
+    ) {
+        /// Length of a pass, the longest step of a frame.
+        const STEP: f32 = 1.0 / 24.0;
+        /// Passes before content that never rests, such as a spinner, is
+        /// taken as it is: five seconds.
+        const LIMIT: usize = 120;
+        #[derive(Default)]
+        struct Nested {
+            inner: Option<Box<Context>>,
+            /// It came to rest once, so its clock stands still.
+            rested: bool,
+            restless: bool,
         }
-        // Glyphs drawn before the atlas grew point at the old layout of it.
-        if self.text.take_grown() {
-            self.relayout = true;
+        if self.hidden > 0 || !place.is_positive() || window.x < 1.0 || window.y < 1.0 {
+            return;
         }
+        let mut state: Nested = self.take(id);
+        let mut inner =
+            state.inner.take().unwrap_or_else(|| Box::new(Context::with_text(TextEngine::empty())));
+        let ppp = self.pixels_per_point;
+        let inner_ppp = ppp * place.width() / window.x;
+        inner.theme.clone_from(&self.theme);
+        inner.waker.clone_from(&self.waker);
+        inner.quality = self.quality;
+        self.share(&mut inner);
+        inner.text.set_scale(inner_ppp);
+        let mark = inner.paint.mark_all();
+        let mut passes = 0;
+        let order = loop {
+            inner.paint.restart(inner_ppp, mark);
+            let time = inner.time + if state.rested { 0.0 } else { STEP as f64 };
+            inner.start(window, inner_ppp, time, &[]);
+            inner.dt = STEP;
+            f(&mut inner);
+            let order = inner.finish();
+            passes += 1;
+            state.restless |= passes == LIMIT;
+            let moving = inner.relayout || (inner.repaint && !state.restless);
+            if !moving || passes == LIMIT {
+                break order;
+            }
+        };
+        state.rested = true;
+        inner.host_commands.clear();
+        inner.text.set_scale(ppp);
+        self.share(&mut inner);
+        self.paint.absorb(&mut inner.paint, &order, mark, inset, place.min * ppp);
+        state.inner = Some(inner);
+        self.set(id, state);
+    }
+
+    /// Trades what two windows of one renderer share: the text, the images
+    /// and the lists the draw commands point into.
+    fn share(&mut self, other: &mut Context) {
+        use std::mem::swap;
+        swap(&mut self.text, &mut other.text);
+        swap(&mut self.paint.data, &mut other.paint.data);
+        swap(&mut self.uploads, &mut other.uploads);
+        swap(&mut self.removed_images, &mut other.removed_images);
+        swap(&mut self.next_image, &mut other.next_image);
     }
 
     /// Asks for another frame as soon as possible. Call it every frame while
@@ -1143,6 +1236,16 @@ impl Context {
     pub fn set_focus(&mut self, id: Option<Id>) {
         self.focus = id;
         self.focus_seen = true;
+    }
+    /// Gives keyboard focus to `id` the way the Tab key does: the focus ring
+    /// shows, and a scroll area around the widget brings it into view. Use it
+    /// to move between widgets of your own with the arrow keys.
+    pub fn move_focus_to(&mut self, id: Id) {
+        self.focus = Some(id);
+        self.focus_seen = true;
+        self.focus_by_key = true;
+        self.reveal = Some((id, 3));
+        self.repaint = true;
     }
     /// Returns `true` if `id` has focus from the keyboard, which is when the focus
     /// ring shows.
@@ -1794,6 +1897,18 @@ impl Context {
     pub fn toggle_popup(&mut self, id: Id) {
         let o = !self.popup_open(id);
         self.set_popup(id, o);
+    }
+
+    /// Returns `true` if nothing drew the popup `id` since the frame `seen`
+    /// names, as when the app showed another page. It starts over then, and
+    /// closes unless the app opened it again meanwhile. `seen` also says
+    /// whether it was open in that frame.
+    pub(crate) fn popup_left(&mut self, id: Id, seen: (u64, bool)) -> bool {
+        let left = seen.0 + 1 < self.frame;
+        if left && seen.1 {
+            self.set_popup(id, false);
+        }
+        left
     }
 
     /// Returns `true` if the pointer was pressed this frame outside `rect`,

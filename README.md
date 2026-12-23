@@ -92,6 +92,7 @@ Measured with `--bench` on an Intel UHD integrated GPU (i5-1345U, Vulkan) at 177
 - [Theme](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#theme), [materials](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#materials) and [how the glass is drawn](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#how-the-glass-is-drawn)
 - [Your own widgets](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#custom-painting-and-your-own-widgets) and [animation](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#animation-and-repainting)
 - [Testing without a window](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#testing-without-a-window)
+- The [guide app](#guide-app), with every component next to its code
 - The [API reference](https://docs.rs/rust-glass) on docs.rs
 
 ## Install
@@ -137,17 +138,29 @@ fn main() -> Result<(), String> {
 }
 ```
 
-## Showcase
+## Guide app
 
-The showcase has a page for every group of widgets and Glass Studio, which edits every number of the glass materials and the theme live on real controls and exports the result as a Rust file to drop into a project.
+The guide app has a tile for every component, drawn live. Click one to use it at full size in light and dark, with desktop and touch behavior, next to the code that draws it and a table of its options.
+
+Glass Studio, in the same app, edits every number of the glass materials and the theme live on real controls. It exports the result as a Rust file to drop into a project, and loads such a file back.
 
 ```bash
 git clone https://github.com/MasterKPG/rust-glass
 cd rust-glass
+cargo run --release -p guide
+```
+
+The guide app needs Rust 1.92 or newer.
+
+## Showcase
+
+The showcase puts the components to work: pages of controls, lists and settings, a music player, an inbox and a calendar.
+
+```bash
 cargo run --release -p showcase
 ```
 
-Pick a wallpaper in the sidebar, or drop an image on the window to use it. To render every page to PNG without a window and print timings, run `cargo run --release -p showcase -- --capture captures`. `--bench FILE` writes the frame budget of every page and of a set of interactions, and `--compare BASE HEAD` fails when HEAD is more than 15 percent worse than BASE.
+Pick a wallpaper in the sidebar, or drop an image on the window to use it. The flags below work for both apps. To render every page to PNG without a window and print timings, run `cargo run --release -p showcase -- --capture captures`. `--bench FILE` writes the frame budget of every page and of a set of interactions, and `--compare BASE HEAD` fails when HEAD is more than 15 percent worse than BASE.
 
 ## Platforms
 
@@ -163,6 +176,6 @@ Contributions are not open.
 
 MIT or Apache-2.0, at your option: [LICENSE-MIT](https://github.com/MasterKPG/rust-glass/blob/main/LICENSE-MIT), [LICENSE-APACHE](https://github.com/MasterKPG/rust-glass/blob/main/LICENSE-APACHE).
 
-The photo wallpapers of the showcase come from Unsplash under the Unsplash License, credited in [examples/showcase/wallpapers/CREDITS.md](https://github.com/MasterKPG/rust-glass/blob/main/examples/showcase/wallpapers/CREDITS.md). They are not part of the crate.
+The photo wallpapers of the example apps come from Unsplash under the Unsplash License, credited in [examples/support/wallpapers/CREDITS.md](https://github.com/MasterKPG/rust-glass/blob/main/examples/support/wallpapers/CREDITS.md). They are not part of the crate.
 
 rust-glass is an independent project, not affiliated with Apple. It contains no Apple code, fonts, icons or images.

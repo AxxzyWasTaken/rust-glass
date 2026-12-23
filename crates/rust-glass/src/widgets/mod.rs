@@ -27,6 +27,7 @@ pub mod swipe;
 pub mod tab_bar;
 pub mod text_edit;
 pub(crate) mod thumb;
+pub mod thumbnail;
 pub mod toast;
 pub mod toggle;
 pub mod wheel_picker;

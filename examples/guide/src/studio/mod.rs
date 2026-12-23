@@ -2,16 +2,23 @@
 //! settings, a live preview on real controls and a lens over the wallpaper,
 //! and the result as Rust to drop into a project.
 
+pub mod export;
+mod file;
+
+use std::path::Path;
+
+use example_support::{MUSIC_TABS, page_title};
 use rust_glass::prelude::*;
 
-use crate::export::{self, GROUPS, MATERIALS, Settings};
+use export::{GROUPS, MATERIALS, Settings};
+use file::{Chosen, Dialogs};
 
 /// Width of the settings panel.
 const PANEL_WIDTH: f32 = 390.0;
+/// Narrowest page with the panel beside the preview.
+const STACKED: f32 = 640.0;
 /// Gap between the window edge, the panel and the preview.
 const MARGIN: f32 = 14.0;
-/// The file Export writes and Load reads, in the folder the app runs in.
-pub const FILE: &str = "glass_theme.rs";
 
 pub struct State {
     /// The theme material the sliders edit, an index into
@@ -21,6 +28,10 @@ pub struct State {
     pub position: Vec2,
     /// Height of the lens. It is 1.7 times as wide.
     pub size: f32,
+    pub dialogs: Dialogs,
+    /// Why the last file could not be saved or loaded: a title and a message.
+    problem: (String, String),
+    problem_open: bool,
     // The controls of the preview.
     on: bool,
     level: f32,
@@ -35,6 +46,9 @@ impl Default for State {
             editing: 1,
             position: vec2(620.0, 520.0),
             size: 170.0,
+            dialogs: Dialogs::default(),
+            problem: Default::default(),
+            problem_open: false,
             on: true,
             level: 0.6,
             segment: 1,
@@ -44,31 +58,44 @@ impl Default for State {
     }
 }
 
-/// Shows the studio in `area`. `appearance` is the showcase's light and dark
-/// setting, which the Dark switch sets.
+/// Shows the studio in `area`. `appearance` is the light and dark setting of
+/// the app, which the Dark switch sets.
 pub fn show(state: &mut State, appearance: &mut usize, ctx: &mut Context, info: &FrameInfo, area: Rect) {
-    let panel = Rect {
-        min: vec2((area.max.x - MARGIN - PANEL_WIDTH).max(area.min.x), MARGIN),
-        max: area.max - vec2(MARGIN, MARGIN),
+    let inner = Rect { min: area.min + vec2(0.0, MARGIN), max: area.max - vec2(MARGIN, MARGIN) };
+    let stacked = inner.width() < STACKED;
+    // The preview is beside the panel, or above it in a narrow window.
+    let (preview, panel) = if stacked {
+        let split = inner.min.y + (inner.height() * 0.36).max(190.0);
+        (
+            Rect { min: inner.min, max: vec2(inner.max.x, split) },
+            Rect { min: vec2(inner.min.x, split + MARGIN), max: inner.max },
+        )
+    } else {
+        let split = inner.max.x - PANEL_WIDTH;
+        (
+            Rect { min: inner.min, max: vec2(split - MARGIN, inner.max.y) },
+            Rect { min: vec2(split, inner.min.y), max: inner.max },
+        )
     };
-    let preview =
-        Rect { min: area.min + vec2(0.0, MARGIN), max: vec2(panel.min.x - MARGIN, area.max.y - MARGIN) };
-    controls(state, ctx, preview);
+    controls(state, ctx, preview, stacked);
     lens(state, ctx, preview);
     Panel::new("studio panel", panel).padding(16.0).show(ctx, |ui| settings(state, appearance, ui, info));
 }
 
 /// Real controls drawn with the theme as it is edited.
-fn controls(state: &mut State, ctx: &mut Context, area: Rect) {
+fn controls(state: &mut State, ctx: &mut Context, area: Rect, short: bool) {
     region(ctx, "studio preview", area, |ui| {
         ui.spacing = 16.0;
-        super::page_title(ui, "Glass Studio");
+        page_title(ui, "Glass Studio");
         ui.horizontal(|ui| {
             ui.add(Button::new("Glass"));
             ui.prominent_button("Prominent");
             ui.add(Button::icon_only(Icon::Heart));
             ui.add(Button::icon_only(Icon::Share));
         });
+        if short {
+            return;
+        }
         ui.horizontal(|ui| {
             ui.add(Toggle::new(&mut state.on));
             ui.add(Slider::new(&mut state.level, 0.0..=1.0).width(220.0));
@@ -79,7 +106,7 @@ fn controls(state: &mut State, ctx: &mut Context, area: Rect) {
         });
         let space = ui.allocate(vec2(ui.available_width(), 70.0));
         let center = vec2(space.min.x + (space.width() * 0.5).min(200.0), space.center().y);
-        TabBar::new(&mut state.tab, &super::MUSIC_TABS).max_width(space.width()).show_at(
+        TabBar::new(&mut state.tab, &MUSIC_TABS).max_width(space.width()).show_at(
             ui.ctx,
             Id::new("studio tab bar"),
             center,
@@ -91,11 +118,15 @@ fn controls(state: &mut State, ctx: &mut Context, area: Rect) {
 fn lens(state: &mut State, ctx: &mut Context, area: Rect) {
     let material = theme_material(&ctx.theme, state.editing);
     let layer = ctx.layer(Id::new("studio lens"), Order::Content);
-    let size = vec2(state.size * 1.7, state.size);
+    // Resizing the window keeps the lens in the preview.
+    let tall = state.size.min(area.height() * 0.5).min(area.width() * 0.5);
+    let size = vec2(tall * 1.7, tall);
+    let room = area.shrink2(size * 0.5);
+    state.position = state.position.max(room.min).min(room.max);
     let rect = Rect::from_center_size(state.position, size);
     let response = ctx.interact(Id::new("lens"), rect, Rect::EVERYTHING, layer, Sense::Drag);
     if response.held {
-        state.position = (state.position + response.delta).max(area.min).min(area.max);
+        state.position = (state.position + response.delta).max(room.min).min(room.max);
         ctx.request_repaint();
     }
     // Liquid glass trails the pointer on a looser spring and stretches more
@@ -113,7 +144,7 @@ fn lens(state: &mut State, ctx: &mut Context, area: Rect) {
         motion.value(),
         vec2(size.x * (1.0 + stretch.x - stretch.y * 0.6), size.y * (1.0 + stretch.y - stretch.x * 0.6)),
     );
-    let mut glass = Glass::new(body, Corner::Radius(state.size * 0.36), material);
+    let mut glass = Glass::new(body, Corner::Radius(tall * 0.36), material);
     glass.light_bend = (velocity.x / 2500.0).clamp(-0.5, 0.5);
     let backdrop = ctx.prepare_glass(Id::new("lens"), &mut glass, true);
     let label = ctx.text.layout("Drag me", &TextStyle::new(17.0).weight(Weight::Semibold));
@@ -143,17 +174,22 @@ fn settings(state: &mut State, appearance: &mut usize, ui: &mut Ui, info: &Frame
         ui.spacing = 8.0;
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.prominent_button("Export as Rust").clicked() {
-                save(state, ui.ctx);
-            }
-            if ui.add(Button::new("Copy")).clicked() {
-                let code = export::to_rust(&Settings::from_theme(&ui.ctx.theme, state.editing));
+            // One dialog at a time.
+            ui.add_enabled(!state.dialogs.is_open(), |ui| {
+                if ui.prominent_button("Export as Rust…").clicked() {
+                    state.dialogs.save(ui.ctx, source(state, ui.ctx));
+                }
+            });
+            if ui.button("Copy").clicked() {
+                let code = source(state, ui.ctx);
                 ui.ctx.copy_text(code);
                 ui.ctx.toast(Some(Icon::Copy), "Copied as Rust");
             }
-            if ui.add(Button::new("Load")).clicked() {
-                load(state, appearance, ui.ctx);
-            }
+            ui.add_enabled(!state.dialogs.is_open(), |ui| {
+                if ui.button("Load from File…").clicked() {
+                    state.dialogs.open(ui.ctx);
+                }
+            });
         });
         ui.caption(&frame_stats(info));
     });
@@ -255,26 +291,54 @@ fn frame_stats(info: &FrameInfo) -> String {
     )
 }
 
-/// Writes the settings to [`FILE`] and says where.
-fn save(state: &State, ctx: &mut Context) {
-    let code = export::to_rust(&Settings::from_theme(&ctx.theme, state.editing));
-    let path = std::env::current_dir().map(|d| d.join(FILE)).unwrap_or_else(|_| FILE.into());
-    match std::fs::write(&path, code) {
-        Ok(()) => ctx.toast(Some(Icon::Download), format!("Saved {}", path.display())),
-        Err(e) => ctx.toast(Some(Icon::Warning), format!("Cannot save {FILE}: {e}")),
-    }
+/// The theme as it is edited, as Rust.
+fn source(state: &State, ctx: &Context) -> String {
+    export::to_rust(&Settings::from_theme(&ctx.theme, state.editing))
 }
 
-/// Reads [`FILE`] back into the theme.
-fn load(state: &mut State, appearance: &mut usize, ctx: &mut Context) {
-    let read = std::fs::read_to_string(FILE).map_err(|e| e.to_string()).and_then(|s| export::from_rust(&s));
-    match read {
-        Ok(settings) => {
+/// Saves or loads the file chosen in a dialog, and shows what went wrong.
+/// Call it in every frame, whatever page is open.
+pub fn files(state: &mut State, appearance: &mut usize, ctx: &mut Context) {
+    match state.dialogs.take() {
+        Some(Chosen::Save(path, source)) => save(state, ctx, &path, &source),
+        Some(Chosen::Open(path)) => load(state, appearance, ctx, &path),
+        None => {}
+    }
+    let (title, message) = &state.problem;
+    alert(ctx, Id::new("studio problem"), &mut state.problem_open, title, message, &["OK"]);
+}
+
+fn save(state: &mut State, ctx: &mut Context, path: &Path, source: &str) {
+    match file::write(path, source) {
+        Ok(path) => ctx.toast(Some(Icon::Download), format!("Saved {}", path.display())),
+        Err(e) => {
+            state.problem = ("The Theme Was Not Saved".into(), e);
+            state.problem_open = true;
+        }
+    }
+    ctx.request_repaint();
+}
+
+/// Puts the theme in `path` in place of the one being edited. A file that
+/// cannot be read leaves it as it is.
+pub fn load(state: &mut State, appearance: &mut usize, ctx: &mut Context, path: &Path) {
+    let name = file::name(path);
+    match file::read(path) {
+        Ok(loaded) => {
+            let settings = loaded.settings;
             settings.apply(&mut ctx.theme);
             state.editing = settings.theme_material.min(MATERIALS.len() - 1);
             *appearance = if settings.dark { 2 } else { 1 };
-            ctx.toast(Some(Icon::Check), format!("Loaded {FILE}"));
+            let text = match loaded.skipped.as_slice() {
+                [] => format!("Loaded {name}"),
+                rest => format!("Loaded {name} without {}", rest.join(", ")),
+            };
+            ctx.toast(Some(Icon::Check), text);
         }
-        Err(e) => ctx.toast(Some(Icon::Warning), format!("Cannot load {FILE}: {e}")),
+        Err(e) => {
+            state.problem = (format!("{name} Was Not Loaded"), e);
+            state.problem_open = true;
+        }
     }
+    ctx.request_repaint();
 }

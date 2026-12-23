@@ -9,4 +9,5 @@ default-run = "showcase"
 
 [dependencies]
 rust-glass = { path = "../../crates/rust-glass" }
+example-support = { path = "../support" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

@@ -44,6 +44,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev mesa-vulkan-drivers
       - run: cargo test --workspace --locked
       - run: cargo run --release --locked -p showcase -- --capture captures
+      - run: cargo run --release --locked -p guide -- --capture captures/guide
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: captures-${{ runner.os }}
@@ -61,16 +62,20 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BEFORE"
           git worktree add --detach ../base "$BEFORE"
-          if ! grep -q -- '--bench' ../base/examples/showcase/src/main.rs; then
-            echo "::notice::The commit before this push has no frame budget to compare with."
-            exit 0
-          fi
-          cargo build --release --locked -p showcase --manifest-path ../base/Cargo.toml --target-dir target
-          cp target/release/showcase base-showcase
-          cargo build --release --locked -p showcase
           mkdir -p bench
-          for i in 1 2; do
-            ./base-showcase --bench bench/base-$i.txt
-            target/release/showcase --bench bench/head-$i.txt
+          failed=0
+          for app in showcase guide; do
+            if ! grep -qs -- '--bench' ../base/examples/$app/src/main.rs; then
+              echo "::notice::The commit before this push has no frame budget of the $app to compare with."
+              continue
+            fi
+            cargo build --release --locked -p $app --manifest-path ../base/Cargo.toml --target-dir target
+            cp target/release/$app base-$app
+            cargo build --release --locked -p $app
+            for i in 1 2; do
+              ./base-$app --bench bench/$app-base-$i.txt
+              target/release/$app --bench bench/$app-head-$i.txt
+            done
+            target/release/$app --compare bench/$app-base-1.txt,bench/$app-base-2.txt bench/$app-head-1.txt,bench/$app-head-2.txt || failed=1
           done
-          target/release/showcase --compare bench/base-1.txt,bench/base-2.txt bench/head-1.txt,bench/head-2.txt
+          exit $failed

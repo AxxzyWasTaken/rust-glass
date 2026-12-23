@@ -45,11 +45,11 @@ Goal: the controls a desktop app needs, with the look, motion and morphs of macO
 - On top of these: grouped toolbars with an overflow menu, a sidebar that is part of the window, split view and inspector, sheet detents, date, time and wheel pickers, tables with sortable columns, swipe actions, and inactive window states
 - The transparency setting of iOS 27, from ultra clear to fully tinted, already exists as `Theme::glass_tint`
 
-### v0.6: Glass Studio (built in the showcase)
+### v0.6: Glass Studio and the component guide (built in the guide app)
 Goal: tune the look in a window and take it into code.
 - The Material Lab grows into Glass Studio: a slider for every material and theme setting, with a live preview on real controls
 - Export as a Rust file with `material()` and `theme()` functions, or copy it to the clipboard
-- Load an exported file back to keep tuning
+- Save it where you choose, and load an exported file back to keep tuning
 - A component guide next to it: every component in a table, each opening on a live version with the code that draws it
 
 ### v0.7: Reach

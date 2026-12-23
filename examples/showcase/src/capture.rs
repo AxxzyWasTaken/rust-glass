@@ -3,23 +3,14 @@
 //! (`--preview`). Widgets are found through the rectangles the pages mark,
 //! so the scripts keep working when the layout changes.
 
-use rust_glass::headless::Headless;
+use example_support::rig::{self, AURORA, DUNES, PETALS, RIBBONS};
 use rust_glass::input::{Event, Key};
 use rust_glass::prelude::*;
 
 use crate::Showcase;
 use crate::pages::Page;
 
-pub(crate) const DT: f32 = 1.0 / 60.0;
-
-/// Wallpapers by index into `art::WALLPAPERS`.
-pub(crate) const DUNES: usize = 0;
-pub(crate) const PETALS: usize = 1;
-pub(crate) const AURORA: usize = 2;
-pub(crate) const RIBBONS: usize = 3;
-pub(crate) const GRID: usize = 4;
-/// The first of the photo wallpapers.
-pub(crate) const PHOTOS: usize = 6;
+type Rig = rig::Rig<Showcase>;
 
 /// The wallpaper each page is captured on.
 pub(crate) fn wallpaper_for(page: Page) -> usize {
@@ -27,115 +18,7 @@ pub(crate) fn wallpaper_for(page: Page) -> usize {
         Page::Player | Page::Inbox | Page::Calendar | Page::Text => DUNES,
         Page::Buttons | Page::Menus | Page::Feedback | Page::Lists => PETALS,
         Page::Controls | Page::Windows => AURORA,
-        Page::Selection | Page::Settings | Page::Studio => RIBBONS,
-    }
-}
-
-/// A headless showcase with helpers to drive it.
-pub(crate) struct Rig {
-    pub(crate) host: Headless,
-    pub(crate) app: Showcase,
-}
-
-/// The quality step of headless renders, from `--quality`.
-pub(crate) static QUALITY: std::sync::OnceLock<Quality> = std::sync::OnceLock::new();
-
-impl Rig {
-    pub(crate) fn new(width: u32, height: u32, pixels_per_point: f32) -> Result<Self, String> {
-        let mut host = Headless::new(width, height, pixels_per_point)?;
-        if let Some(q) = QUALITY.get() {
-            host.ctx.quality = *q;
-        }
-        let mut app = Showcase::new();
-        app.setup(&mut host.ctx);
-        Ok(Self { host, app })
-    }
-
-    pub(crate) fn step(&mut self, events: &[Event]) {
-        self.host.step(&mut self.app, DT as f64, events);
-    }
-
-    pub(crate) fn wait(&mut self, frames: usize) {
-        for _ in 0..frames {
-            self.step(&[]);
-        }
-    }
-
-    pub(crate) fn settle(&mut self, seconds: f64) {
-        self.host.settle(&mut self.app, seconds);
-    }
-
-    /// Opens `page` on `wallpaper` with the pointer outside the window.
-    pub(crate) fn open(&mut self, page: Page, wallpaper: usize) {
-        self.app.page = page;
-        self.app.wallpaper = wallpaper;
-        self.step(&[Event::PointerUp, Event::Key(Key::Escape)]);
-        self.step(&[Event::PointerMoved(vec2(-50.0, -50.0))]);
-        self.settle(1.5);
-    }
-
-    pub(crate) fn mark(&self, name: &str) -> Vec2 {
-        self.rect(name).center()
-    }
-
-    pub(crate) fn rect(&self, name: &str) -> Rect {
-        self.app.pages.marks.rect(name)
-    }
-
-    /// Where the thumb of the marked slider sits at `value`, from 0 to 1.
-    pub(crate) fn slider_point(&self, name: &str, value: f32) -> Vec2 {
-        let rect = self.rect(name);
-        // The thumb is 37 points wide and travels inside the track.
-        vec2(rect.min.x + 18.5 + (rect.width() - 37.0) * value, rect.center().y)
-    }
-
-    pub(crate) fn move_to(&mut self, at: Vec2) {
-        self.step(&[Event::PointerMoved(at)]);
-    }
-
-    pub(crate) fn press(&mut self, at: Vec2) {
-        self.move_to(at);
-        self.step(&[Event::PointerDown]);
-    }
-
-    pub(crate) fn click(&mut self, at: Vec2) {
-        self.press(at);
-        self.step(&[Event::PointerUp]);
-    }
-
-    /// Moves the held pointer from `from` to `to` in `frames` eased steps.
-    pub(crate) fn drag(&mut self, from: Vec2, to: Vec2, frames: usize) {
-        for i in 1..=frames {
-            let t = i as f32 / frames as f32;
-            self.move_to(from.lerp(to, t * t * (3.0 - 2.0 * t)));
-        }
-    }
-
-    /// Scrolls the page until the marked widget is in the upper part of the
-    /// window.
-    pub(crate) fn reveal(&mut self, name: &str) {
-        let below = self.mark(name).y - self.host.ctx.screen.height() * 0.4;
-        if below > 0.0 {
-            let over = vec2(self.mark(name).x, self.host.ctx.screen.height() * 0.5);
-            self.scroll(over, below);
-        }
-    }
-
-    pub(crate) fn scroll(&mut self, over: Vec2, amount: f32) {
-        self.move_to(over);
-        self.step(&[Event::Scroll(vec2(0.0, -amount))]);
-        self.settle(1.5);
-    }
-
-    pub(crate) fn save(&self, path: &str) -> Result<(), String> {
-        let (width, height) = self.size();
-        image::save_buffer(path, &self.host.pixels(), width, height, image::ColorType::Rgba8)
-            .map_err(|e| e.to_string())
-    }
-
-    pub(crate) fn size(&self) -> (u32, u32) {
-        let screen = self.host.ctx.screen.size() * self.host.ctx.pixels_per_point;
-        (screen.x.round() as u32, screen.y.round() as u32)
+        Page::Selection | Page::Settings => RIBBONS,
     }
 }
 
@@ -144,37 +27,8 @@ impl Rig {
 pub fn pages(dir: &str) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut rig = Rig::new(1770, 1170, 1.5)?;
-    let mut report = format!("{} at 1770 x 1170\n", rig.host.describe());
-    for (i, page) in Page::ALL.iter().enumerate() {
-        rig.open(*page, wallpaper_for(*page));
-        // Average over steady frames.
-        let (mut ui_ms, mut encode_ms) = (0.0, 0.0);
-        for _ in 0..30 {
-            rig.step(&[]);
-            ui_ms += rig.host.info.ui_ms / 30.0;
-            encode_ms += rig.host.info.encode_ms / 30.0;
-        }
-        let gpu = rig.host.info.gpu;
-        let gpu_ms = gpu.gpu_ms.map_or("n/a".to_string(), |ms| format!("{ms:.2}"));
-        report += &format!(
-            "{:<20} ui {ui_ms:.2} ms, encode {encode_ms:.2} ms, gpu {gpu_ms} ms, {} passes, {} glass, {} shapes, {} kpx captured, {} kpx redrawn\n",
-            page.title(),
-            gpu.passes,
-            gpu.glasses,
-            gpu.shapes,
-            gpu.captured_px / 1000,
-            gpu.redrawn_px / 1000
-        );
-        rig.save(&format!("{dir}/page_{i:02}.png"))?;
-    }
-
+    let report = rig.report(dir)?;
     let shot = |rig: &mut Rig, name: &str| rig.save(&format!("{dir}/shot_{name}.png"));
-
-    // Glass Studio on each photo wallpaper.
-    for (i, w) in crate::art::WALLPAPERS.iter().enumerate().skip(PHOTOS) {
-        rig.open(Page::Studio, i);
-        shot(&mut rig, &format!("wallpaper_{}", w.name.to_lowercase()))?;
-    }
 
     // The tab bar minimizes as the songs scroll down, and the mini player
     // drops into its row; it expands again when they scroll back up.
@@ -402,16 +256,16 @@ pub fn pages(dir: &str) -> Result<(), String> {
     // Dark glass over a bright wallpaper, then small glass that adapts to a
     // dark one in a light window.
     for page in [Page::Buttons, Page::Menus] {
-        rig.app.appearance = 2;
+        rig.app.backdrop.appearance = 2;
         rig.open(page, DUNES);
         shot(&mut rig, if page == Page::Buttons { "dark" } else { "dark_menus" })?;
     }
-    rig.app.appearance = 1;
+    rig.app.backdrop.appearance = 1;
     rig.host.ctx.theme.adaptive = true;
     rig.open(Page::Buttons, AURORA);
     shot(&mut rig, "adapt")?;
     rig.host.ctx.theme.adaptive = false;
-    rig.app.appearance = 0;
+    rig.app.backdrop.appearance = 0;
 
     rig.host.ctx.theme.glass_tint = 1.0;
     rig.open(Page::Player, DUNES);
@@ -434,26 +288,6 @@ pub fn preview(dir: &str) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut rig = Rig::new(2360, 1560, 2.0)?;
     let save = |rig: &Rig, name: &str| rig.save(&format!("{dir}/{name}.png"));
-
-    // Glass Studio with a lens of each kind of glass.
-    let lab_shots = [
-        ("lab-clear", 1, Material::CLEAR, vec2(905.0, 520.0), 200.0, RIBBONS),
-        ("lab-lens", 3, Material::LENS.scaled(3.2), vec2(880.0, 525.0), 190.0, RIBBONS),
-        ("lab-thick", 2, Material::THICK, vec2(900.0, 520.0), 210.0, RIBBONS),
-        ("lab-regular", 0, Material::REGULAR, vec2(560.0, 520.0), 160.0, RIBBONS),
-        ("lab-grid", 1, Material::CLEAR, vec2(905.0, 520.0), 200.0, GRID),
-    ];
-    let theme = rig.host.ctx.theme.clone();
-    for (name, editing, material, position, size, wallpaper) in lab_shots {
-        rig.open(Page::Studio, wallpaper);
-        let studio = &mut rig.app.pages.studio;
-        (studio.editing, studio.position, studio.size) = (editing, position, size);
-        let t = &mut rig.host.ctx.theme;
-        *[&mut t.regular, &mut t.clear, &mut t.thick, &mut t.lens][editing] = material;
-        rig.settle(2.0);
-        save(&rig, name)?;
-        rig.host.ctx.theme = theme.clone();
-    }
 
     rig.open(Page::Player, DUNES);
     save(&rig, "player")?;
@@ -661,7 +495,7 @@ pub fn motion(dir: &str) -> Result<(), String> {
 
     // Presses held for half a second, in light and dark.
     for (name, appearance) in [("press_light", 1), ("press_dark", 2)] {
-        rig.app.appearance = appearance;
+        rig.app.backdrop.appearance = appearance;
         rig.open(Page::Buttons, PETALS);
         let at = rig.mark("regular button") + vec2(-20.0, 4.0);
         record(&mut rig, name, 70, &mut |i| match i {
@@ -671,7 +505,7 @@ pub fn motion(dir: &str) -> Result<(), String> {
         })?;
     }
     for (name, appearance) in [("tabs_light", 1), ("tabs_dark", 2)] {
-        rig.app.appearance = appearance;
+        rig.app.backdrop.appearance = appearance;
         rig.open(Page::Selection, RIBBONS);
         let tabs = rig.mark("tab bar");
         let from = tabs - vec2(154.0, 0.0);
@@ -686,7 +520,7 @@ pub fn motion(dir: &str) -> Result<(), String> {
             _ => vec![],
         })?;
     }
-    rig.app.appearance = 0;
+    rig.app.backdrop.appearance = 0;
 
     // Thumbs thrown into each end and held there: the shape must be the
     // mirror image on the way left and on the way right.
@@ -801,7 +635,7 @@ pub fn phone(dir: &str) -> Result<(), String> {
     let mut rig = Rig::new(1180, 2556, 3.0)?;
     rig.app.phone = true;
     for (name, appearance) in [("light", 1), ("dark", 2)] {
-        rig.app.appearance = appearance;
+        rig.app.backdrop.appearance = appearance;
         rig.open(Page::Inbox, DUNES);
         for offset in [0.0, 60.0, 90.0, 120.0, 400.0] {
             rig.app.pages.inbox.jump = Some(offset);
@@ -810,7 +644,7 @@ pub fn phone(dir: &str) -> Result<(), String> {
         }
     }
     // The list pulled down until it checks for mail, held, and let go.
-    rig.app.appearance = 1;
+    rig.app.backdrop.appearance = 1;
     rig.app.pages.inbox.jump = Some(0.0);
     rig.settle(1.0);
     let folder = format!("{dir}/pull-light");
@@ -831,7 +665,7 @@ pub fn phone(dir: &str) -> Result<(), String> {
     // frame by frame, to lay over the recording of Mail.
     let folder = format!("{dir}/compose-light");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    rig.app.appearance = 1;
+    rig.app.backdrop.appearance = 1;
     rig.open(Page::Inbox, DUNES);
     rig.app.pages.inbox.jump = Some(0.0);
     rig.settle(1.0);
@@ -880,7 +714,7 @@ pub fn phone(dir: &str) -> Result<(), String> {
     // The same page across a desktop window, at rest, while the bar title
     // comes in, and scrolled.
     let mut window = Rig::new(1770, 1170, 1.5)?;
-    window.app.appearance = 1;
+    window.app.backdrop.appearance = 1;
     window.open(Page::Inbox, DUNES);
     window.save(&format!("{dir}/window-rest.png"))?;
     window.app.pages.inbox.jump = Some(160.0);
@@ -924,79 +758,12 @@ pub fn phone(dir: &str) -> Result<(), String> {
     let offsets: Vec<f32> = text.lines().filter_map(|l| l.trim().parse().ok()).collect();
     let folder = format!("{dir}/scroll-light");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    rig.app.appearance = 1;
+    rig.app.backdrop.appearance = 1;
     rig.open(Page::Inbox, DUNES);
     for (i, offset) in offsets.iter().enumerate() {
         rig.app.pages.inbox.jump = Some(*offset);
         rig.step(&[]);
         rig.save(&format!("{folder}/{i:04}.png"))?;
-    }
-    Ok(())
-}
-
-/// Checks that frames drawn in part match frames drawn in full: on every page,
-/// clicks a few spots, lets the page settle, and compares the picture the
-/// partial frames left with a full redraw of the same frame. Writes the
-/// difference of each page that differs to `dir` and fails if any does.
-pub fn exact(dir: &str) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    crate::pages::studio::STILL_STATS.store(true, std::sync::atomic::Ordering::Relaxed);
-    let mut rig = Rig::new(1770, 1170, 1.5)?;
-    let screen = rig.host.ctx.screen;
-    let spots = [vec2(0.42, 0.3), vec2(0.7, 0.55), vec2(0.5, 0.8)];
-    let mut failed = Vec::new();
-    for (i, page) in Page::ALL.iter().enumerate() {
-        rig.open(*page, wallpaper_for(*page));
-        for s in spots {
-            rig.click(screen.min + vec2(screen.width() * s.x, screen.height() * s.y));
-            rig.settle(1.5);
-        }
-        // Both frames at the same time, so content that moves with the
-        // clock, such as a spinner, is the same in both.
-        rig.host.step(&mut rig.app, 0.0, &[]);
-        let partial = rig.host.pixels();
-        rig.host.set_full_redraw(true);
-        rig.host.step(&mut rig.app, 0.0, &[]);
-        let full = rig.host.pixels();
-        rig.host.set_full_redraw(false);
-        let (mut count, mut worst) = (0u64, 0u8);
-        let mut diff = vec![0u8; full.len()];
-        for (k, (a, b)) in partial.chunks(4).zip(full.chunks(4)).enumerate() {
-            let d = (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0);
-            if d > 0 {
-                count += 1;
-                worst = worst.max(d);
-                diff[k * 4..k * 4 + 3].fill(255);
-            }
-            diff[k * 4 + 3] = 255;
-        }
-        println!("{:<20} {count:7} px differ, worst {worst}", page.title());
-        if count > 0 {
-            let (width, height) = rig.size();
-            image::save_buffer(
-                format!("{dir}/exact_{i:02}.png"),
-                &diff,
-                width,
-                height,
-                image::ColorType::Rgba8,
-            )
-            .map_err(|e| e.to_string())?;
-            failed.push(page.title());
-        }
-    }
-    if failed.is_empty() { Ok(()) } else { Err(format!("partial frames differ on {}", failed.join(", "))) }
-}
-
-/// Renders every page at small window sizes, to check that content stays
-/// inside its containers when the window is resized.
-pub fn sizes(dir: &str) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    for (width, height) in [(480, 360), (720, 520), (1000, 640)] {
-        let mut rig = Rig::new(width, height, 1.0)?;
-        for (i, page) in Page::ALL.iter().enumerate() {
-            rig.open(*page, wallpaper_for(*page));
-            rig.save(&format!("{dir}/{width}x{height}_{i:02}.png"))?;
-        }
     }
     Ok(())
 }

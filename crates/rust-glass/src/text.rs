@@ -337,8 +337,18 @@ impl TextEngine {
             &["SF Mono", "Cascadia Mono", "Consolas", "JetBrains Mono", "Menlo", "DejaVu Sans Mono"],
         )
         .unwrap_or_else(|| "monospace".into());
-        let mut fonts = FontSystem::new_with_locale_and_db("en-US".into(), db);
-        let buffer = Buffer::new(&mut fonts, Metrics::new(16.0, 20.0));
+        Self::with_fonts(db, sans, mono)
+    }
+
+    /// An engine without fonts, for a nested window that borrows the one of
+    /// the window around it while it runs.
+    pub(crate) fn empty() -> Self {
+        Self::with_fonts(fontdb::Database::new(), String::new(), String::new())
+    }
+
+    fn with_fonts(db: fontdb::Database, sans: String, mono: String) -> Self {
+        let fonts = FontSystem::new_with_locale_and_db("en-US".into(), db);
+        let buffer = Buffer::new_empty(Metrics::new(16.0, 20.0));
         Self {
             fonts,
             swash: SwashCache::new(),
@@ -379,6 +389,11 @@ impl TextEngine {
         self.layouts.len()
     }
 
+    /// Lays text out for `ppp` pixels per point from here on, within a frame.
+    pub(crate) fn set_scale(&mut self, ppp: f32) {
+        self.ppp = ppp;
+    }
+
     pub(crate) fn begin_frame(&mut self, ppp: f32, time: f64) {
         self.frame += 1;
         self.time = time;
@@ -411,6 +426,7 @@ impl TextEngine {
         let st = style;
         let mut h = std::hash::DefaultHasher::new();
         text.hash(&mut h);
+        self.ppp.to_bits().hash(&mut h);
         st.size.to_bits().hash(&mut h);
         st.weight.hash(&mut h);
         // The families are public, so an app may change them at any time.
@@ -433,7 +449,10 @@ impl TextEngine {
     fn shape_within(&mut self, text: &str, st: &TextStyle) -> TextLayout {
         let full = self.shape(text, st);
         let Some(max) = st.truncate else { return full };
-        if full.size.x <= max + 0.5 {
+        // A widget as wide as its text loses up to a pixel when its edges snap
+        // to the pixel grid.
+        let max = max + (1.0 / self.ppp).max(0.5) + 0.01;
+        if full.size.x <= max {
             return full;
         }
         // Cut between what reads as one letter, never inside an emoji or
@@ -445,7 +464,7 @@ impl TextEngine {
         while low < high {
             let mid = (low + high) / 2;
             let l = self.shape(&cut(ends[mid]), st);
-            if l.size.x <= max + 0.5 {
+            if l.size.x <= max {
                 best = Some(l);
                 low = mid + 1;
             } else {
@@ -638,6 +657,25 @@ mod tests {
         t.sans = "a family that is not installed".into();
         let after = t.layout("Hello glass", &style);
         assert!(!Rc::ptr_eq(&before, &after));
+    }
+
+    #[test]
+    fn a_label_in_a_box_of_its_own_size_is_whole_at_every_scale() {
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let mut t = TextEngine::new();
+            t.begin_frame(scale, 0.0);
+            let style = TextStyle::new(15.0);
+            let label = t.layout("Passport", &style).size.x;
+            for i in 0..40 {
+                // The edges snap to whole pixels, as those of a widget do.
+                let left = i as f32 * 0.17;
+                let snap = |v: f32| (v * scale).round() / scale;
+                let room = snap(left + label) - snap(left);
+                assert_eq!(t.layout("Passport", &style.truncate(room)).size.x, label, "{scale} {left}");
+            }
+            // A pixel is all it gives.
+            assert!(t.layout("Passport", &style.truncate(label - 3.0)).size.x < label);
+        }
     }
 
     #[test]
