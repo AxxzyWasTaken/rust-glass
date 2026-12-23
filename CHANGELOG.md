@@ -101,6 +101,9 @@ All notable changes are listed here. Format: Keep a Changelog.
 
 ### Changed
 - Glass Studio moved from the showcase to the guide app. The wallpapers, the headless renders and the frame budget of both apps are in `examples/support`.
+- Light glass over white is as bright as on iOS 27 Phone, with the soft shade inside its edge and the faint shadow below it. `Material::inner_shadow` sets the shade, and a gentle `Material::range_slope` gives bright content the contrast.
+- The held tab selection has the inner shade and the drop shadow of iOS 27, and tab icons have the size and weight of the App Store.
+- A thrown wheel slows down like a scroll view of iOS and clicks onto its row. Let go between two rows, it is drawn to the nearest one at once.
 - `Spinner` turns in steps with the shades of iOS 27.
 - A press lights glass like an exposure, as on iOS 27: colors behind it get brighter and richer instead of milky, up to 2.7 times at the pointer, and less on wide glass. It fades out a little faster.
 - Check marks lead the rows of a menu, separators in menus start at the labels, and check marks and chevrons are bolder, as on iOS 27.
@@ -160,6 +163,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 - A label keeps its last letters on screens between whole scales, such as 150 percent. It could end in an ellipsis inside a widget made to fit it.
 - Rows with `SwipeActions` keep the spacing of their layout.
 - A menu that was open when the app showed another page is closed when its page comes back.
+- The outline of glass keeps a whole pixel on screens below 200 percent, so a light tab bar stays visible over white while its selection is held.
+- Text that moves slowly up or down no longer shakes by a pixel, as at the end of a thrown wheel.
 - The rows of a context menu with a preview and the content of a sheet come in smoothly. They stayed at 40 percent until the motion ended and then jumped to full strength.
 - The window behind a context menu with a preview stays sharp and dims less in the light appearance, as measured on iOS 27 Photos.
 - The keyboard stays inside an open alert, sheet or context menu with a preview, and focus returns to the control that opened it. Tab, Enter and Space reached the controls behind it.

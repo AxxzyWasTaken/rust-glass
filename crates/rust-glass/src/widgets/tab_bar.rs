@@ -7,7 +7,7 @@ use crate::context::{Context, Cursor, Id, Order, Sense};
 use crate::geometry::{Rect, Vec2, lerp, smoothstep, vec2, within};
 use crate::icon::Icon;
 use crate::input::Key;
-use crate::material::{Corner, Glass, GlassShape, GlassShapes};
+use crate::material::{Corner, Glass, GlassShape, GlassShapes, Material};
 use crate::paint::Feather;
 use crate::text::{TextStyle, Weight};
 use crate::widgets::bars::{glyph, lerp_rect, search_edit};
@@ -74,6 +74,16 @@ struct SearchState {
     near: Spring,
     far: Spring,
 }
+
+/// Size of the icons, and in the button of a minimized bar. The symbols of
+/// iOS 27 Phone and App Store are 24 to 26 points wide, about four fifths of
+/// this.
+const ICON: f32 = 31.0;
+const ICON_MINIMIZED: f32 = 23.0;
+/// Their lines, 3.4 points wide as the magnifier of the App Store.
+const ICON_STROKE: f32 = 2.6;
+/// Shade of the resting selection on light and on dark glass.
+const PILL: (f32, f32) = (0.083, 0.50);
 
 /// Where a bar and its tabs are.
 struct Place {
@@ -522,10 +532,11 @@ impl<'a> TabBar<'a> {
 
         // The whole bar swells under the finger, contents included.
         let press = ctx.animate_bool(id.with("press"), r.held, Tuning::new(0.30, 0.74)).max(0.0);
-        let (sx, sy) =
-            if ctx.theme.reduce_motion { (1.0, 1.0) } else { (1.0 + 0.040 * press, 1.0 + 0.030 * press) };
-        let body = if press > 0.0 { bar.scale_from_center(sx, sy) } else { bar };
-        let to_x = |x: f32| center.x + (x - size.x * 0.5) * sx;
+        let (sx, sy) = if ctx.theme.reduce_motion { (1.0, 1.0) } else { (1.040, 1.030) };
+        // It rests on whole pixels both ways, so its outline stays a crisp line.
+        let held = bar.scale_from_center(sx, sy).snap(ctx.pixels_per_point);
+        let body = lerp_rect(bar, held, press);
+        let to_x = |x: f32| body.min.x + x / size.x * body.width();
         let drop = thumb_rect(ctx, vec2(to_x(d.pos.value), center.y), &f);
         // Squeezed as a whole, so a tall blob keeps its flat top and bottom.
         let round = Corner::Stretched { base: f.base, power: lerp(2.18, 2.3, lift) };
@@ -561,9 +572,15 @@ impl<'a> TabBar<'a> {
         m.pinch *= 1.0 - 0.6 * veil;
         m.dispersion *= 1.0 - 0.7 * veil;
         m.inner_glow += 0.10 * veil;
-        // The lens stays clear on dark glass, where light would turn it milky.
+        // The shade inside the blob goes over the labels, which would bend it.
+        let shade = Material { inner_shadow: m.inner_shadow, edge_sides: 1.0, ..Material::blur(0.0) };
+        m.inner_shadow = 0.0;
+        let mut shade = Glass::new(drop, round, shade).presence(lift);
+        shade.darkness = Some(a.darkness);
+        // The press lights the bar, and the lens shows that light without adding
+        // its own on light glass, where it would drown the shade inside it.
         let mut lens =
-            Glass::new(drop, round, m).presence(lift).glow(glow_at, glow * lerp(0.45, 0.12, a.darkness));
+            Glass::new(drop, round, m).presence(lift).glow(glow_at, glow * lerp(0.0, 0.12, a.darkness));
         lens.light_bend = f.bend;
         lens.darkness = Some(a.darkness);
         // The labels bend on their own, and only over the bar: the caps that
@@ -583,13 +600,13 @@ impl<'a> TabBar<'a> {
         p.glass(&g);
         // The selection at rest is a flat shade of the bar, as on iOS 27:
         // slightly darker on light glass, much darker on dark glass.
-        let pill = Color::black(lerp(0.09, 0.50, a.darkness));
+        let pill = Color::black(lerp(PILL.0, PILL.1, a.darkness));
         p.fill(drop, round, pill.fade((1.0 - lift * 1.5).max(0.0)));
         p.fill(drop, round, milk);
         let draw = |p: &mut crate::paint::Painter, c: Color, k: f32| {
             for (i, label) in labels.iter().enumerate() {
                 let m = vec2(to_x(at(i)), center.y);
-                p.icon(m + vec2(0.0, -7.5) * k, 23.0 * k, self.tabs[i].0, c);
+                p.icon_with_stroke(m + vec2(0.0, -7.5) * k, ICON * k, self.tabs[i].0, c, ICON_STROKE);
                 let lr = Rect::from_center_size(m + vec2(0.0, 14.5) * k, label.size);
                 p.text_centered(lr, label, c, k);
             }
@@ -606,6 +623,7 @@ impl<'a> TabBar<'a> {
             Feather { left: 6.0, top: 6.0, right: 6.0, bottom: 6.0 },
         );
         p.with_mask(over, |p| p.glass(&warp));
+        p.glass(&shade);
         if ctx.shows_focus(id) {
             let mut p = ctx.painter(layer, Rect::EVERYTHING);
             p.stroke(body.expand(3.5), Corner::Capsule, 2.5, accent);
@@ -661,21 +679,22 @@ impl<'a> TabBar<'a> {
         let selected = *self.selected;
         // The selection shade goes with the labels.
         if fade > 0.002 {
-            let shade = Color::black(lerp(0.09, 0.50, a.darkness)).fade(fade);
+            let shade = Color::black(lerp(PILL.0, PILL.1, a.darkness)).fade(fade);
             p.fill(Rect::from_center_size(vec2(at(selected), cy), pill), Corner::Capsule, shade);
         }
+        let size = lerp(ICON, ICON_MINIMIZED, m);
         for (i, ((icon, _), label)) in self.tabs.iter().zip(&labels).enumerate() {
             let is_search = search && i + 1 == n;
             let color = if i == selected { accent } else { s.text_color() };
             let rest = vec2(at(i), cy - 7.5);
             if i == shown && !is_search {
                 let c = rest.lerp(button.center(), m);
-                p.icon(c, 23.0, *icon, color);
+                p.icon_with_stroke(c, size, *icon, color, ICON_STROKE);
             } else if is_search {
                 let c = rest.lerp(search_button.center(), m);
-                p.icon(c, 23.0, *icon, color);
+                p.icon_with_stroke(c, size, *icon, color, ICON_STROKE);
             } else if fade > 0.002 {
-                p.icon(rest, 23.0, *icon, color.fade(fade));
+                p.icon_with_stroke(rest, ICON, *icon, color.fade(fade), ICON_STROKE);
             }
             if fade > 0.002 {
                 let lr = Rect::from_center_size(vec2(at(i), cy + 14.5), label.size);

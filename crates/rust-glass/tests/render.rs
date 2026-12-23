@@ -286,7 +286,7 @@ fn glass_shows_the_colors_that_ios_27_shows() {
         (bar, true, [97, 123, 142], [107, 129, 141]),
         (bar, true, [221, 164, 0], [191, 139, 0]),
         (sheet, true, [52, 71, 95], [65, 86, 111]),
-        (bar, false, [255, 255, 255], [248, 248, 248]),
+        (bar, false, [255, 255, 255], [253, 253, 253]),
         (bar, false, [200, 200, 200], [229, 229, 229]),
         (bar, false, [15, 15, 15], [129, 129, 129]),
         (sheet, false, [22, 22, 22], [136, 136, 136]),
@@ -536,4 +536,98 @@ fn masks_nested_deeply_all_apply() {
     let row = row(&host, 120, 80, 241);
     assert!(row[0] > 200, "the left half is painted: {}", row[0]);
     assert!(row[160] < 30, "the outermost mask hides the right half: {}", row[160]);
+}
+
+/// A thrown wheel runs out evenly: its text moves one way only until it
+/// stops, without a step back or a hop onto the row.
+#[test]
+fn a_thrown_wheel_stops_without_shaking() {
+    struct Wheel(usize);
+    impl App for Wheel {
+        fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+            ctx.theme.dark = false;
+            ctx.clear_color = Color::WHITE;
+            region(ctx, "wheel", Rect::from_min_size(vec2(100.0, 12.0), vec2(120.0, 216.0)), |ui| {
+                ui.add(WheelPicker::new().column(WheelColumn::new(&mut self.0, 40, |_| "0000".into())));
+            });
+        }
+    }
+    let Some(mut host) = host() else { return };
+    let mut app = Wheel(10);
+    host.settle(&mut app, 1.0);
+    // The height of the middle of the text in the band, in pixels.
+    let middle = |host: &Headless| {
+        let px = host.pixels();
+        let (mut sum, mut weight) = (0.0, 0.0);
+        for y in 106..134 {
+            for x in 135..185 {
+                let ink = 242.0 - (px[(y * 320 + x) * 4] as f32).min(242.0);
+                sum += ink * y as f32;
+                weight += ink;
+            }
+        }
+        sum / f32::max(weight, 1.0)
+    };
+    let dt = 1.0 / 60.0;
+    let at = |i: usize| vec2(160.0, 160.0 - 10.0 * i as f32);
+    host.step(&mut app, dt, &[Event::PointerMoved(at(0)), Event::PointerDown]);
+    for i in 1..=6 {
+        host.step(&mut app, dt, &[Event::PointerMoved(at(i))]);
+    }
+    host.step(&mut app, dt, &[Event::PointerUp]);
+    let mut heights = Vec::new();
+    for _ in 0..200 {
+        host.step(&mut app, dt, &[]);
+        heights.push(middle(&host));
+    }
+    assert!(app.0 > 13, "the throw should pass several rows: {}", app.0);
+    let rest = heights[199];
+    // The last quarter of a row, where the text is whole in the band.
+    let start = heights.iter().rposition(|y| (y - rest).abs() > 5.0).unwrap_or(0) + 1;
+    let tail = &heights[start..];
+    for pair in tail.windows(2) {
+        let step = pair[0] - pair[1];
+        assert!((-0.06..1.0).contains(&step), "the text moves by {step} pixels: {tail:?}");
+    }
+}
+
+/// Light bars keep their outline over a white page, at rest and while the
+/// selection is held, at every scale of a desktop screen. Read from iOS 27
+/// Phone and App Store: the line takes 88 of 255 at the sides, the shade
+/// inside the resting bar 8 and the shade inside the held selection 17.
+#[test]
+fn a_light_tab_bar_keeps_its_outline_over_white() {
+    struct Bar(usize);
+    impl App for Bar {
+        fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+            (ctx.theme.dark, ctx.theme.glass_tint) = (false, 0.0);
+            ctx.clear_color = Color::WHITE;
+            let tabs = [(Icon::Home, ""), (Icon::Grid, ""), (Icon::Search, "")];
+            TabBar::new(&mut self.0, &tabs).show_at(ctx, Id::new("bar"), vec2(160.0, 60.0));
+        }
+    }
+    for scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
+        let (w, h) = ((320.0 * scale) as u32, (120.0 * scale) as u32);
+        let Ok(mut host) = Headless::new(w, h, scale) else { return };
+        let mut app = Bar(1);
+        host.settle(&mut app, 1.0);
+        let line = |host: &Headless, from: f32, to: f32| {
+            let (px, y) = (host.pixels(), (60.0 * scale) as usize);
+            let range = (from * scale) as usize..(to * scale) as usize;
+            range.map(|x| px[(y * w as usize + x) * 4 + 1] as i32).collect::<Vec<_>>()
+        };
+        let darkest = |row: &[i32]| row.iter().copied().min().unwrap_or(0);
+        let rest = line(&host, 20.0, 60.0);
+        assert!((160..200).contains(&darkest(&rest)), "resting at {scale}: {rest:?}");
+        assert!(
+            (245..250).contains(&rest[rest.len() - (20.0 * scale) as usize]),
+            "shade at {scale}: {rest:?}"
+        );
+        host.step(&mut app, 1.0 / 60.0, &[Event::PointerMoved(vec2(160.0, 60.0)), Event::PointerDown]);
+        host.settle(&mut app, 1.5);
+        let held = line(&host, 20.0, 60.0);
+        assert!((160..200).contains(&darkest(&held)), "held at {scale}: {held:?}");
+        let blob = line(&host, 113.0, 122.0);
+        assert!((232..246).contains(&darkest(&blob)), "blob at {scale}: {blob:?}");
+    }
 }

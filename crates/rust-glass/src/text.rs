@@ -557,9 +557,12 @@ impl TextEngine {
     /// Rasterize (or fetch) a glyph drawn at pixel position `pos`. Returns the
     /// entry plus the integer pixel origin.
     pub(crate) fn glyph(&mut self, g: &Glyph, px: f32, pos: Vec2) -> Option<(AtlasEntry, Vec2)> {
-        let (key, x, y) = CacheKey::new(g.font, g.glyph, px, (pos.x, pos.y), g.weight, g.flags);
+        // The part of a pixel is applied to the outline, whose y axis points
+        // up. Given with y down, text that sinks slowly would rise within each
+        // pixel and jump back at the next one.
+        let (key, x, up) = CacheKey::new(g.font, g.glyph, px, (pos.x, -pos.y), g.weight, g.flags);
         let k = Key::Glyph(key);
-        let origin = vec2(x as f32, y as f32);
+        let origin = vec2(x as f32, -up as f32);
         if let Some(e) = self.atlas.get(&k) {
             return e.map(|e| (e, origin));
         }

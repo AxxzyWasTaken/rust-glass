@@ -253,10 +253,14 @@ fn sample_wide(p: vec2f, r: f32) -> vec3f {
 }
 
 // Brightness of the glass over a backdrop of brightness `l`: it rises from
-// `lo` at the given slope and flattens out towards `hi`.
+// `lo` at the given slope and flattens out towards `hi`, or steepens towards
+// it when the slope is less than the range needs.
 fn tone(l: f32, lo: f32, hi: f32, slope: f32) -> f32 {
     let range = max(hi - lo, 0.001);
-    let s = max(slope, range);
+    if (slope < range) {
+        return lo + slope * l + (range - slope) * l * l;
+    }
+    let s = slope;
     let r = s / range;
     return lo + s * l / pow(1.0 + (r * r * r - 1.0) * l * l * l, 1.0 / 3.0);
 }
@@ -308,6 +312,16 @@ fn hollow_shadow(g: Glass, ds: f32) -> f32 {
     return exp(-0.5 * x * x) * (1.0 + 0.6 * g.tint.z);
 }
 
+// Shade inside the outline of glass with the dark line around it, a soft ring
+// that lies lower than the glass: it starts below the top edge, runs down the
+// sides and leaves the bottom clear. Measured on bars, buttons, menus and the
+// held tab selection of iOS 27, all over white or light gray.
+fn inner_ring(g: Glass, p: vec2f) -> f32 {
+    let ds = field_d(g.shape_start, g.shape_count, g.fuse, p - vec2f(0.0, 7.2 * G.ppp));
+    let x = (ds / G.ppp + 3.0) / 5.2;
+    return exp(-0.5 * x * x);
+}
+
 fn shade(g: Glass, p: vec2f) -> vec4f {
     let f = field(g.shape_start, g.shape_count, g.fuse, p);
     let d = f.d;
@@ -338,7 +352,9 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
     // amount of light from what is behind it: most on the left and right, a
     // third at the top and bottom of light glass, none there on dark glass.
     if (cov < 1.0 && g.edge_sides > 0.0 && g.dark_edge > 0.0) {
-        let line = gauss(max(d, 0.0) / max(0.53 * G.ppp, 0.7));
+        // Two of the three pixels of a point. On coarser screens it keeps a
+        // whole pixel, or it would fade away between two of them.
+        let line = exp(-pow(max(d, 0.0) / max(0.55 * G.ppp, 1.0), 2.6));
         let sides = mix(0.35 * (1.0 - g.tint.z), 1.0, n.x * n.x);
         let amount = g.dark_edge * mix(0.50, 0.19, g.tint.z) * sides * line * g.opacity * g.edge_sides;
         if (amount > 0.002) {
@@ -454,7 +470,11 @@ fn shade(g: Glass, p: vec2f) -> vec4f {
         // light that was focused through the body.
         let body = max(min(f.half * 0.95, 34.0 * G.ppp), 1.0);
         let e = 1.0 - smoothstep(0.0, body, depth);
-        c = c * (1.0 - g.inner_shadow * e * e * near * (1.0 - strip) * op);
+        var shaded = e * e * near * (1.0 - strip) * (1.0 - g.edge_sides);
+        if (g.inner_shadow * g.edge_sides > 0.001) {
+            shaded += inner_ring(g, p) * g.edge_sides;
+        }
+        c = c * (1.0 - g.inner_shadow * shaded * op);
         c = mix(c, vec3f(1.0), g.inner_glow * e * e * far * op * (1.0 - g.edge_sides));
 
         // The hollow shadow of clear glass, seen through the glass itself.

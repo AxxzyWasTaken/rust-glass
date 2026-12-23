@@ -319,10 +319,12 @@ const STORE_BAR_WIDTH: f32 = 353.0;
 const STORE_PITCH: f32 = 64.75;
 
 /// Plays a press, a hold, a drag across two tabs and a release, and writes
-/// every other frame (30 per second) to `dir/store_NAME/`.
-fn store(dir: &str, dark: bool) {
-    let (w, hh) = (1180, 330);
-    let mut h = Headless::new(w, hh, STORE_PPP).expect("gpu");
+/// every other frame (30 per second) to `dir/store_NAME/`. The clips have 3
+/// pixels per point; other scales show the bar as desktop screens do.
+fn store(dir: &str, dark: bool, ppp: f32) {
+    let size = |px: f32| (px * ppp / STORE_PPP).round() as u32;
+    let (w, hh) = (size(1180.0), size(330.0));
+    let mut h = Headless::new(w, hh, ppp).expect("gpu");
     h.ctx.theme.adaptive = false;
     // The clips were recorded at the clearest setting.
     h.ctx.theme.glass_tint = 0.0;
@@ -332,7 +334,7 @@ fn store(dir: &str, dark: bool) {
     let folder = format!("{dir}/store_{name}");
     std::fs::create_dir_all(&folder).expect("create output directory");
     let dt = 1.0 / 60.0;
-    let cx = w as f32 / STORE_PPP * 0.5;
+    let cx = w as f32 / ppp * 0.5;
     let tab = |i: f32| vec2(cx + (i - 2.0) * STORE_PITCH, STORE_BAR_Y);
     h.settle(&mut app, 1.0);
     let mut frame = 0;
@@ -699,6 +701,52 @@ fn picker(dir: &str) {
     }
 }
 
+/// A wheel of years thrown over a few rows, into its last row and let go
+/// between two rows, one PNG per frame, to follow the text through the end of
+/// the motion.
+fn wheel(dir: &str, ppp: f32) {
+    struct Years(usize);
+    impl App for Years {
+        fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+            ctx.theme.dark = false;
+            ctx.clear_color = Color::WHITE;
+            region(ctx, "wheel", rust_glass::geometry::rect(0.0, 0.0, 120.0, 216.0), |ui| {
+                let years = WheelColumn::new(&mut self.0, 40, |i| (2010 + i).to_string());
+                ui.add(WheelPicker::new().column(years));
+            });
+        }
+    }
+    let (w, hh) = ((120.0 * ppp) as u32, (216.0 * ppp) as u32);
+    // The first row, how far the finger moves up, in how many frames, and how
+    // many frames it then rests.
+    let throws = [
+        ("throw", 10, 70.0, 6, 0),
+        ("end", 34, 90.0, 5, 0),
+        ("between", 10, 45.0, 10, 20),
+        ("past", 38, 100.0, 8, 0),
+    ];
+    for (name, first, pull, frames, rest) in throws {
+        let folder = format!("{dir}/wheel_{name}");
+        std::fs::create_dir_all(&folder).expect("create output directory");
+        let mut h = Headless::new(w, hh, ppp).expect("gpu");
+        let mut app = Years(first);
+        h.settle(&mut app, 1.0);
+        let at = |t: f32| vec2(60.0, 150.0 - pull * t);
+        h.step(&mut app, 1.0 / 60.0, &[Event::PointerMoved(at(0.0)), Event::PointerDown]);
+        for i in 1..=frames {
+            h.step(&mut app, 1.0 / 60.0, &[Event::PointerMoved(at(i as f32 / frames as f32))]);
+        }
+        for _ in 0..rest {
+            h.step(&mut app, 1.0 / 60.0, &[]);
+        }
+        h.step(&mut app, 1.0 / 60.0, &[Event::PointerUp]);
+        for n in 0..200 {
+            save(&h, w, hh, &format!("{folder}/{n:04}.png"));
+            h.step(&mut app, 1.0 / 60.0, &[]);
+        }
+    }
+}
+
 /// Three rows of Mail with actions behind them.
 struct SwipeScene {
     dark: bool,
@@ -797,6 +845,10 @@ fn main() {
         picker(&dir);
         return;
     }
+    if std::env::args().nth(2).as_deref() == Some("wheel") {
+        wheel(&dir, std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(3.0));
+        return;
+    }
     if std::env::args().nth(2).as_deref() == Some("dots") {
         dots(&dir);
         return;
@@ -814,8 +866,9 @@ fn main() {
         return;
     }
     if std::env::args().nth(2).as_deref() == Some("store") {
-        store(&dir, false);
-        store(&dir, true);
+        let ppp = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(STORE_PPP);
+        store(&dir, false, ppp);
+        store(&dir, true, ppp);
         return;
     }
 

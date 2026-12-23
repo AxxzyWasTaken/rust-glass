@@ -70,7 +70,7 @@ Menus already flow out of their control through `popup_from`; the rest moves ont
 - [x] Date and time pickers: calendar, month and year wheels, clock wheels and a row that opens them, measured on iOS 27 Calendar
 - [ ] Date and time pickers: the macOS form, months that slide, names in other languages, 12 hour time
 - [x] Page dots: `PageDots`, measured on iOS 27 Weather
-- [x] Wheel picker
+- [x] Wheel picker, with the glide and the snap measured on iOS 27 Calendar: `a_thrown_wheel_stops_without_shaking`
 - [x] Slider with tick marks: `Slider::ticks`, measured on iOS 27 Settings
 - [x] Swipe actions: `SwipeActions`, measured on iOS 27 Mail
 - [ ] Edit mode in lists
@@ -148,6 +148,7 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 ### Look
 - [x] Soft bright lip along the top of the held tab selection over white (2026-12-21)
 - [x] Held tab selection at the size of iOS 27, 105 by 71 points, compared at the true scale of the clip (2026-12-21)
+- [x] Light tab bar over white: outline, inner shade and shadow measured on iOS 27 Phone and App Store, pinned at five screen scales (2026-12-23)
 - [x] Held slider thumb matched to iOS 27 Settings: no rainbow, hollow shadow, size and track (2026-12-22)
 - [ ] Segmented control on glass, as in the navigation bar of iOS 27 Calendar: dark selection that lifts into the tab bar blob while the bar lights up
 - [x] Tinted light glass and large light panels matched to iOS 27 (2026-12-22)

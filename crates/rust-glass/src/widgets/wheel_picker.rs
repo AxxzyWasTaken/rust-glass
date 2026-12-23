@@ -29,10 +29,18 @@ const LENS: f32 = 1.11;
 const GAP: f32 = 52.0;
 /// How far away the eye is. The far rows of the wheel are smaller.
 const EYE: f32 = 800.0;
-/// Decay of a throw per second.
-const GLIDE: f32 = 2.25;
-/// From between two rows to the nearest one.
+/// Decay of a throw per second, and the speed in rows per second at which the
+/// wheel stops: it runs out evenly and clicks onto its row while it still
+/// turns a little, instead of creeping there. This is how a scroll view of
+/// iOS slows down, 0.998 per millisecond. Fits two throws of iOS 27 Calendar
+/// within 0.02 rows.
+const GLIDE: f32 = 2.0;
+const CLICK: f32 = 0.3;
+/// From between two rows to the nearest one. Let go there, the wheel is drawn
+/// to the row like to a magnet, at full pull from the first frame: it closes
+/// the distance at this rate per second, measured on iOS 27 Calendar.
 const SETTLE: Tuning = Tuning::new(0.42, 1.0);
+const PULL: f32 = 12.0;
 /// Seconds a clicked row takes to the band.
 const STEP: f32 = 0.29;
 
@@ -183,9 +191,11 @@ impl<'a> WheelPicker<'a> {
                 let to = end((s.at.value + across * RADIUS / ROW).round());
                 s.motion = Motion::Step(s.at.value, to, 0.0);
             } else {
-                let to = (s.at.value + s.speed / GLIDE).round();
-                s.at.velocity = s.speed;
+                let run = (s.speed.abs() - CLICK).max(0.0) / GLIDE;
+                let to = (s.at.value + run.copysign(s.speed)).round();
                 let far = (to - s.at.value).abs() >= 1.0;
+                let inside = s.at.value == end(s.at.value);
+                s.at.velocity = if far || !inside { s.speed } else { (end(to) - s.at.value) * PULL };
                 s.motion = if far { Motion::Glide(to) } else { Motion::Settle(end(to)) };
             }
         }
@@ -211,13 +221,15 @@ impl<'a> WheelPicker<'a> {
         match s.motion {
             Motion::Glide(to) => {
                 let left = to - s.at.value;
-                let rate = GLIDE + (1.0 - left.abs()).max(0.0);
-                let at = to - left * (-rate * dt).exp();
+                // As if it ran on a little past the row, which stops it.
+                let past = CLICK / GLIDE;
+                let rest = (left.abs() + past) * (-GLIDE * dt).exp() - past;
+                let at = to - rest.max(0.0).copysign(left);
                 s.at.set(at);
                 if at != end(at) {
-                    s.at.velocity = left * rate;
+                    s.at.velocity = (left.abs() + past).copysign(left) * GLIDE;
                     s.motion = Motion::Settle(end(at));
-                } else if left.abs() < 0.006 {
+                } else if rest <= 0.0 {
                     land(s, to);
                 }
             }
@@ -322,7 +334,12 @@ impl Widget for WheelPicker<'_> {
                 let text = ui.layout_text(&(column.text)(row), &style);
                 let y = center.y + RADIUS * sin;
                 let half = text.size.y * 0.5 * cos;
-                let place = vec2(left, y - text.size.y * 0.5);
+                // Text at rest has its baseline on a whole pixel. The wheel
+                // turns around that place, so no row hops when it stops.
+                let ppp = ui.ctx.pixels_per_point;
+                let base =
+                    (center.y - text.size.y * 0.5 + text.glyphs.first().map_or(0.0, |g| g.pos.y)) * ppp;
+                let place = vec2(left, y - text.size.y * 0.5 + (base.round() - base) / ppp);
                 let near = 1.0 / (1.0 + RADIUS * (1.0 - cos) / EYE);
                 let mut p = ui.painter();
                 let clip = p.clip;

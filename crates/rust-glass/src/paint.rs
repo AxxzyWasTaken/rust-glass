@@ -922,6 +922,8 @@ impl Painter<'_> {
         let mut lo = lerp(m.light_range.0, m.dark_range.0, d);
         let mut hi = lerp(m.light_range.1, m.dark_range.1, d);
         let mut slope = lerp(m.range_slope.0, m.range_slope.1, d);
+        let (asked, gentle) = (slope, slope > 0.0 && slope < hi - lo);
+        let mut even = 0.0;
         // The setting moves towards fully tinted, reduced transparency almost
         // to a solid surface.
         if m.tint.is_none() || m.tint_follow > 0.5 {
@@ -932,7 +934,12 @@ impl Painter<'_> {
             lo = lerp(lo, lerp(0.97, 0.13, d), solid);
             hi = lerp(hi, lerp(1.0, 0.18, d), solid);
             slope *= 1.0 - solid;
+            // A slope below the range evens out with the range.
+            even = frost.max(solid);
         }
+        // 0 stands for an even rise. A steeper slope never falls below that.
+        let range = hi - lo;
+        let slope = if gentle { lerp(asked, range, even) } else { slope.max(range) };
         let blur = m.blur * (1.0 + more_blur * 1.5) * (1.0 - 0.62 * clear) + 12.0 * solid_ui;
         let bounds = g.bounds();
         let grow = m.shadow_radius * 2.0 + m.shadow_y.abs() + 3.0;

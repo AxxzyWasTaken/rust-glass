@@ -147,8 +147,8 @@ pub struct Material {
     pub dark_range: (f32, f32),
     /// How fast the brightness rises at the dark end of the range, on light
     /// and on dark glass. When this is steeper than the range, dark content
-    /// keeps its contrast and bright content flattens out. 0 spreads the
-    /// range evenly.
+    /// keeps its contrast and bright content flattens out. When it is less
+    /// steep, bright content gets the contrast. 0 spreads the range evenly.
     pub range_slope: (f32, f32),
     /// Color saturation of the backdrop. 1 keeps it unchanged.
     pub saturation: f32,
@@ -171,7 +171,8 @@ pub struct Material {
     pub light_spill: f32,
     /// Glow on the side facing away from the light.
     pub inner_glow: f32,
-    /// Shade on the side facing the light.
+    /// Shade on the side facing the light. With [`Material::edge_sides`] it is
+    /// a soft ring inside the outline that lies a little lower than the glass.
     pub inner_shadow: f32,
     /// Opacity of the drop shadow.
     pub shadow: f32,
@@ -217,9 +218,9 @@ impl Material {
         across_dispersion: 0.0,
         blur: 4.2,
         magnify: 1.0,
-        light_range: (0.47, 0.969),
+        light_range: (0.49, 0.992),
         dark_range: (0.114, 0.585),
-        range_slope: (0.0, 0.92),
+        range_slope: (0.34, 0.92),
         saturation: 1.12,
         rim: 0.42,
         rim_width: 0.8,
@@ -228,11 +229,11 @@ impl Material {
         edge_sides: 1.0,
         light_spill: 0.0,
         inner_glow: 0.4,
-        inner_shadow: 0.0,
-        shadow: 0.0,
-        shadow_radius: 16.0,
-        shadow_y: 6.0,
-        shadow_tint: 0.35,
+        inner_shadow: 0.024,
+        shadow: 0.013,
+        shadow_radius: 5.8,
+        shadow_y: 6.5,
+        shadow_tint: 0.0,
         shadow_hollow: 0.0,
         tint: None,
         tint_follow: 1.0,
@@ -259,6 +260,9 @@ impl Material {
         inner_glow: 0.12,
         inner_shadow: 0.07,
         shadow: 0.16,
+        shadow_radius: 16.0,
+        shadow_y: 6.0,
+        shadow_tint: 0.35,
         ..Material::REGULAR
     };
 
@@ -276,6 +280,7 @@ impl Material {
         shadow: 0.126,
         shadow_radius: 24.0,
         shadow_y: 7.0,
+        shadow_tint: 0.35,
         ..Material::REGULAR
     };
 
@@ -330,11 +335,11 @@ impl Material {
         dark_edge: 0.6,
         edge_sides: 1.0,
         inner_glow: 0.05,
-        inner_shadow: 0.08,
-        shadow: 0.06,
-        shadow_radius: 11.0,
-        shadow_y: 5.0,
-        shadow_tint: 0.2,
+        inner_shadow: 0.067,
+        shadow: 0.067,
+        shadow_radius: 4.0,
+        shadow_y: 4.3,
+        shadow_tint: 0.0,
         shadow_hollow: 0.0,
         ..Material::LENS
     };

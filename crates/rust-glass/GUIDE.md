@@ -849,7 +849,7 @@ Parameters that change the look the most:
 - `dispersion`: color fringes, as a fraction of the bend.
 - `blur`: blur radius of the backdrop.
 - `light_range` and `dark_range`: the brightness range the backdrop is mapped into. A narrow range near white keeps dark text legible over anything.
-- `range_slope`: how fast the brightness follows the backdrop within that range, for light and dark glass. Small values keep the glass even, 0 fills the range evenly.
+- `range_slope`: how fast the brightness follows the backdrop within that range, for light and dark glass. A steep slope gives dark content the contrast, a gentle one bright content, and 0 fills the range evenly.
 - `saturation`: how much of the color behind the glass passes through. 1 is all of it.
 - `rim`, `dark_edge`, `inner_glow`: light on the edge.
 - `shadow`, `shadow_radius`, `shadow_tint`: the shadow, and how much color it carries.
