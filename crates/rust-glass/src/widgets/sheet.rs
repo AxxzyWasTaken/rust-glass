@@ -286,9 +286,20 @@ impl<'a> Sheet<'a> {
         }
     }
 
-    /// Reads the grip at the top of the sheet: dragging it down by more than
-    /// a little over a quarter of the sheet closes it on release.
-    fn grip(&self, ctx: &mut Context, s: &mut State, open: &mut bool, layer: usize, rect: Rect, area: Rect) {
+    /// Reads the grip at the top of a sheet that moves down at `speed` points
+    /// per second. Let go, a sheet goes on the way it is flicked, and one that
+    /// is held still closes past a little over a quarter of its height.
+    #[allow(clippy::too_many_arguments)]
+    fn grip(
+        &self,
+        ctx: &mut Context,
+        s: &mut State,
+        open: &mut bool,
+        layer: usize,
+        rect: Rect,
+        area: Rect,
+        speed: f32,
+    ) {
         let id = self.id;
         let dim = ctx.interact(id.with("dim"), area, Rect::EVERYTHING, layer, Sense::Click);
         if *open {
@@ -301,7 +312,8 @@ impl<'a> Sheet<'a> {
             let d = ctx.pointer_or(Vec2::ZERO).y - ctx.input.press_origin.y;
             s.drag = if d < 0.0 { rubber_band(d, 24.0) } else { d };
         }
-        if gr.released && s.drag > rect.height() * 0.28 {
+        let far = s.drag > rect.height() * 0.28;
+        if gr.released && s.drag > 0.0 && (speed > FLICK || (far && speed > -FLICK)) {
             *open = false;
         }
         if !gr.held {
@@ -334,7 +346,8 @@ impl<'a> Sheet<'a> {
         }
         let k = (1.0 - s.y.value).clamp(0.0, 1.0);
         let r = rest.translate(vec2(0.0, s.y.value * travel));
-        self.grip(ctx, &mut s, open, layer, r, area);
+        let speed = s.y.velocity * travel;
+        self.grip(ctx, &mut s, open, layer, r, area, speed);
         // The sheet stretches a little when pulled up.
         let stretch = (-s.y.value * travel).max(0.0);
         let body = Rect { min: r.min, max: vec2(r.max.x, r.max.y + stretch) };
@@ -571,7 +584,8 @@ impl<'a> Sheet<'a> {
         }
         let layer = ctx.layer(id, Order::Modal);
         if *open {
-            self.grip(ctx, &mut s, open, layer, shape, area);
+            let speed = s.center.y.velocity;
+            self.grip(ctx, &mut s, open, layer, shape, area, speed);
         }
 
         // The glass of the control turns into the sheet: its shape, corners,

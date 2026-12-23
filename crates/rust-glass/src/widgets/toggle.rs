@@ -1,7 +1,6 @@
 //! Switch.
 
 use crate::accessibility::{Action, Role};
-use crate::animation::Tuning;
 use crate::color::Color;
 use crate::context::{Cursor, Response, Sense};
 use crate::geometry::{Rect, vec2};
@@ -9,7 +8,7 @@ use crate::input::Key;
 use crate::material::Corner;
 use crate::text::TextStyle;
 use crate::ui::{Ui, Widget};
-use crate::widgets::thumb::{drag_target, load_thumb, store_thumb, thumb_glass, thumb_rect};
+use crate::widgets::thumb::{FOLLOW, TRAVEL, drag_target, load_thumb, store_thumb, thumb_glass, thumb_rect};
 
 /// On and off.
 pub struct Toggle<'a> {
@@ -70,13 +69,12 @@ impl Widget for Toggle<'_> {
         let ox = track.min.x;
         let x0 = pad + rest.x * 0.5;
         let x1 = track.width() - pad - rest.x * 0.5;
-        let mut d = load_thumb(ui.ctx, id);
+        let mut d = load_thumb(ui.ctx, id, (x0, x1), 2);
         let before = *self.on;
-        let dragged = drag_target(ui.ctx, id, &r, ox, d.pos.value, x0, x1, 5.0 * k);
+        let drag = drag_target(ui.ctx, id, &r, ox, d.pos.value, x0, x1, 5.0 * k);
         let mid = (x0 + x1) * 0.5;
         if r.released {
-            let moved = r.pointer.is_some_and(|p| (p.x - ui.ctx.input.press_origin.x).abs() > 4.0);
-            *self.on = if moved { d.pos.value > mid } else { !before };
+            *self.on = if drag.moved { d.pos.value > mid } else { !before };
         }
         if (r.focused && (ui.ctx.input.take_key(Key::Space) || ui.ctx.input.take_key(Key::Enter)))
             || ui.ctx.access_requested(id, &Action::Click)
@@ -89,13 +87,12 @@ impl Widget for Toggle<'_> {
         r.changed = before != *self.on;
         let home = if *self.on { x1 } else { x0 };
         // Without a drag a press only lifts the thumb where it is.
-        let moved = r.pointer.is_some_and(|p| (p.x - ui.ctx.input.press_origin.x).abs() > 3.0);
-        let target = dragged.filter(|_| moved).unwrap_or(home);
+        let dragged = drag.target.filter(|_| drag.moved);
+        let target = dragged.unwrap_or(home);
         if r.changed && d.lift.value < 0.3 {
             d.lift.value = 0.31;
         }
-        let follow =
-            if dragged.is_some() && moved { Tuning::new(0.14, 0.9) } else { Tuning::new(0.32, 0.80) };
+        let follow = if dragged.is_some() { FOLLOW } else { TRAVEL };
         let f = d.step(ui.ctx, target, follow, r.held, rest, lifted);
         store_thumb(ui.ctx, id, d);
 

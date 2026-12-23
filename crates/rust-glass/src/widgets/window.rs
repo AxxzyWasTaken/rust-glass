@@ -62,7 +62,7 @@ impl<'a> Window<'a> {
             folded: false,
         });
         let open = self.open.as_deref().copied().unwrap_or(true);
-        let tune = if open { Tuning::new(0.44, 0.70) } else { Tuning::new(0.26, 1.0) };
+        let tune = if open { Tuning::APPEAR } else { Tuning::LEAVE };
         if s.t.step(open as u32 as f32, ctx.tuning(tune), ctx.dt) {
             ctx.request_repaint();
         }

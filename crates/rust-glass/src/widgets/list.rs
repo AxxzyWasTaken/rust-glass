@@ -25,7 +25,7 @@ pub fn nav_list(ui: &mut Ui, selected: &mut usize, items: &[(Icon, &str)]) -> bo
     let top = ui.next_pos().y;
     // In points, so the highlight stops where its motion no longer shows.
     let row = h + 2.0;
-    let mut spring: Spring = ui.ctx.get(id);
+    let mut spring: Spring = ui.ctx.motion(id);
     if spring.step_within(*selected as f32 * row, ui.ctx.tuning(Tuning::new(0.34, 0.78)), ui.ctx.dt, POINTS) {
         ui.ctx.request_repaint();
     }
@@ -33,7 +33,7 @@ pub fn nav_list(ui: &mut Ui, selected: &mut usize, items: &[(Icon, &str)]) -> bo
     let (y, v) = (spring.value, spring.velocity / row);
     let accent = ui.ctx.theme.accent.lerp(Color::WHITE, 0.35 * ui.surface.darkness());
     // The highlight stretches along its way.
-    let s = (v.abs() * 0.9).min(9.0);
+    let s = if ui.ctx.theme.reduce_motion { 0.0 } else { (v.abs() * 0.9).min(9.0) };
     let hl = Rect::from_min_size(vec2(ui.cursor.x, top + y), vec2(w, h)).expand2(vec2(-s * 0.2, s * 0.35));
     let c = ui.surface.strong_fill_color();
     ui.painter().fill(hl, Corner::Capsule, c);

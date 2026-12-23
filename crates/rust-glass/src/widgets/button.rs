@@ -9,7 +9,7 @@ use crate::icon::Icon;
 use crate::material::{Corner, Glass, GlassShape, Material};
 use crate::text::{TextStyle, Weight};
 use crate::ui::{Ui, Widget};
-use crate::widgets::press::PressEffect;
+use crate::widgets::press::{PressEffect, shared_press};
 
 /// The surface of a button.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -283,9 +283,7 @@ impl<'a> ButtonGroup<'a> {
         let rect = ui.allocate_fixed(vec2(cell * n, h));
         let id = ui.next_id();
         let mut clicked = None;
-        let mut gels = Vec::with_capacity(self.items.len());
-        let mut bar = rect;
-        let mut press: f32 = 0.0;
+        let mut parts = Vec::with_capacity(self.items.len());
         for (i, item) in self.items.iter().enumerate() {
             let r = Rect::from_min_size(vec2(rect.min.x + cell * i as f32, rect.min.y), vec2(cell, h));
             let res = ui.interact(id.with(i), r, Sense::Click);
@@ -296,32 +294,31 @@ impl<'a> ButtonGroup<'a> {
             if res.clicked {
                 clicked = Some(i);
             }
-            let g = PressEffect::update(ui.ctx, &res, 1.0);
-            press = press.max(g.amount);
-            if g.amount.abs() > 0.001 {
-                // The whole bar swells around the pressed item.
-                bar = bar.union(g.rect.shrink2(vec2(0.0, 1.0)));
-            }
             if res.hovered {
                 crate::widgets::popup::tooltip(ui.ctx, res.id, r, item.1);
             }
-            gels.push((g, r));
+            parts.push(res);
         }
+        // The glass answers to a press on any of its items.
+        let gel = PressEffect::update(ui.ctx, &shared_press(id, rect, &parts), 1.0);
         let m = ui.ctx.theme.regular;
-        let mut glass = Glass::new(bar, Corner::Capsule, m);
+        let mut glass = Glass::new(gel.rect, Corner::Capsule, m);
         let a = ui.ctx.prepare_glass(id, &mut glass, true);
-        glass.brightness = 0.02 * press;
-        glass.glow = gels.iter().filter_map(|g| g.0.glow).max_by(|a, b| a.1.total_cmp(&b.1));
+        gel.apply(&mut glass);
         let color = a.surface().text_color();
         let hl = a.surface().fill_color();
-        let mut p = ui.painter();
-        p.glass(&glass);
-        for (i, (g, r)) in gels.iter().enumerate() {
-            p.fill(r.shrink(4.0), Corner::Capsule, hl.fade(g.hover * 0.8));
-            p.icon(g.rect.center(), 18.0 * g.scale, self.items[i].0, color);
+        ui.painter().glass(&glass);
+        let stretch = gel.rect.width() / rect.width().max(1.0);
+        for (r, (icon, _)) in parts.iter().zip(self.items) {
+            let hover = ui.ctx.animate_bool(r.id, r.hovered, Tuning::SNAP);
+            let at = gel.rect.center() + (r.rect.center() - rect.center()) * stretch;
+            let mut p = ui.painter();
+            let spot = Rect::from_center_size(at, r.rect.shrink(4.0).size());
+            p.fill(spot, Corner::Capsule, hl.fade(hover * 0.8));
+            p.icon(at, 18.0 * gel.scale, *icon, color);
         }
-        for (i, (_, r)) in gels.iter().enumerate() {
-            ui.focus_ring(id.with(i), r.shrink(4.0), Corner::Capsule);
+        for r in &parts {
+            ui.focus_ring(r.id, r.rect.shrink(4.0), Corner::Capsule);
         }
         clicked
     }
@@ -404,7 +401,7 @@ impl<'a> SplitButton<'a> {
         let m = ui.ctx.theme.regular;
         let mut glass = Glass::group(shapes, m).fuse(fuse);
         let a = ui.ctx.prepare_glass(id, &mut glass, true);
-        glass.brightness = 0.02 * gel.amount.max(0.0);
+        gel.apply(&mut glass);
         glass.glow = faces.iter().filter_map(|f| f.0.glow).chain(gel.glow).max_by(|a, b| a.1.total_cmp(&b.1));
         let color = a.surface().text_color();
         let t = ui.ctx.animate(id.with("rot"), open as u32 as f32, Tuning::BOUNCY);

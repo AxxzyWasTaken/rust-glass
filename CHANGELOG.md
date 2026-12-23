@@ -103,6 +103,12 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- One motion system for every control: switches, sliders and the hue bar share their thumb springs, and alerts, windows and toasts share the springs they open and close with.
+- Button groups, steppers and bar groups light and swell as one piece of glass under a press, and split buttons, checkboxes, radio buttons and color wells answer a press the way buttons do.
+- The hue bar of the color picker is a slider: its thumb lifts and stretches, gives at the ends, and takes the arrow keys and screen readers.
+- A short flick down closes a sheet, a flick up keeps it open, and a slow pull still closes it past a quarter of its height.
+- The buttons of a minimized tab bar swell and light up under a press, and take the keyboard focus and screen readers.
+- The press light of a tab bar fades as fast as that of other glass, as measured on iOS 27 Weather.
 - Glass Studio moved from the showcase to the guide app. The wallpapers, the headless renders and the frame budget of both apps are in `examples/support`.
 - Light glass over white is as bright as on iOS 27 Phone, with the soft shade inside its edge and the faint shadow below it. `Material::inner_shadow` sets the shade, and a gentle `Material::range_slope` gives bright content the contrast.
 - The held tab selection has the inner shade and the drop shadow of iOS 27, and tab icons have the size and weight of the App Store.
@@ -162,6 +168,10 @@ All notable changes are listed here. Format: Keep a Changelog.
 - Breaking: `Corner` has new variants, `Corner::Exact` and `Corner::Each`, so a `match` on it needs arms for them.
 
 ### Fixed
+- A tab picked while the tab bar is minimized is already selected when the bar expands. The same holds for every control and animated value that changes while it is out of sight.
+- Thumbs of sliders, segmented controls and tab bars stay in place when the control changes its width.
+- A switch dragged to the other side and back keeps its value.
+- A wheel or a list held still before the release stays where it is, and the speed of a throw is the same at every refresh rate.
 - A row with a spacer goes back to one line when its content fits again. It stayed on two lines once it had wrapped.
 - A label keeps its last letters on screens between whole scales, such as 150 percent. It could end in an ellipsis inside a widget made to fit it.
 - Rows with `SwipeActions` keep the spacing of their layout.

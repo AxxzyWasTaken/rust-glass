@@ -12,7 +12,7 @@ use crate::input::{Key, SLOP};
 use crate::material::Corner;
 use crate::text::TextStyle;
 use crate::ui::{Ui, Widget};
-use crate::widgets::press::rubber_band;
+use crate::widgets::press::{finger_speed, rubber_band};
 
 /// Height of a wheel picker.
 pub(crate) const HEIGHT: f32 = 216.0;
@@ -180,10 +180,15 @@ impl<'a> WheelPicker<'a> {
                 if s.dragged {
                     let raw = s.grab - y / ROW;
                     let to = end(raw) + rubber_band(raw - end(raw), HEIGHT / ROW);
-                    if dt > 0.0 {
-                        s.speed += ((to - s.at.value) / dt - s.speed) * 0.5;
-                    }
+                    s.speed = finger_speed(s.speed, to - s.at.value, dt);
                     s.at.set(to);
+                    // A finger that holds still loses its speed, so letting go
+                    // later throws nothing.
+                    if s.speed.abs() > CLICK {
+                        ui.ctx.request_repaint();
+                    } else {
+                        s.speed = 0.0;
+                    }
                 }
             } else if !s.dragged && r.clicked {
                 // The row under the pointer, on the front of the wheel.

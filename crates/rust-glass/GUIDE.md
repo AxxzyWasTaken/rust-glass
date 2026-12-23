@@ -595,6 +595,8 @@ fn overlays(ctx: &mut Context, o: &mut Overlays) {
 
 `modal` is an `alert` with your own content. Escape closes menus, alerts, modals and sheets.
 
+A sheet follows a drag from its grip: a short flick down or a pull past a quarter of its height closes it, and a flick up keeps it open.
+
 `Sheet` is the builder behind `sheet`, with more options: `within(rect)` puts it at the bottom of an area such as a phone sized screen, `gap(0.0)` attaches it to the edge, `opaque()` fills it with a solid color as iOS does at full height, and `from(source)` grows it out of the button that opened it. A toolbar or navigation bar gives the glass of each button with `BarResponse::source`. The glass of the button swells into a card that shows the content of the sheet at a small scale, grows into the sheet, and flows back into the button when the sheet closes, as the New Message sheet does in iOS 27 Mail. The button leaves out its glass and icon while the sheet holds them, and the content takes input once the sheet is in place.
 
 ```rust
@@ -967,7 +969,7 @@ fn drops(ui: &mut Ui, gap: f32) {
 
 ## Animation and repainting
 
-The window draws only when there is input or something asked for another frame. `ctx.animate` stores a spring under an id and asks for frames until it settles:
+The window draws only when there is input or something asked for another frame. `ctx.animate` stores a spring under an id and asks for frames until it settles. A value that comes back into view starts at its target:
 
 ```rust
 use rust_glass::prelude::*;

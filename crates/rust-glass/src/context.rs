@@ -880,6 +880,14 @@ impl Context {
         (*used, *at) = (f, now);
         b.downcast_ref::<T>().cloned()
     }
+    /// Like [`Self::get`], for what is in motion. A widget that was not shown
+    /// in the last frame starts from the default, at rest, so a value that
+    /// changed out of sight shows in place instead of travelling there.
+    pub(crate) fn motion<T: Clone + Default + 'static>(&mut self, id: Id) -> T {
+        let last = self.frame.saturating_sub(1);
+        let seen = self.states.get(&(id, TypeId::of::<T>())).is_some_and(|s| s.1 >= last);
+        if seen { self.get(id) } else { T::default() }
+    }
     /// Starts the report of the layout `id`, which has flexible items, for
     /// this frame and returns its index.
     pub(crate) fn flex_layout(&mut self, id: Id) -> usize {
@@ -1045,9 +1053,10 @@ impl Context {
     }
 
     /// Moves a value stored under `id` towards `target` on a spring and returns
-    /// it. Keeps asking for frames until it arrives.
+    /// it. Keeps asking for frames until it arrives. A value that was not
+    /// animated in the last frame starts at its target.
     pub fn animate(&mut self, id: Id, target: f32, tuning: Tuning) -> f32 {
-        let mut s: Spring = self.get(id);
+        let mut s: Spring = self.motion(id);
         if s.step(target, self.tuning(tuning), self.dt) {
             self.repaint = true;
         }
@@ -1061,7 +1070,7 @@ impl Context {
     /// Like [`Self::animate`], for a point. Returns the spring, so you can read
     /// its velocity too.
     pub fn animate_vec2(&mut self, id: Id, target: Vec2, tuning: Tuning) -> Spring2d {
-        let mut s: Spring2d = self.get(id);
+        let mut s: Spring2d = self.motion(id);
         if s.step(target, self.tuning(tuning), self.dt) {
             self.repaint = true;
         }

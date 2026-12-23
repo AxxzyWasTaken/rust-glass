@@ -139,6 +139,8 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] Check on the Windows desktop whether edges still look pixelated during morphs now that `Quality::Auto` ignores the clock up after idle; run with `RUST_GLASS_TRACE` to see the quality step of each frame
 - [ ] Sheets and alerts could open on `Liquid` too, and the split button could use it for its drops
 - [ ] The reference only shows menus from round buttons: check a menu from a long control (a pill like the color well) against iOS footage, especially whether it closes through a drop as it opens
+- [ ] Check a press on the round buttons of a minimized tab bar, and a held switch, against iOS 27 footage
+- [ ] Arrow keys for the color area of the color picker
 - [ ] Per-corner give for a landing drop: iOS menus land lopsided for a frame or two, ours stay symmetric
 - [ ] The album and `Context::morph` could squeeze and stretch with their change of speed like thumbs
 
@@ -164,6 +166,7 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [ ] egui integration (the approach is in the roadmap)
 
 ## Done (recent)
+- [x] One system of motion and touch (2026-12-23): shared thumb, press, drag, flick and opening springs, and controls that come back into view already in their place; pinned by tests in `tests/interaction.rs`
 - [x] Robustness audit (2026-12-22): numbers and text of any kind, long labels, images of any size, a lost graphics device, covered windows, cancelled presses, links and password fields, deeply nested masks, long reordered lists
 - [x] Glass tone and edge rebuilt from iOS 27 measurements (2026-12-21): brightness curve with full color, level rim, side line, transparency slider; `glass_shows_the_colors_that_ios_27_shows` pins the colors
 - [x] Audit fixes (2026-12-21): keyboard focus inside alerts and sheets, scrolling and press glow independent of the refresh rate, idle tooltips, one glass for the overflow menu, text cache by font family, oversized glyphs

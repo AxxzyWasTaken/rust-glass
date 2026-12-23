@@ -78,7 +78,7 @@ pub fn modal(ctx: &mut Context, id: Id, open: &mut bool, width: f32, f: impl FnO
         s.t = Spring::new(0.0);
         s.init = true;
     }
-    let tune = if *open { Tuning::new(0.42, 0.72) } else { Tuning::new(0.28, 1.0) };
+    let tune = if *open { Tuning::APPEAR } else { Tuning::LEAVE };
     if s.t.step(*open as u32 as f32, ctx.tuning(tune), ctx.dt) {
         ctx.request_repaint();
     }

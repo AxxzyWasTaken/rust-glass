@@ -10,7 +10,7 @@ use crate::geometry::{Rect, Vec2, smoothstep, vec2};
 use crate::material::Corner;
 use crate::paint::Feather;
 use crate::ui::Ui;
-use crate::widgets::press::rubber_band;
+use crate::widgets::press::{finger_speed, rubber_band};
 use crate::widgets::progress::{PETALS, petals, turning};
 
 /// Scrolling with smooth wheel steps, elastic ends and overlay scroll bars.
@@ -371,9 +371,7 @@ impl<'a> ScrollArea<'a> {
                     now
                 };
                 if held {
-                    if dt > 0.0 {
-                        ax.speed += ((at - now) / dt - ax.speed) * 0.5;
-                    }
+                    ax.speed = finger_speed(ax.speed, at - now, dt);
                     ax.offset.set(at);
                 } else {
                     let out = if now < low { -1.0 } else { (now > max[a].max(low)) as u32 as f32 };

@@ -2467,3 +2467,151 @@ fn swipe_uncovers_actions_and_deletes_a_row() {
     rig.click(vec2(50.0 + 35.0, y - 9.0), &mut ui);
     assert_eq!(seen.borrow().read, 2);
 }
+
+#[test]
+fn a_value_changed_out_of_sight_shows_in_place() {
+    // A page that comes back shows what its controls are set to. Only a change
+    // that can be seen moves.
+    type Control = fn(&mut Ui, usize);
+    let controls: [(&str, Control); 8] = [
+        ("switch", |ui, v| _ = ui.toggle(&mut (v == 1), "Switch")),
+        ("slider", |ui, v| _ = ui.slider(&mut (v as f32), 0.0..=1.0)),
+        ("segments", |ui, v| _ = ui.segmented(&mut { v }, &["One", "Two"])),
+        ("checkbox", |ui, v| _ = ui.checkbox(&mut (v == 1), "Box")),
+        ("radio", |ui, v| _ = ui.radio(&mut { v }, 1, "Radio")),
+        ("list", |ui, v| _ = nav_list(ui, &mut { v }, &[(Icon::Home, "One"), (Icon::Star, "Two")])),
+        ("dots", |ui, v| _ = ui.add(PageDots::new(&mut { v }, 3))),
+        ("progress", |ui, v| _ = ui.progress(v as f32)),
+    ];
+    for (name, control) in controls {
+        let mut rig = Rig::new();
+        rig.idle(5, &mut |ctx| page(ctx, |ui| control(ui, 0)));
+        rig.idle(5, &mut |_| {});
+        rig.idle(2, &mut |ctx| page(ctx, |ui| control(ui, 1)));
+        assert!(!rig.ctx.wants_repaint(), "the {name} still moves when it comes back");
+        rig.frame(&[], &mut |ctx| page(ctx, |ui| control(ui, 0)));
+        assert!(rig.ctx.wants_repaint(), "the {name} jumps when it changes in sight");
+    }
+}
+
+#[test]
+fn a_switch_dragged_there_and_back_keeps_its_value() {
+    let mut rig = Rig::new();
+    let (mut on, at) = (true, Cell::new(Rect::default()));
+    let mut ui = |ctx: &mut Context| {
+        page(ctx, |ui| at.set(ui.toggle(&mut on, "").rect));
+        on
+    };
+    let mut draw = |ctx: &mut Context| _ = ui(ctx);
+    rig.idle(2, &mut draw);
+    let (home, away) = (at.get().center(), at.get().center() - vec2(40.0, 0.0));
+    rig.frame(&[Event::PointerMoved(home)], &mut draw);
+    rig.frame(&[Event::PointerDown], &mut draw);
+    for p in [away, home] {
+        rig.frame(&[Event::PointerMoved(p)], &mut draw);
+        rig.idle(30, &mut draw);
+    }
+    rig.frame(&[Event::PointerUp], &mut draw);
+    rig.idle(30, &mut draw);
+    assert!(ui(&mut rig.ctx), "the drag ended where it began");
+}
+
+#[test]
+fn a_wheel_held_still_is_not_thrown() {
+    // Frames stop while nothing moves, as in a window that waits for input.
+    let mut rig = Rig::new();
+    let (mut row, at) = (20, Cell::new(Rect::default()));
+    let mut draw = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            let picker = WheelPicker::new().column(WheelColumn::new(&mut row, 100, |i| i.to_string()));
+            at.set(ui.add(picker).rect);
+        });
+    };
+    rig.idle(3, &mut draw);
+    let from = at.get().center();
+    rig.frame(&[Event::PointerMoved(from)], &mut draw);
+    rig.frame(&[Event::PointerDown], &mut draw);
+    for i in 1..=8 {
+        rig.frame(&[Event::PointerMoved(from - vec2(0.0, 12.0 * i as f32))], &mut draw);
+    }
+    let mut frames = 0;
+    while rig.ctx.wants_repaint() && frames < 120 {
+        rig.frame(&[], &mut draw);
+        frames += 1;
+    }
+    assert!(frames < 120, "a wheel held still lets the window sleep");
+    rig.t += 1.0;
+    rig.frame(&[Event::PointerUp], &mut draw);
+    rig.idle(240, &mut draw);
+    assert_eq!(row, 23, "96 points are 3 rows");
+}
+
+#[test]
+fn a_short_flick_closes_a_sheet_and_a_slow_pull_does_not() {
+    for (speed, closes) in [(18.0, true), (1.0, false)] {
+        let mut rig = Rig::new();
+        let mut open = true;
+        let mut draw = |ctx: &mut Context| {
+            sheet(ctx, Id::new("sheet"), &mut open, 400.0, 400.0, |ui| _ = ui.label("Sheet"));
+        };
+        rig.idle(90, &mut draw);
+        // The grip at the top of a sheet 400 points tall, 14 from the bottom.
+        let grip = vec2(400.0, 600.0 - 14.0 - 400.0 + 12.0);
+        rig.frame(&[Event::PointerMoved(grip)], &mut draw);
+        rig.frame(&[Event::PointerDown], &mut draw);
+        // 72 points down, well under a quarter of its height.
+        for i in 1..=(72.0 / speed) as usize {
+            rig.frame(&[Event::PointerMoved(grip + vec2(0.0, speed * i as f32))], &mut draw);
+        }
+        rig.frame(&[Event::PointerUp], &mut draw);
+        rig.idle(60, &mut draw);
+        assert_eq!(!open, closes, "at {} points per second", speed * 60.0);
+    }
+}
+
+#[test]
+fn a_minimized_tab_bar_is_in_reach_of_the_keyboard() {
+    let mut rig = Rig::new();
+    let tabs = [(Icon::Home, "Home"), (Icon::Music, "Library"), (Icon::Search, "Search")];
+    let mut selected = 0;
+    let mut draw = |ctx: &mut Context| {
+        TabBar::new(&mut selected, &tabs).search_tab().minimized(true).show_at(
+            ctx,
+            Id::new("tabs"),
+            vec2(400.0, 540.0),
+        );
+    };
+    rig.idle(60, &mut draw);
+    press(&mut rig, &[Key::Tab], &mut draw);
+    press(&mut rig, &[Key::Tab], &mut draw);
+    press(&mut rig, &[Key::Enter], &mut draw);
+    assert_eq!(selected, 2);
+}
+
+#[test]
+fn a_new_width_moves_no_thumb() {
+    // A control that gets wider or narrower keeps its thumb in its place. A
+    // layout is not a motion, so nothing trails behind the edge of a window.
+    type Control = fn(&mut Ui);
+    let controls: [(&str, Control); 3] = [
+        ("slider", |ui| _ = ui.slider(&mut 0.8, 0.0..=1.0)),
+        ("segments", |ui| {
+            _ = ui.add(Segmented::new(&mut 2, &["One", "Two", "Three"]).width(ui.available_width()))
+        }),
+        ("tabs", |ui| {
+            let tabs = [(Icon::Home, "Home"), (Icon::Music, "Library"), (Icon::Search, "Search")];
+            let width = ui.available_width();
+            TabBar::new(&mut 2, &tabs).max_width(width).show_at(ui.ctx, Id::new("tabs"), vec2(400.0, 540.0));
+        }),
+    ];
+    for (name, control) in controls {
+        let mut rig = Rig::new();
+        let at = |rig: &mut Rig, width: f32, n: usize| {
+            rig.idle(n, &mut |ctx| region(ctx, "page", rect(50.0, 50.0, width, 400.0), control));
+        };
+        at(&mut rig, 380.0, 60);
+        assert!(!rig.ctx.wants_repaint());
+        at(&mut rig, 190.0, 2);
+        assert!(!rig.ctx.wants_repaint(), "the {name} trails behind its new width");
+    }
+}

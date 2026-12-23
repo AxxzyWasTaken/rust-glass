@@ -10,7 +10,7 @@ use crate::material::Corner;
 use crate::paint::Feather;
 use crate::text::{TextStyle, Weight};
 use crate::ui::{Ui, Widget};
-use crate::widgets::thumb::{drag_target, load_thumb, store_thumb, thumb_glass, thumb_rect};
+use crate::widgets::thumb::{FOLLOW, drag_target, load_thumb, store_thumb, thumb_glass, thumb_rect};
 
 /// Pick one of a few options. The selected label is drawn inside the thumb and
 /// seen through it, so it bends and splits at the rim while the thumb moves.
@@ -114,11 +114,11 @@ impl Widget for Segmented<'_> {
 
         let before = *self.selected;
         *self.selected = before.min(n - 1);
-        let mut d = load_thumb(ui.ctx, r.id);
         let ox = rect.min.x;
         let first = cells[0].center().x - ox;
         let last = cells[n - 1].center().x - ox;
-        let dragged = drag_target(ui.ctx, r.id, &r, ox, d.pos.value, first, last, 8.0 * k);
+        let mut d = load_thumb(ui.ctx, r.id, (first, last), n);
+        let drag = drag_target(ui.ctx, r.id, &r, ox, d.pos.value, first, last, 8.0 * k);
         let nearest = |x: f32| {
             (0..n)
                 .min_by(|a, b| {
@@ -130,8 +130,7 @@ impl Widget for Segmented<'_> {
         };
         if r.released {
             let p = r.pointer.map_or(d.pos.value + ox, |p| p.x);
-            let moved = (p - ui.ctx.input.press_origin.x).abs() > 4.0;
-            *self.selected = if moved {
+            *self.selected = if drag.moved {
                 nearest(d.pos.value)
             } else {
                 cells.iter().position(|c| p >= c.min.x && p < c.max.x).unwrap_or(nearest(p - ox))
@@ -161,18 +160,18 @@ impl Widget for Segmented<'_> {
         r.changed = before != *self.selected;
 
         let sel = *self.selected;
-        let target = dragged.unwrap_or(cells[sel].center().x - ox);
+        let target = drag.target.unwrap_or(cells[sel].center().x - ox);
         // Interpolate the resting width while travelling between cells.
         let hover_cell = nearest(target);
-        let cell_w = ui.ctx.animate(r.id.with("w"), cells[hover_cell].width(), Tuning::SMOOTH);
+        let share = cells[hover_cell].width() / rect.width().max(1.0);
+        let cell_w = ui.ctx.animate(r.id.with("w"), share, Tuning::SMOOTH) * rect.width();
         // The thumb sits half a point inside the track, rounded to whole
         // pixels so the snapped thumb has the same gap above and below.
         let ppp = ui.ctx.pixels_per_point;
         let inset = (0.5 * k * ppp).round().max(1.0) / ppp;
         let rest = vec2(cell_w, h - 2.0 * inset);
         let lifted = vec2(cell_w * 1.07 + 2.8 * k, h * 1.34 - 1.2 * k);
-        let follow =
-            if dragged.is_some() && !r.pressed { Tuning::new(0.13, 0.9) } else { Tuning::new(0.36, 0.80) };
+        let follow = if drag.target.is_some() && !r.pressed { FOLLOW } else { Tuning::new(0.36, 0.80) };
         if r.changed && d.lift.value < 0.3 {
             // A tap: hop into the lens for the trip.
             d.lift.value = 0.31;

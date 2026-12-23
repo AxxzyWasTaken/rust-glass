@@ -5,10 +5,12 @@ use crate::animation::Tuning;
 use crate::color::Color;
 use crate::context::{Cursor, Response, Sense};
 use crate::geometry::{Rect, Vec2, vec2};
+use crate::input::Key;
 use crate::material::{Corner, Glass};
 use crate::ui::{Ui, Widget};
 use crate::widgets::popup::{PopupFrom, popup_from, popup_shown};
 use crate::widgets::press::PressEffect;
+use crate::widgets::thumb::{FOLLOW, TRAVEL, drag_target, load_thumb, store_thumb};
 
 /// A color swatch that opens a picker when clicked.
 pub struct ColorPicker<'a> {
@@ -40,8 +42,7 @@ impl Widget for ColorPicker<'_> {
         m.tint = Some(self.color.alpha(0.95));
         m.tint_follow = 0.4;
         let mut g = Glass::new(gel.rect, Corner::Capsule, m);
-        g.brightness = 0.02 * gel.amount.max(0.0);
-        g.glow = gel.glow;
+        gel.apply(&mut g);
         // The swatch turns into the picker: while the picker is shown it
         // draws this glass, starting with the color of the swatch.
         if !popup_shown(ui.ctx, r.id) {
@@ -50,7 +51,7 @@ impl Widget for ColorPicker<'_> {
         let from = PopupFrom::Glass {
             rect: gel.rect,
             corner: Corner::Capsule,
-            material: m,
+            material: g.material,
             darkness: ui.ctx.theme.dark as u32 as f32,
             glow: g.glow,
         };
@@ -91,13 +92,36 @@ impl Widget for ColorPicker<'_> {
             p.stroke(d, Corner::Capsule, 2.0, Color::white(0.95));
             p.glass(&Glass::new(d, Corner::Capsule, lens));
 
+            // The hue is a slider: the same thumb, drag and keys.
             let bar = ui.allocate_response_min(vec2(212.0, 22.0), vec2(212.0, 22.0), Sense::Drag);
-            if bar.held
-                && let Some(p) = bar.pointer
-            {
-                hs.h = ((p.x - bar.rect.min.x - 8.0) / (bar.rect.width() - 16.0)).clamp(0.0, 0.999);
+            ui.focusable(bar.id);
+            let ox = bar.rect.min.x;
+            let (lo, hi) = (8.0, bar.rect.width() - 8.0);
+            let mut thumb = load_thumb(ui.ctx, bar.id, (lo, hi), 0);
+            let drag = drag_target(ui.ctx, bar.id, &bar, ox, thumb.pos.value, lo, hi, 5.0);
+            let old = hs.h;
+            if let Some(x) = drag.target {
+                hs.h = ((x - lo) / (hi - lo)).clamp(0.0, 0.999);
             }
-            let lift = ui.ctx.animate_bool(bar.id, bar.held, Tuning::PRESS);
+            if bar.focused {
+                let input = &mut ui.ctx.input;
+                let by = input.take_key(Key::Right) as i32 - input.take_key(Key::Left) as i32;
+                hs.h = (hs.h + by as f32 / 40.0).clamp(0.0, 0.999);
+            }
+            if let Some(v) = ui.ctx.take_access_number(bar.id) {
+                hs.h = (v as f32 / 360.0).clamp(0.0, 0.999);
+            }
+            if let Some(n) = ui.access(bar.id, Role::Slider, bar.rect) {
+                n.label("Hue").numeric((hs.h * 360.0) as f64, 0.0, 360.0, Some(9.0));
+            }
+            let target = drag.target.unwrap_or(lo + hs.h * (hi - lo));
+            let follow = if bar.held && !bar.pressed { FOLLOW } else { TRAVEL };
+            let (rest, lifted) = (vec2(26.0, 20.0), vec2(34.0, 28.0));
+            let shape = thumb.step(ui.ctx, target, follow, bar.held, rest, lifted);
+            store_thumb(ui.ctx, bar.id, thumb);
+            let at = vec2(ox + thumb.pos.value, bar.rect.center().y);
+            // Clear glass at rest too, so it sits exactly on the track.
+            let knob = Rect::from_center_size(at, shape.size);
             let mut p = ui.painter();
             let track = bar.rect.shrink2(vec2(0.0, 6.0));
             let n = 6;
@@ -114,13 +138,9 @@ impl Widget for ColorPicker<'_> {
                     p.gradient(seg, 0.0, a, b, vec2(1.0, 0.0));
                 }
             });
-            let x = bar.rect.min.x + 8.0 + hs.h * (bar.rect.width() - 16.0);
-            let d = Rect::from_center_size(
-                vec2(x, bar.rect.center().y),
-                vec2(26.0 + 8.0 * lift, 20.0 + 8.0 * lift),
-            );
-            p.glass(&Glass::new(d, Corner::Capsule, lens));
-            if pad.held || bar.held {
+            p.glass(&Glass::new(knob, Corner::Capsule, lens));
+            ui.focus_ring(bar.id, knob, Corner::Capsule);
+            if pad.held || hs.h != old {
                 *color = Color::from_hsv(hs.h, s, v);
             }
             let hex = format!("#{:06X}", color.to_hex());

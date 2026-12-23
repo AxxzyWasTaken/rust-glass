@@ -17,7 +17,7 @@ use crate::theme::Surface;
 use crate::ui::{Ui, Widget};
 use crate::widgets::menu::MenuItem;
 use crate::widgets::popup::{GlassIcon, GlassSource, SOURCE_ICONS, popup_from};
-use crate::widgets::press::PressEffect;
+use crate::widgets::press::{PressEffect, shared_press};
 use crate::widgets::text_edit::TextEdit;
 
 /// Height of the glass buttons in a navigation bar.
@@ -811,7 +811,7 @@ fn bar_glass(
     let whole = cells[1..].iter().fold(snap(&cells[0]), |r, cell| r.union(snap(cell)));
     // The glass answers to a press on any of its items.
     let id = if cells.len() == 1 { cells[0].id } else { cells[0].id.with("group") };
-    let mut press = Response::idle(id, whole, None);
+    let mut parts = Vec::with_capacity(cells.len());
     let mut clicked = None;
     for (i, cell) in cells.iter().enumerate() {
         let rect = cell.rect.snap(ctx.pixels_per_point);
@@ -830,15 +830,12 @@ fn bar_glass(
         if r.hovered && alpha > 0.5 {
             ctx.cursor = Cursor::Pointer;
         }
-        press.pointer = r.pointer;
-        press.hovered |= r.hovered;
-        press.held |= r.held;
-        press.pressed |= r.pressed;
         if r.clicked() {
             clicked = Some(i);
         }
+        parts.push(r);
     }
-    let press = PressEffect::update(ctx, &press, 1.0);
+    let press = PressEffect::update(ctx, &shared_press(id, whole, &parts), 1.0);
     let mut glass = Glass::new(press.rect, Corner::Capsule, ctx.theme.regular);
     let backdrop = ctx.prepare_glass(id, &mut glass, true);
     press.apply(&mut glass);

@@ -5,11 +5,27 @@ use crate::animation::{POINTS, Spring, Tuning};
 use crate::color::Color;
 use crate::context::{Context, Id, Response};
 use crate::geometry::{Rect, Vec2, lerp, vec2, within};
+use crate::input::SLOP;
 use crate::material::{Corner, Glass};
 use crate::widgets::press::rubber_band;
 
-/// Where the thumb is being dragged, shared by the three controls. Positions
-/// are relative to `ox`.
+/// A thumb on its way to a value it was not dragged to.
+pub(crate) const TRAVEL: Tuning = Tuning::new(0.30, 0.82);
+/// A thumb under the finger.
+pub(crate) const FOLLOW: Tuning = Tuning::new(0.13, 0.90);
+
+/// The drag of a thumb in one frame.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ThumbDrag {
+    /// Where the finger holds the thumb.
+    pub target: Option<f32>,
+    /// The press moved further than a tap may, even if it came back. Still
+    /// set in the frame it is released.
+    pub moved: bool,
+}
+
+/// Where the thumb is being dragged, shared by all controls with one.
+/// Positions are relative to `ox`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn drag_target(
     ctx: &mut Context,
@@ -20,11 +36,12 @@ pub(crate) fn drag_target(
     lo: f32,
     hi: f32,
     limit: f32,
-) -> Option<f32> {
+) -> ThumbDrag {
     #[derive(Clone, Copy, Default)]
     struct Grab {
         off: f32,
         on: bool,
+        moved: bool,
     }
     let mut g: Grab = ctx.get(id);
     let mut out = None;
@@ -32,11 +49,12 @@ pub(crate) fn drag_target(
         && let Some(p) = r.pointer
     {
         if r.pressed {
-            g = Grab { off: 0.0, on: true };
+            g = Grab { off: 0.0, on: true, moved: false };
             if (p.x - ox - pos).abs() < limit * 2.5 {
                 g.off = p.x - ox - pos;
             }
         }
+        g.moved |= (p.x - ctx.input.press_origin.x).abs() > SLOP;
         if g.on {
             let x = p.x - ox - g.off;
             let inside = within(x, lo, hi);
@@ -46,7 +64,7 @@ pub(crate) fn drag_target(
         g.on = false;
     }
     ctx.set(id, g);
-    out
+    ThumbDrag { target: out, moved: g.moved }
 }
 
 /// State of a thumb. Positions are relative to the control, so moving the
@@ -61,6 +79,9 @@ pub struct Thumb {
     /// speeds up stretches along its path and one that stops squeezes against
     /// it the same way whichever way it travels.
     chase: Spring,
+    /// The ends of its travel and the number of stops in the last frame.
+    span: (f32, f32),
+    stops: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -241,8 +262,17 @@ pub fn thumb_glass(ctx: &Context, rect: Rect, f: &ThumbFrame, knob: Color, k: f3
     g
 }
 
-pub fn load_thumb(ctx: &mut Context, id: Id) -> Thumb {
-    ctx.get(id.with("droplet"))
+/// The thumb of the control `id`, which travels from `lo` to `hi` over
+/// `stops` places, 0 for any place between them. When the control changed
+/// its width, the thumb keeps its place in it: a layout is not a motion.
+pub fn load_thumb(ctx: &mut Context, id: Id, (lo, hi): (f32, f32), stops: usize) -> Thumb {
+    let mut d: Thumb = ctx.motion(id.with("droplet"));
+    let (from, to) = d.span;
+    if to > from && hi > lo && d.stops == stops && d.span != (lo, hi) {
+        d.pos.value = lo + (d.pos.value - from) * (hi - lo) / (to - from);
+    }
+    (d.span, d.stops) = ((lo, hi), stops);
+    d
 }
 pub fn store_thumb(ctx: &mut Context, id: Id, d: Thumb) {
     ctx.set(id.with("droplet"), d);

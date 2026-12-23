@@ -12,8 +12,8 @@ use crate::material::Corner;
 use crate::paint::Feather;
 use crate::text::{TextStyle, Weight};
 use crate::ui::{Ui, Widget};
-use crate::widgets::press::rubber_band;
-use crate::widgets::thumb::{load_thumb, store_thumb, thumb_glass, thumb_rect};
+use crate::widgets::press::{PressEffect, rubber_band, shared_press};
+use crate::widgets::thumb::{TRAVEL, load_thumb, store_thumb, thumb_glass, thumb_rect};
 
 /// Slider with a droplet thumb. While held the thumb is a clear lens, so the
 /// end of the filled track stays visible under the finger.
@@ -100,7 +100,6 @@ impl Widget for Slider<'_> {
             _ => 1e-6,
         };
         let step = self.step.filter(|s| s.is_finite() && *s > 0.0);
-        let mut d = load_thumb(ui.ctx, r.id);
         // The thumb travels inside the track. All x values are relative to it.
         // The layout may give the slider less width than it asked for.
         let ox = r.rect.min.x;
@@ -115,6 +114,7 @@ impl Widget for Slider<'_> {
         let past = TRAVEL_PAST_TRACK * k;
         let x0 = rest.x * 0.5 + if ticks > 1 { past } else { 0.0 };
         let x1 = (w - x0).max(x0);
+        let mut d = load_thumb(ui.ctx, r.id, (x0, x1), 0);
         let to_x = |v: f32| x0 + (x1 - x0) * ((v - lo) / span).clamp(0.0, 1.0);
 
         // Grabbing the thumb keeps the offset to the pointer.
@@ -166,7 +166,7 @@ impl Widget for Slider<'_> {
         let follow = if r.held && step.is_none() {
             Tuning::new(0.085 + 0.16 * smoothstep(0.4, 1.6, gap), 0.92)
         } else {
-            Tuning::new(0.30, 0.82)
+            TRAVEL
         };
         let f = d.step(ui.ctx, target, follow, r.held, rest, lifted);
         store_thumb(ui.ctx, r.id, d);
@@ -302,7 +302,7 @@ impl Widget for DragValue<'_> {
             n.numeric(*self.value as f64, least, most, Some(self.speed as f64)).value(text.clone());
         }
         r.changed = before != *self.value;
-        let gel = crate::widgets::press::PressEffect::update(ui.ctx, &r, 0.6);
+        let gel = PressEffect::update(ui.ctx, &r, 0.6);
         let (c, t) = (ui.surface.fill_color(), ui.surface.text_color());
         let mut p = ui.painter();
         p.fill(gel.rect, 9.0, c.fade(1.0 + gel.hover * 0.6));
@@ -367,14 +367,8 @@ impl Widget for Stepper<'_> {
             n.label("Increase");
         }
         res.changed = before != *self.value;
-        let ga = crate::widgets::press::PressEffect::update(ui.ctx, &a, 1.0);
-        let gb = crate::widgets::press::PressEffect::update(ui.ctx, &b, 1.0);
-        let mut bar = rect;
-        for g in [&ga, &gb] {
-            if g.amount.abs() > 0.001 {
-                bar = bar.union(g.rect);
-            }
-        }
+        let gel = PressEffect::update(ui.ctx, &shared_press(id, rect, [&a, &b]), 1.0);
+        let bar = gel.rect;
         let can = (*self.value > lo, *self.value < hi);
         let mut color = ui.surface.text_color();
         if ui.surface.is_glass() {
@@ -384,25 +378,25 @@ impl Widget for Stepper<'_> {
             let m = ui.ctx.theme.regular;
             let mut g = crate::material::Glass::new(bar, Corner::Capsule, m);
             color = ui.ctx.prepare_glass(id, &mut g, true).surface().text_color();
-            g.brightness = 0.02 * ga.amount.max(gb.amount).max(0.0);
-            g.glow = ga.glow.into_iter().chain(gb.glow).max_by(|a, b| a.1.total_cmp(&b.1));
+            gel.apply(&mut g);
             ui.painter().glass(&g);
         }
         let sep = color.alpha(0.16);
+        let mid = bar.center().x;
         let mut p = ui.painter();
         p.icon(
-            ga.rect.center(),
-            16.0 * ga.scale,
+            vec2(mid - bar.width() * 0.25, bar.center().y),
+            16.0 * gel.scale,
             crate::icon::Icon::Minus,
             color.fade(if can.0 { 1.0 } else { 0.3 }),
         );
         p.icon(
-            gb.rect.center(),
-            16.0 * gb.scale,
+            vec2(mid + bar.width() * 0.25, bar.center().y),
+            16.0 * gel.scale,
             crate::icon::Icon::Plus,
             color.fade(if can.1 { 1.0 } else { 0.3 }),
         );
-        p.line(vec2(mid, rect.min.y + 8.0), vec2(mid, rect.max.y - 8.0), 1.0, sep);
+        p.line(vec2(mid, bar.min.y + 8.0), vec2(mid, bar.max.y - 8.0), 1.0, sep);
         ui.focus_ring(id, bar, Corner::Capsule);
         res
     }

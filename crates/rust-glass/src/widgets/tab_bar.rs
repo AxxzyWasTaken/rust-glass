@@ -11,7 +11,7 @@ use crate::material::{Corner, Glass, GlassShape, GlassShapes, Material};
 use crate::paint::Feather;
 use crate::text::{TextStyle, Weight};
 use crate::widgets::bars::{glyph, lerp_rect, search_edit};
-use crate::widgets::press::PressEffect;
+use crate::widgets::press::{PressEffect, glow_tuning};
 use crate::widgets::thumb::{ThumbFlex, drag_target, load_thumb, store_thumb, thumb_rect};
 
 /// A floating glass tab bar. While the selection is dragged it lifts into a
@@ -443,39 +443,43 @@ impl<'a> TabBar<'a> {
             // A press on the minimized bar expands it, and one on the search
             // button selects the search tab.
             let before = *self.selected;
-            let hit = |ctx: &mut Context, key: &str, r: Rect| {
-                ctx.interact(id.with(key), r, Rect::EVERYTHING, layer, Sense::Click).clicked()
+            let live = want && hidden <= 0.0;
+            let mut hit = |key: &str, r: Rect, tab: usize| {
+                let sense = if live { Sense::Click } else { Sense::Hover };
+                let r = ctx.interact(id.with(key), r, Rect::EVERYTHING, layer, sense);
+                if live {
+                    if let Some(node) = ctx.access_node(r.id, Role::Button, r.rect, layer) {
+                        node.label(self.tabs[tab].1);
+                    }
+                    ctx.focusable(r.id);
+                    if r.hovered {
+                        ctx.cursor = Cursor::Pointer;
+                    }
+                }
+                (r.clicked && live, PressEffect::update(ctx, &r, 1.0))
             };
-            let want = want && hidden <= 0.0;
-            if hidden <= 0.0
-                && let Some(node) = ctx.access_node(id.with("expand"), Role::Button, button, layer)
-            {
-                node.label(self.tabs[mn.shown.min(n - 1)].1);
+            let (expand, left) = hit("expand", button, mn.shown.min(n - 1));
+            let (find, right) = if search { hit("search", search_button, n - 1) } else { (false, left) };
+            if !want {
+                // The bar that grows back keeps the keyboard.
+                ctx.focusable(id);
             }
-            if want && hit(ctx, "expand", button) {
+            if expand {
+                if ctx.shows_focus(id.with("expand")) {
+                    ctx.set_focus(Some(id));
+                }
                 mn.held_open = true;
                 // Scrolling down again minimizes it again.
                 mn.by_scroll = false;
                 mn.anchor = mn.last;
                 ctx.request_repaint();
             }
-            if want && search && hit(ctx, "search", search_button) {
+            if find {
                 *self.selected = n - 1;
             }
             let pitch_at = |i: usize| bar.min.x + pad + pill.x * 0.5 + pitch * i as f32;
             self.draw_minimized(
-                ctx,
-                id,
-                layer,
-                bar,
-                pill,
-                m,
-                button,
-                search_button,
-                &pitch_at,
-                mn.shown,
-                search,
-                hidden,
+                ctx, id, layer, bar, pill, m, &left, &right, &pitch_at, mn.shown, search, hidden,
             );
             ctx.set(id.with("minimize"), mn);
             let minimized = mn.width.value.clamp(0.0, 1.0);
@@ -492,13 +496,12 @@ impl<'a> TabBar<'a> {
         let at = |i: usize| pad + pill.x * 0.5 + pitch * i as f32;
         let before = *self.selected;
         *self.selected = before.min(n - 1);
-        let mut d = load_thumb(ctx, id);
-        let dragged = drag_target(ctx, id, &r, ox, d.pos.value, at(0), at(n - 1), 10.0);
+        let mut d = load_thumb(ctx, id, (at(0), at(n - 1)), n);
+        let drag = drag_target(ctx, id, &r, ox, d.pos.value, at(0), at(n - 1), 10.0);
         let nearest = |x: f32| (((x - at(0)) / pitch).round().max(0.0) as usize).min(n - 1);
         if r.released {
             let p = r.pointer.map_or(d.pos.value, |p| p.x - ox);
-            let moved = (p + ox - ctx.input.press_origin.x).abs() > 4.0;
-            *self.selected = if moved { nearest(d.pos.value) } else { nearest(p) };
+            *self.selected = if drag.moved { nearest(d.pos.value) } else { nearest(p) };
         }
         if r.focused {
             if ctx.input.take_key(Key::Right) {
@@ -522,9 +525,12 @@ impl<'a> TabBar<'a> {
         if changed && d.lift.value < 0.3 {
             d.lift.value = 0.31;
         }
-        let target = dragged.unwrap_or(at(*self.selected));
-        let follow =
-            if dragged.is_some() && !r.pressed { Tuning::new(0.12, 0.94) } else { Tuning::new(0.30, 0.90) };
+        let target = drag.target.unwrap_or(at(*self.selected));
+        let follow = if drag.target.is_some() && !r.pressed {
+            Tuning::new(0.12, 0.94)
+        } else {
+            Tuning::new(0.30, 0.90)
+        };
         let flex = ThumbFlex::BLOB.liquid(ctx.theme.blob.liquidity);
         let f = d.step_flex(ctx, target, follow, r.held, pill, blob, flex);
         store_thumb(ctx, id, d);
@@ -543,11 +549,8 @@ impl<'a> TabBar<'a> {
 
         // Light under the finger, which stays where it was when let go and
         // fades there.
-        let glow = ctx.animate(
-            id.with("glow"),
-            r.held as u32 as f32,
-            if r.held { Tuning::new(0.16, 1.0) } else { Tuning::new(0.5, 1.0) },
-        );
+        let glow = ctx.animate(id.with("glow"), r.held as u32 as f32, glow_tuning(r.held));
+        let glow = glow.max(0.0);
         let mut glow_at: Vec2 = ctx.get(id.with("glow at"));
         if r.held
             && let Some(p) = r.pointer
@@ -646,8 +649,8 @@ impl<'a> TabBar<'a> {
         bar: Rect,
         pill: Vec2,
         m: f32,
-        button: Rect,
-        search_button: Rect,
+        button: &PressEffect,
+        search_button: &PressEffect,
         at: &dyn Fn(usize) -> f32,
         shown: usize,
         search: bool,
@@ -658,14 +661,17 @@ impl<'a> TabBar<'a> {
         }
         let n = self.tabs.len();
         let cy = bar.center().y;
-        let body = lerp_rect(bar, button, m);
+        let body = lerp_rect(bar, button.rect, m);
         let cell = Rect::from_center_size(vec2(at(n - 1), cy), pill);
         let mut shapes = vec![GlassShape::new(body, Corner::Capsule)];
         if search {
-            shapes.push(GlassShape::new(lerp_rect(cell, search_button, m), Corner::Capsule));
+            shapes.push(GlassShape::new(lerp_rect(cell, search_button.rect, m), Corner::Capsule));
         }
         let mut g = Glass::group(shapes, ctx.theme.regular);
         let a = ctx.prepare_glass(id, &mut g, true);
+        // The light of a press goes as the bar grows back.
+        let lit = if search_button.amount > button.amount { search_button.glow } else { button.glow };
+        g.glow = lit.map(|(at, k)| (at, k * m.min(1.0)));
         let s = a.surface();
         let accent = ctx.theme.accent;
         let accent = if a.darkness > 0.5 { accent.lerp(Color::WHITE, 0.15) } else { accent };
@@ -688,11 +694,11 @@ impl<'a> TabBar<'a> {
             let color = if i == selected { accent } else { s.text_color() };
             let rest = vec2(at(i), cy - 7.5);
             if i == shown && !is_search {
-                let c = rest.lerp(button.center(), m);
-                p.icon_with_stroke(c, size, *icon, color, ICON_STROKE);
+                let c = rest.lerp(button.rect.center(), m);
+                p.icon_with_stroke(c, size * lerp(1.0, button.scale, m), *icon, color, ICON_STROKE);
             } else if is_search {
-                let c = rest.lerp(search_button.center(), m);
-                p.icon_with_stroke(c, size, *icon, color, ICON_STROKE);
+                let c = rest.lerp(search_button.rect.center(), m);
+                p.icon_with_stroke(c, size * lerp(1.0, search_button.scale, m), *icon, color, ICON_STROKE);
             } else if fade > 0.002 {
                 p.icon_with_stroke(rest, ICON, *icon, color.fade(fade), ICON_STROKE);
             }
@@ -701,5 +707,65 @@ impl<'a> TabBar<'a> {
                 p.text_centered(lr, label, color.fade(fade), 1.0);
             }
         }
+        for (key, press) in [("expand", button), ("search", search_button)] {
+            if ctx.shows_focus(id.with(key)) {
+                let mut p = ctx.painter(layer, Rect::EVERYTHING);
+                p.stroke(press.rect.expand(3.5), Corner::Capsule, 2.5, accent.alpha(0.85));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::Event;
+
+    #[test]
+    fn a_tab_picked_while_minimized_is_selected_in_place() {
+        // iOS 27 Music: with Search picked on the minimized bar, the bar opens
+        // with the selection on Search. It does not travel there.
+        let tabs = [(Icon::Home, "Home"), (Icon::Music, "Library"), (Icon::Search, "Search")];
+        let mut ctx = Context::new();
+        let (id, center) = (Id::new("tabs"), vec2(400.0, 540.0));
+        let (mut selected, mut t) = (0, 0.0);
+        let mut frame = |ctx: &mut Context, minimized: bool, ev: &[Event]| {
+            t += 1.0 / 60.0;
+            ctx.begin_frame(vec2(800.0, 600.0), 1.0, t, ev);
+            let bar = TabBar::new(&mut selected, &tabs).search_tab().minimized(minimized);
+            let place = bar.place(ctx, center, 0.0);
+            let out = bar.show(ctx, id, center);
+            ctx.end_frame();
+            (out, place, selected)
+        };
+        for _ in 0..60 {
+            frame(&mut ctx, false, &[]);
+        }
+        let mut at = Rect::NOTHING;
+        for _ in 0..60 {
+            at = frame(&mut ctx, true, &[]).1.bar;
+        }
+        let search = vec2(at.max.x - MINIMIZED_INSET - MINIMIZED * 0.5, center.y);
+        frame(&mut ctx, true, &[Event::PointerMoved(search)]);
+        frame(&mut ctx, true, &[Event::PointerDown]);
+        assert_eq!(frame(&mut ctx, true, &[Event::PointerUp]).2, 2);
+        for _ in 0..30 {
+            frame(&mut ctx, true, &[]);
+        }
+        let mut open = 0;
+        for i in 0..90 {
+            let (out, place, _) = frame(&mut ctx, false, &[]);
+            if out.minimized > 0.0 || ctx.try_get::<Minimize>(id.with("minimize")).unwrap().bar.value > 0.002
+            {
+                continue;
+            }
+            open += 1;
+            let first = 4.0 + place.pill.x * 0.5;
+            let home = first + place.pitch * 2.0;
+            let thumb = load_thumb(&mut ctx, id, (first, home), 3);
+            assert!((thumb.pos.value - home).abs() < 0.01, "frame {i}: {} not {home}", thumb.pos.value);
+            assert_eq!(thumb.lift.value, 0.0, "frame {i}");
+        }
+        assert!(open > 30);
     }
 }

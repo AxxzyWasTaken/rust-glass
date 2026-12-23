@@ -46,6 +46,10 @@ impl Tuning {
     pub const PRESS: Tuning = Tuning::new(0.36, 0.62);
     /// A clear wobble, for menus and drops.
     pub const BOUNCY: Tuning = Tuning::new(0.48, 0.68);
+    /// Surfaces that appear by themselves: alerts, windows and toasts.
+    pub(crate) const APPEAR: Tuning = Tuning::new(0.44, 0.70);
+    /// The same surfaces on their way out.
+    pub(crate) const LEAVE: Tuning = Tuning::new(0.28, 1.0);
 }
 
 /// A value that follows its target like a damped spring.

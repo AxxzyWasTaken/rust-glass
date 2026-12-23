@@ -15,7 +15,7 @@ use crate::material::Corner;
 use crate::paint::Painter;
 use crate::text::{TextLayout, TextStyle, Weight};
 use crate::ui::Ui;
-use crate::widgets::press::rubber_band;
+use crate::widgets::press::{finger_speed, rubber_band};
 
 /// Most actions on one side of a row. More are left out.
 pub const SWIPE_ACTIONS: usize = 4;
@@ -287,9 +287,7 @@ impl<'a, K: Hash> SwipeActions<'a, K> {
             let past = (raw.abs() - limit).max(0.0);
             let give = if dragging { rubber_band(past, 60.0) } else { 0.0 };
             let at = side * (raw.abs().min(limit) + give);
-            if dt > 0.0 {
-                s.speed = lerp(s.speed, (at - before) / dt, 0.5);
-            }
+            s.speed = finger_speed(s.speed, at - before, dt);
             s.offset.set(at);
         }
         let pulled = s.offset.value.abs();
