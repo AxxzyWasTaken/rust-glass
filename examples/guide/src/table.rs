@@ -215,9 +215,9 @@ fn group_title(ui: &mut Ui, name: &str) {
 
 fn nothing(ui: &mut Ui, query: &str) {
     ui.card(|ui| {
-        ui.strong("No component found");
+        ui.strong("No Results");
         ui.secondary(&format!(
-            "Nothing is named \"{}\". Try the name of a group, such as Lists.",
+            "No component matches \"{}\". Check the spelling or try a new search.",
             query.trim()
         ));
     });

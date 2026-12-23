@@ -132,6 +132,7 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [x] The app has `--capture`, `--exact`, `--sizes` and `--bench`, and CI runs its frame budget. Previews outside the visible part of the table are skipped
 - [x] A capture of every component view in light and dark
 - [x] A section in the README and a line in the guide that point to the app
+- [x] A preview as high as its component, code that can be selected and copied in part, and the standard terms of UI frameworks
 - [ ] Pictures of the guide app in the README
 
 ### Motion

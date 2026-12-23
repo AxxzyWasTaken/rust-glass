@@ -6,7 +6,7 @@ pub fn entry() -> Entry {
     Entry::new(
         "Split button",
         Group::Buttons,
-        "A round button that splits into several when it is pressed.",
+        "A button that expands into a set of related actions.",
         include_str!("split_button.rs"),
     )
     .example(Example::over("Attach", attach, |_| ()))

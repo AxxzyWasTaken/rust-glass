@@ -6,12 +6,13 @@ pub fn entry() -> Entry {
     Entry::new(
         "Modal",
         Group::Presentations,
-        "A panel with content of your own that blocks the window.",
+        "A dialog with custom content that blocks interaction with the window.",
         include_str!("modal.rs"),
     )
     .example(Example::over("New folder", new_folder, |_| Folder { open: false, name: String::new() }))
     .tile(Example::over("Open", new_folder, |_| Folder { open: true, name: "Holidays".into() }))
     .tile_width(420.0)
+    .also(&["dialog"])
     .guide("Menus, dialogs and windows")
     .docs("widgets/dialog/fn.modal.html")
     .function(crate_source!("dialog"), "modal")

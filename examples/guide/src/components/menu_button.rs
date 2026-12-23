@@ -6,14 +6,14 @@ pub fn entry() -> Entry {
     Entry::new(
         "Menu button",
         Group::Menus,
-        "A button that turns into its menu.",
+        "A button that presents a menu of actions.",
         include_str!("menu_button.rs"),
     )
-    .example(Example::over("Sort", sort, |_| 0))
+    .example(Example::over("Basic", sort, |_| 0))
     .example(Example::over("Palette and submenu", palette, |_| ()))
     .tile(Example::window("Open", open, |_| ()))
     .tile_width(400.0)
-    .height(340.0)
+    .also(&["pull-down button", "dropdown"])
     .guide("Menus, dialogs and windows")
     .docs("widgets/menu/struct.MenuButton.html")
     .options(
@@ -28,7 +28,7 @@ pub fn entry() -> Entry {
             ("chevron", "off"),
             ("icon", "none"),
             ("shortcut", "none"),
-            ("checked", "no check mark"),
+            ("checked", "none"),
             ("destructive", "off"),
         ],
     )

@@ -6,17 +6,18 @@ pub fn entry() -> Entry {
     Entry::new(
         "Progress bar",
         Group::Feedback,
-        "How much of a task is done.",
+        "A view that shows the progress of a task.",
         include_str!("progress_bar.rs"),
     )
-    .example(Example::card("Download", 320.0, download, |_| 0.4))
-    .example(Example::card("Styled", 320.0, styled, |_| ()))
+    .example(Example::card("Basic", 320.0, download, |_| 0.4))
+    .example(Example::card("Style", 320.0, styled, |_| ()))
+    .also(&["progress indicator"])
     .guide("Widgets")
     .docs("widgets/progress/struct.ProgressBar.html")
     .options(
         crate_source!("progress"),
         "ProgressBar",
-        &[("height", "6.0"), ("tint", "theme.accent"), ("track", "from the theme")],
+        &[("height", "6.0"), ("tint", "theme.accent"), ("track", "automatic")],
     )
     .function(crate_source!("progress"), "progress")
 }

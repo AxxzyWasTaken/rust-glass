@@ -5,12 +5,13 @@ use super::{Entry, Example, Group, crate_source};
 pub fn entry() -> Entry {
     Entry::new(
         "Navigation list",
-        Group::Lists,
-        "The pages of an app in a sidebar.",
+        Group::Bars,
+        "A list for navigating between the sections of an app.",
         include_str!("navigation_list.rs"),
     )
     .example(Example::card("Sidebar", 250.0, sidebar, |_| 0))
     .tile_width(380.0)
+    .also(&["sidebar"])
     .guide("Widgets")
     .docs("widgets/list/fn.nav_list.html")
     .function(crate_source!("list"), "nav_list")

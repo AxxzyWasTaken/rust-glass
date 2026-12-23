@@ -5,24 +5,25 @@ use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
     Entry::new(
-        "Custom glass",
+        "Glass effect",
         Group::Layout,
-        "Glass of any shape and material, for controls of your own.",
+        "A glass material in any shape, for custom views and controls.",
         include_str!("custom_glass.rs"),
     )
-    .example(Example::over("Your own button", own_button, |_| 0))
+    .example(Example::over("Custom button", own_button, |_| 0))
     .example(Example::over("Materials", materials, |_| ()))
+    .also(&["custom glass", "material"])
     .guide("Custom painting and your own widgets")
     .docs("material/struct.Glass.html")
     .options(
         crate_source!("../material"),
         "Glass",
         &[
-            ("id", "the id of its widget"),
+            ("id", "widget id"),
             ("presence", "1.0"),
             ("glow", "none"),
             ("fuse", "12.0"),
-            ("darkness", "follows theme.dark"),
+            ("darkness", "theme.dark"),
         ],
     )
 }

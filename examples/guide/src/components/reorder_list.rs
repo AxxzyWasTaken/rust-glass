@@ -4,9 +4,9 @@ use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
     Entry::new(
-        "Reorder list",
+        "Reorderable list",
         Group::Lists,
-        "A list whose rows can be dragged into a new order.",
+        "A list whose rows can be dragged into a different order.",
         include_str!("reorder_list.rs"),
     )
     .example(Example::card("Tasks", 320.0, tasks, |_| ["Sand", "Polish", "Mount"].map(String::from).to_vec()))

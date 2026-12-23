@@ -6,15 +6,15 @@ pub fn entry() -> Entry {
     Entry::new(
         "Context menu",
         Group::Menus,
-        "Actions for one item, on a right click or a long press.",
+        "A menu of actions for an item, opened with a secondary click or a long press.",
         include_str!("context_menu.rs"),
     )
-    .example(Example::over("At the pointer", pointer, |_| ()))
-    .example(Example::over("With a preview", preview, |a| a.photo))
-    .example(Example::over("Lifted", lifted, |a| a.photo))
+    .example(Example::over("Basic", pointer, |_| ()))
+    .example(Example::over("Preview", preview, |a| a.photo))
+    .example(Example::over("Lift", lifted, |a| a.photo))
     .tile(Example::window("Open", open, |_| ()))
     .tile_width(400.0)
-    .height(300.0)
+    .also(&["right click"])
     .guide("Menus, dialogs and windows")
     .docs("widgets/menu/struct.ContextMenu.html")
     .options(

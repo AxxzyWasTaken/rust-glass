@@ -7,14 +7,15 @@ pub fn entry() -> Entry {
     Entry::new(
         "Tab bar",
         Group::Bars,
-        "Switches between the main parts of an app.",
+        "A bar for navigating between the top-level sections of an app.",
         include_str!("tab_bar.rs"),
     )
-    .example(Example::window("Tabs", tabs, |_| 0))
-    .example(Example::window("Minimizes on scroll", minimizing, |_| 0).on_page())
+    .example(Example::window("Basic", tabs, |_| 0))
+    .example(Example::window("Minimize on scroll", minimizing, |_| 0).on_page())
     .example(Example::window("Search", search, |_| (0, String::new())))
     .tile_width(390.0)
-    .height(300.0)
+    .height(230.0)
+    .also(&["bottom navigation"])
     .guide("Bars")
     .docs("widgets/tab_bar/struct.TabBar.html")
     .options(
@@ -26,7 +27,7 @@ pub fn entry() -> Entry {
             ("minimized", "false"),
             ("minimize_on_scroll", "never"),
             ("accessory", "none"),
-            ("max_width", "as wide as the tabs"),
+            ("max_width", "fits the tabs"),
         ],
     )
 }

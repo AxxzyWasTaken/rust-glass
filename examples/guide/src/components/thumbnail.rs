@@ -3,16 +3,11 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new(
-        "Thumbnail",
-        Group::Layout,
-        "A small live picture of a whole window, as on the tiles of this guide.",
-        include_str!("thumbnail.rs"),
-    )
-    .example(Example::over("Overview", overview, |_| ()))
-    .guide("Images and wallpaper")
-    .docs("widgets/thumbnail/struct.Thumbnail.html")
-    .options(crate_source!("thumbnail"), "Thumbnail", &[("corner", "0.0")])
+    Entry::new("Thumbnail", Group::Layout, "A live miniature of a window.", include_str!("thumbnail.rs"))
+        .example(Example::over("Overview", overview, |_| ()))
+        .guide("Images and wallpaper")
+        .docs("widgets/thumbnail/struct.Thumbnail.html")
+        .options(crate_source!("thumbnail"), "Thumbnail", &[("corner", "0.0")])
 }
 
 fn overview(ui: &mut Ui, _: &mut ()) {

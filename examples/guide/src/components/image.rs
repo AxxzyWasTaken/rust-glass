@@ -3,8 +3,8 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Image", Group::Layout, "A picture with rounded corners.", include_str!("image.rs"))
-        .example(Example::over("Corners", corners, |a| a.photo))
+    Entry::new("Image", Group::Layout, "A view that displays an image.", include_str!("image.rs"))
+        .example(Example::over("Corner radius", corners, |a| a.photo))
         .guide("Images and wallpaper")
         .docs("widgets/image/struct.Image.html")
         .options(crate_source!("image"), "Image", &[("corner", "0.0")])

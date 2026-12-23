@@ -6,11 +6,11 @@ pub fn entry() -> Entry {
     Entry::new(
         "Glass container",
         Group::Layout,
-        "Glass that merges when it comes close and splits when it parts.",
+        "A container that merges and separates the glass shapes inside it.",
         include_str!("glass_container.rs"),
     )
-    .example(Example::over("Split off", split, |_| true))
-    .example(Example::over("Drag apart", drag, |_| 46.0))
+    .example(Example::over("Morphing", split, |_| true))
+    .example(Example::over("Spacing", drag, |_| 46.0))
     .example(Example::over("Union", union, |_| ()))
     .guide("Glass containers")
     .docs("widgets/container/struct.GlassContainer.html")

@@ -42,12 +42,12 @@ impl Group {
         match self {
             Group::Buttons => "Buttons",
             Group::Selection => "Selection",
-            Group::Values => "Sliders & Values",
+            Group::Values => "Numeric Input",
             Group::Text => "Text",
             Group::Menus => "Menus & Pickers",
-            Group::Bars => "Bars",
-            Group::Lists => "Lists",
-            Group::Presentations => "Presentations",
+            Group::Bars => "Navigation",
+            Group::Lists => "Lists & Tables",
+            Group::Presentations => "Presentation",
             Group::Feedback => "Feedback",
             Group::Layout => "Layout & Glass",
         }
@@ -198,7 +198,7 @@ struct Options {
 pub struct Entry {
     pub name: &'static str,
     pub group: Group,
-    /// One line on what it is for.
+    /// What it is, in one sentence.
     pub summary: &'static str,
     /// The file of the component, for the code of its examples.
     file: &'static str,
@@ -206,8 +206,11 @@ pub struct Entry {
     /// What the tile draws, and the width of the window it shows.
     pub tile: Option<Example>,
     pub tile_width: f32,
-    /// Height of the stage, where there is room.
+    /// Height of the stage for what has no height of its own, and the most
+    /// other content gets.
     pub height: f32,
+    /// What else people call it, for the search.
+    also: &'static [&'static str],
     guide: &'static str,
     docs: &'static str,
     options: Vec<Options>,
@@ -236,12 +239,19 @@ impl Entry {
             tile: None,
             tile_width: 320.0,
             height: 260.0,
+            also: &[],
             guide: "",
             docs: "",
             options: Vec::new(),
             functions: Vec::new(),
             reference: OnceCell::new(),
         }
+    }
+
+    /// Other names a search finds it by.
+    pub fn also(mut self, names: &'static [&'static str]) -> Self {
+        self.also = names;
+        self
     }
 
     /// Links the section of the guide with this heading.
@@ -274,7 +284,9 @@ impl Entry {
         self
     }
 
-    /// Height of the stage, 260 points by default.
+    /// Height of the stage for an example that takes the room it is given,
+    /// 260 points by default. Other examples get the height they need. Set it
+    /// for one that opens to something tall, such as a calendar.
     pub fn height(mut self, height: f32) -> Self {
         self.height = height;
         self
@@ -310,9 +322,22 @@ impl Entry {
         format!("https://docs.rs/rust-glass/latest/rust_glass/{}", self.docs)
     }
 
-    /// Returns `true` if every word of `query` is in the name or the group.
+    /// How the page calls making one: "Creating a button".
+    pub fn creating(&self) -> String {
+        let name = self.name.to_lowercase();
+        match self.name {
+            "Drag and drop" | "Swipe actions" | "Text" | "Stacks and grids" => format!("Adding {name}"),
+            _ if name.starts_with(['a', 'e', 'i', 'o', 'u']) => format!("Creating an {name}"),
+            _ => format!("Creating a {name}"),
+        }
+    }
+
+    /// Returns `true` if every word of `query` is in the name, another name,
+    /// the types of the crate or the group.
     pub fn matches(&self, query: &str) -> bool {
-        let text = format!("{} {}", self.name, self.group.name()).to_lowercase();
+        let types: Vec<&str> = self.options.iter().map(|o| o.of).collect();
+        let parts = [self.name, &self.also.join(" "), &types.join(" "), self.group.name()];
+        let text = parts.join(" ").to_lowercase();
         query.to_lowercase().split_whitespace().all(|word| text.contains(word))
     }
 

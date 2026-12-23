@@ -5,11 +5,12 @@ use super::{Entry, Example, Group, crate_source};
 pub fn entry() -> Entry {
     Entry::new(
         "Color picker",
-        Group::Values,
-        "A swatch that opens a picker for its color.",
+        Group::Menus,
+        "A control for selecting a color.",
         include_str!("color_picker.rs"),
     )
     .example(Example::card("Accent", 300.0, accent, |_| Color::BLUE))
+    .also(&["color well"])
     .guide("Widgets")
     .docs("widgets/color_picker/struct.ColorPicker.html")
     .options(crate_source!("color_picker"), "ColorPicker", &[])

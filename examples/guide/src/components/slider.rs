@@ -3,26 +3,31 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Slider", Group::Values, "Picks a value by feel along a track.", include_str!("slider.rs"))
-        .example(Example::card("Volume", 340.0, volume, |_| 0.4))
-        .example(Example::card("Steps", 340.0, steps, |_| 3.0))
-        .example(Example::card("Ticks and tint", 340.0, ticks, |_| 0.25))
-        .guide("Widgets")
-        .docs("widgets/slider/struct.Slider.html")
-        .options(
-            crate_source!("slider"),
-            "Slider",
-            &[
-                ("step", "continuous"),
-                ("ticks", "none"),
-                ("width", "the width left, at most 420.0"),
-                ("scale", "1.0"),
-                ("tint", "theme.accent"),
-                ("thumb_color", "from the theme"),
-                ("track_color", "from the theme"),
-            ],
-        )
-        .function(crate_source!("slider"), "slider")
+    Entry::new(
+        "Slider",
+        Group::Values,
+        "A control for selecting a value from a range.",
+        include_str!("slider.rs"),
+    )
+    .example(Example::card("Basic", 340.0, volume, |_| 0.4))
+    .example(Example::card("Steps", 340.0, steps, |_| 3.0))
+    .example(Example::card("Ticks and tint", 340.0, ticks, |_| 0.25))
+    .guide("Widgets")
+    .docs("widgets/slider/struct.Slider.html")
+    .options(
+        crate_source!("slider"),
+        "Slider",
+        &[
+            ("step", "continuous"),
+            ("ticks", "none"),
+            ("width", "available width, up to 420.0"),
+            ("scale", "1.0"),
+            ("tint", "theme.accent"),
+            ("thumb_color", "automatic"),
+            ("track_color", "automatic"),
+        ],
+    )
+    .function(crate_source!("slider"), "slider")
 }
 
 fn volume(ui: &mut Ui, volume: &mut f32) {

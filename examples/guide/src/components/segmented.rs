@@ -4,13 +4,13 @@ use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
     Entry::new(
-        "Segmented",
+        "Segmented control",
         Group::Selection,
-        "Switches between a few views or options that are all visible.",
+        "A control for selecting from a small set of options, all of them visible.",
         include_str!("segmented.rs"),
     )
-    .example(Example::over("Equal", equal, |_| 1))
-    .example(Example::over("Fitted", fitted, |_| 0))
+    .example(Example::over("Equal width", equal, |_| 1))
+    .example(Example::over("Fit to content", fitted, |_| 0))
     .guide("Widgets")
     .docs("widgets/segmented/struct.Segmented.html")
     .options(
@@ -19,8 +19,8 @@ pub fn entry() -> Entry {
         &[
             ("width", "fits the labels"),
             ("scale", "1.0"),
-            ("thumb_color", "from the theme"),
-            ("track_color", "from the theme"),
+            ("thumb_color", "automatic"),
+            ("track_color", "automatic"),
             ("fit", "off"),
         ],
     )

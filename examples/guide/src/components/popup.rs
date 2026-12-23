@@ -6,14 +6,14 @@ pub fn entry() -> Entry {
     Entry::new(
         "Popup",
         Group::Presentations,
-        "A glass bubble with content of your own, next to what opened it.",
+        "A temporary view that appears next to its anchor.",
         include_str!("popup.rs"),
     )
-    .example(Example::over("Info", info, |_| ()))
-    .example(Example::over("From your own glass", own_glass, |_| ()))
+    .example(Example::over("Basic", info, |_| ()))
+    .example(Example::over("Custom anchor", own_glass, |_| ()))
     .tile(Example::over("Open", open, |_| ()))
     .tile_width(360.0)
-    .height(300.0)
+    .also(&["popover"])
     .guide("Menus, dialogs and windows")
     .docs("widgets/popup/fn.popup.html")
     .function(crate_source!("popup"), "popup")

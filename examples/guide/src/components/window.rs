@@ -6,7 +6,7 @@ pub fn entry() -> Entry {
     Entry::new(
         "Window",
         Group::Presentations,
-        "A floating panel that can be moved, folded and closed.",
+        "A floating panel that can be moved, collapsed and closed.",
         include_str!("window.rs"),
     )
     .example(Example::window("Inspector", inspector, |_| Inspector { open: true, blur: 0.4 }))
@@ -17,7 +17,7 @@ pub fn entry() -> Entry {
     .options(
         crate_source!("window"),
         "Window",
-        &[("pos", "80.0, 80.0"), ("width", "280.0"), ("open", "no close button")],
+        &[("pos", "80.0, 80.0"), ("width", "280.0"), ("open", "none")],
     )
 }
 

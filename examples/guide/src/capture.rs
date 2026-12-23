@@ -46,7 +46,7 @@ impl Pages for Guide {
             Page::Place(Place::Components(None)) => "All Components".into(),
             Page::Place(Place::Components(Some(g))) => g.name().into(),
             Page::Place(Place::Studio) => "Glass Studio".into(),
-            Page::Place(Place::Look) => "Look".into(),
+            Page::Place(Place::Look) => "Appearance".into(),
             Page::Component(name) => name.into(),
         }
     }
@@ -113,11 +113,19 @@ pub fn pages(dir: &str) -> Result<(), String> {
     }
     rig.app.table.query.clear();
 
-    // The options below the code, a menu that is open, the touch form and a
+    // The modifiers below the code, a selection in it, a menu that is open, the touch form and a
     // disabled component.
     rig.open(Page::Component("Slider"), PETALS);
     rig.scroll(vec2(700.0, 700.0), 560.0);
     rig.save(&format!("{dir}/shot_options.png"))?;
+    rig.open(Page::Component("Toggle"), PETALS);
+    let code = rig.app.marks.rect("code");
+    rig.move_to(code.min + vec2(80.0, 50.0));
+    rig.step(&[Event::PointerDown]);
+    rig.step(&[Event::PointerMoved(code.min + vec2(230.0, 180.0))]);
+    rig.step(&[Event::PointerUp]);
+    rig.settle(1.0);
+    rig.save(&format!("{dir}/shot_selection.png"))?;
     rig.open(Page::Component("Menu button"), RIBBONS);
     rig.click(rig.mark("stage"));
     rig.settle(1.5);

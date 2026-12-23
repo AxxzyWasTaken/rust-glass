@@ -6,7 +6,7 @@ pub fn entry() -> Entry {
     Entry::new(
         "Button group",
         Group::Buttons,
-        "Related actions on one piece of glass.",
+        "A control that groups related actions on one piece of glass.",
         include_str!("button_group.rs"),
     )
     .example(Example::over("Actions", actions, |_| ()))

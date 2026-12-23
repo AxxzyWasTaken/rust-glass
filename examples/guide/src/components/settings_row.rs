@@ -6,11 +6,12 @@ pub fn entry() -> Entry {
     Entry::new(
         "Settings row",
         Group::Lists,
-        "A setting with its icon, its name and its control.",
+        "A form row with a label, an icon and a control.",
         include_str!("settings_row.rs"),
     )
     .example(Example::card("Network", 360.0, network, |_| Network { wifi: true, sound: 0.6 }))
     .tile_width(400.0)
+    .also(&["form"])
     .guide("Widgets")
     .docs("widgets/list/struct.SettingsRow.html")
     .options(crate_source!("list"), "SettingsRow", &[("icon", "none")])

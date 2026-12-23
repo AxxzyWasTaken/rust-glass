@@ -3,21 +3,26 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Gauge", Group::Feedback, "A level within a range, as a ring.", include_str!("gauge.rs"))
-        .example(Example::card("Levels", 300.0, levels, |_| ()))
-        .guide("Widgets")
-        .docs("widgets/progress/struct.Gauge.html")
-        .options(
-            crate_source!("progress"),
-            "Gauge",
-            &[
-                ("size", "64.0"),
-                ("tint", "Color::GREEN"),
-                ("thickness", "11 percent of the size"),
-                ("label_size", "22 percent of the size"),
-                ("label_padding", "9 percent of the size"),
-            ],
-        )
+    Entry::new(
+        "Gauge",
+        Group::Feedback,
+        "A view that shows a value within a range.",
+        include_str!("gauge.rs"),
+    )
+    .example(Example::card("Levels", 300.0, levels, |_| ()))
+    .guide("Widgets")
+    .docs("widgets/progress/struct.Gauge.html")
+    .options(
+        crate_source!("progress"),
+        "Gauge",
+        &[
+            ("size", "64.0"),
+            ("tint", "Color::GREEN"),
+            ("thickness", "11% of the size"),
+            ("label_size", "22% of the size"),
+            ("label_padding", "9% of the size"),
+        ],
+    )
 }
 
 fn levels(ui: &mut Ui, _: &mut ()) {

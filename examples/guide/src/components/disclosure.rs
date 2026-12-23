@@ -4,12 +4,13 @@ use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
     Entry::new(
-        "Disclosure",
+        "Disclosure group",
         Group::Lists,
-        "A title that shows or hides what is below it.",
+        "A container that shows or hides its content.",
         include_str!("disclosure.rs"),
     )
     .example(Example::card("Details", 340.0, details, |_| 0.5))
+    .also(&["collapsing", "accordion"])
     .guide("Widgets")
     .docs("widgets/collapsing/struct.Collapsing.html")
     .options(crate_source!("collapsing"), "Collapsing", &[("default_open", "false")])

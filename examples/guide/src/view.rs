@@ -4,6 +4,7 @@
 use rust_glass::accessibility::Role;
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
+use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 
 use example_support::Marks;
 
@@ -20,6 +21,16 @@ const MARGIN: f32 = 14.0;
 const COLUMNS: f32 = 640.0;
 /// A page narrower or lower than this scrolls as a whole.
 const COMPACT: f32 = 640.0;
+/// Width of the switches for the look, of the one for disabled widgets, and
+/// of the buttons beside the title.
+const SWITCHES: f32 = 326.0;
+const ENABLED: f32 = 158.0;
+const AROUND: f32 = 166.0;
+/// The part of the window a stage takes at most while the text scrolls below
+/// it. The page of a taller component scrolls as a whole.
+const SHARE: f32 = 0.45;
+/// Lowest stage.
+const LOW: f32 = 112.0;
 
 /// The component that is open.
 pub struct State {
@@ -27,6 +38,13 @@ pub struct State {
     pub example: usize,
     scene: Scene,
     code: Code,
+    /// Height of the example, once it was laid out.
+    content: Option<f32>,
+    /// Height of the stage, and what is left of the way to it after another
+    /// example was picked.
+    height: f32,
+    settle: Spring,
+    resize: bool,
     /// Tells this visit from the ones before, so everything starts fresh.
     visit: u64,
     /// The key of the tile that grows into the stage.
@@ -57,6 +75,10 @@ impl State {
             example: 0,
             scene: of.examples[0].scene(assets),
             code: Code::new(of.code(0)),
+            content: None,
+            height: 0.0,
+            settle: Spring::new(0.0),
+            resize: false,
             visit,
             flight: None,
             appear: Spring::new(0.0),
@@ -67,11 +89,49 @@ impl State {
         }
     }
 
+    #[cfg(test)]
+    pub fn code(&self) -> &str {
+        &self.code.text
+    }
+
     pub fn show_example(&mut self, example: usize, of: &Entry, assets: &crate::catalog::Assets) {
         self.example = example;
         self.scene = of.examples[example].scene(assets);
         self.code = Code::new(of.code(example));
+        self.content = None;
+        self.resize = self.height > 0.0;
     }
+
+    /// Makes room for the stage: as high as the example needs.
+    fn stage(&mut self, entry: &Entry, most: f32, ui: &mut Ui, marks: &mut Marks) -> Stage {
+        let full = match self.scene {
+            Scene::Middle { .. } => {
+                self.content.map_or(entry.height, |h| (h + stage::PADDING * 2.0).max(LOW))
+            }
+            _ => entry.height,
+        }
+        .min(most);
+        let measured = self.content.is_some() || !matches!(self.scene, Scene::Middle { .. });
+        if self.resize && measured {
+            // From the height of the example before to the one of this.
+            self.settle.set(self.height - full);
+            self.resize = false;
+        }
+        let tuning = ui.ctx.tuning(Tuning::new(0.32, 1.0));
+        if self.settle.step(0.0, tuning, ui.ctx.dt) {
+            ui.ctx.request_repaint();
+        }
+        self.height = full + self.settle.value;
+        let place = ui.allocate_min(vec2(ui.available_width(), self.height), vec2(300.0, self.height));
+        marks.set("stage", place);
+        Stage { place, full }
+    }
+}
+
+/// Where the stage is, and the height it has at rest.
+struct Stage {
+    place: Rect,
+    full: f32,
 }
 
 /// Draws the page in `area`. Returns where to go when it is left.
@@ -98,29 +158,34 @@ pub fn show(
         ui.spacing = 12.0;
         ui.opacity = appear;
         leave = header(state, app.entries, ui, marks);
-        // A small window scrolls the page as a whole, a larger one keeps the
-        // stage in view.
-        if area.width() < COMPACT || area.height() < COMPACT {
+        // A small window and a tall component scroll the page as a whole.
+        // Otherwise the stage stays in view.
+        let most = area.height() * SHARE;
+        if area.width() < COMPACT || area.height() < COMPACT || entry.height > most {
             let page = page_of(ui);
             ui.in_rect("page", page, |ui| {
+                let mut pull = 0.0;
                 ScrollArea::new().id("page").fade(10.0, 20.0).insets(2.0, bottom).show(ui, |ui| {
                     ui.max_rect.max.x -= MARGIN;
                     controls(state, entry, app, ui, marks);
-                    let place = stage_place(entry, area, ui, marks);
-                    reference(state, entry, ui, marks);
+                    let place = state.stage(entry, f32::MAX, ui, marks);
+                    pull = reference(state, entry, ui, marks);
                     ui.opacity = 1.0;
                     on_stage(state, app, tiles, ui, place, appear);
                 });
+                scroll_by(ui, "page", pull);
             });
         } else {
             controls(state, entry, app, ui, marks);
-            let place = stage_place(entry, area, ui, marks);
+            let place = state.stage(entry, most, ui, marks);
             let below = page_of(ui);
             ui.in_rect("below", below, |ui| {
+                let mut pull = 0.0;
                 ScrollArea::new().id("reference").fade(0.0, 20.0).insets(2.0, bottom).show(ui, |ui| {
                     ui.max_rect.max.x -= MARGIN;
-                    reference(state, entry, ui, marks);
+                    pull = reference(state, entry, ui, marks);
                 });
+                scroll_by(ui, "reference", pull);
             });
             // Last, since it flies over the rest.
             ui.opacity = 1.0;
@@ -141,27 +206,33 @@ fn page_of(ui: &Ui) -> Rect {
     Rect { min: ui.next_pos(), max: ui.max_rect.max + vec2(MARGIN, 0.0) }
 }
 
-fn stage_place(entry: &Entry, area: Rect, ui: &mut Ui, marks: &mut Marks) -> Rect {
-    let height = entry.height.min(area.height() * 0.5).max(180.0);
-    let place = ui.allocate_min(vec2(ui.available_width(), height), vec2(300.0, height));
-    marks.set("stage", place);
-    place
+/// Scrolls the area `id` after a selection that goes on beyond its edge.
+fn scroll_by(ui: &mut Ui, id: &'static str, distance: f32) {
+    if distance != 0.0 {
+        let at = scroll_offset(ui, id) + vec2(0.0, distance);
+        set_scroll_offset(ui, id, at);
+        ui.ctx.request_repaint();
+    }
 }
 
 /// The way back, the name, and the neighbors.
-fn header(state: &State, entries: &[Entry], ui: &mut Ui, marks: &mut Marks) -> Option<Leave> {
+fn header(state: &mut State, entries: &[Entry], ui: &mut Ui, marks: &mut Marks) -> Option<Leave> {
     let mut leave = None;
     let entry = &entries[state.entry];
     ui.horizontal(|ui| {
-        ui.spacing = 12.0;
+        ui.spacing = 10.0;
         let back = ui.add(Button::icon_only(Icon::ChevronLeft));
         marks.set("back", back.rect);
         if back.clicked() {
             leave = Some(Leave::Back);
         }
-        back.on_hover_text(ui, "All components");
+        back.on_hover_text(ui, "All Components");
+        let row = one_row(ui, entry.name, &state.scene);
         title(ui, entry.name);
         ui.spacer();
+        if row {
+            switches(state, ui, marks);
+        }
         let last = entries.len() - 1;
         let before = state.entry.checked_sub(1).unwrap_or(last);
         let after = if state.entry == last { 0 } else { state.entry + 1 };
@@ -175,9 +246,26 @@ fn header(state: &State, entries: &[Entry], ui: &mut Ui, marks: &mut Marks) -> O
     leave
 }
 
+fn title_style(ui: &Ui) -> TextStyle {
+    TextStyle::new(ui.ctx.theme.title_size + 2.0).weight(Weight::Bold)
+}
+
+/// Whether the switches fit beside the title.
+fn one_row(ui: &mut Ui, name: &str, scene: &Scene) -> bool {
+    let style = title_style(ui);
+    let enabled = if can_disable(scene) { ENABLED } else { 0.0 };
+    ui.layout_text(name, &style).size.x + AROUND + SWITCHES + enabled <= ui.max_rect.width()
+}
+
+/// A bar or a dialog is part of the window, not of a layout that can be
+/// disabled.
+fn can_disable(scene: &Scene) -> bool {
+    !matches!(scene, Scene::Window { .. })
+}
+
 fn title(ui: &mut Ui, name: &str) {
     let room = (ui.available_width() - 110.0).max(60.0);
-    let style = TextStyle::new(ui.ctx.theme.title_size + 2.0).weight(Weight::Bold).truncate(room);
+    let style = title_style(ui).truncate(room);
     let layout = ui.layout_text(name, &style);
     let rect = ui.allocate(layout.size);
     let dark = ui.surface.darkness() > 0.5;
@@ -191,12 +279,14 @@ fn title(ui: &mut Ui, name: &str) {
     }
 }
 
-/// The example to show, and how.
+/// The example to show, and how where that does not fit beside the title.
 fn controls(state: &mut State, entry: &Entry, app: &table::App, ui: &mut Ui, marks: &mut Marks) {
     let mut example = state.example;
-    let mut dark = state.dark.unwrap_or(ui.ctx.theme.dark) as usize;
-    let mut touch = state.touch.unwrap_or(ui.ctx.theme.idiom == Idiom::Touch) as usize;
     let titles: Vec<&str> = entry.examples.iter().map(|e: &Example| e.title).collect();
+    let row = one_row(ui, entry.name, &state.scene);
+    if row && titles.len() < 2 {
+        return;
+    }
     ui.horizontal(|ui| {
         ui.spacing = 10.0;
         if titles.len() > 1 {
@@ -209,25 +299,32 @@ fn controls(state: &mut State, entry: &Entry, app: &table::App, ui: &mut Ui, mar
                 ComboBox::new(&mut example, &titles).show(ui);
             }
         }
-        let light = ui.segmented(&mut dark, &["Light", "Dark"]);
-        marks.set("light", light.rect);
-        if light.changed() {
-            state.dark = Some(dark == 1);
-        }
-        let touched = ui.segmented(&mut touch, &["Desktop", "Touch"]);
-        marks.set("touch", touched.rect);
-        if touched.changed() {
-            state.touch = Some(touch == 1);
-        }
-        // A bar or a dialog is part of the window, not of a layout that can
-        // be disabled.
-        if !matches!(state.scene, Scene::Window { .. }) {
-            enabled(state, ui, marks);
+        if !row {
+            switches(state, ui, marks);
         }
     });
     if example != state.example {
         state.show_example(example, entry, &app.assets);
         ui.ctx.request_relayout();
+    }
+}
+
+/// Light or dark, desktop or touch, enabled or not.
+fn switches(state: &mut State, ui: &mut Ui, marks: &mut Marks) {
+    let mut dark = state.dark.unwrap_or(ui.ctx.theme.dark) as usize;
+    let mut touch = state.touch.unwrap_or(ui.ctx.theme.idiom == Idiom::Touch) as usize;
+    let light = ui.segmented(&mut dark, &["Light", "Dark"]);
+    marks.set("light", light.rect);
+    if light.changed() {
+        state.dark = Some(dark == 1);
+    }
+    let touched = ui.segmented(&mut touch, &["Desktop", "Touch"]);
+    marks.set("touch", touched.rect);
+    if touched.changed() {
+        state.touch = Some(touch == 1);
+    }
+    if can_disable(&state.scene) {
+        enabled(state, ui, marks);
     }
 }
 
@@ -259,7 +356,7 @@ fn on_stage(
     app: &table::App,
     tiles: &mut table::State,
     ui: &mut Ui,
-    place: Rect,
+    Stage { place, full }: Stage,
     appear: f32,
 ) {
     let shown = match state.flight {
@@ -298,10 +395,11 @@ fn on_stage(
         let mask = ui.mask;
         ui.mask = ui.painter().add_mask(shown, stage::CORNER, false, Default::default());
         // At its full size from the start, in the middle of the growing stage.
-        let at = Rect::from_center_size(shown.center(), place.size());
-        ui.add_enabled(state.enabled, |ui| {
-            ui.in_rect(("stage", state.example), at, |ui| stage::run(&mut state.scene, ui, at));
+        let at = Rect::from_center_size(shown.center(), vec2(place.width(), full));
+        let content = ui.add_enabled(state.enabled, |ui| {
+            ui.in_rect(("stage", state.example), at, |ui| stage::run(&mut state.scene, ui, at))
         });
+        state.content = content.map(|size| size.y);
         (ui.clip, ui.mask) = (clip, mask);
     }
     ui.surface = flat;
@@ -314,14 +412,16 @@ fn smooth(from: f32, to: f32, x: f32) -> f32 {
 }
 
 /// What there is to read: a line on what it is for, the code, and how to
-/// create and change it.
-fn reference(state: &State, entry: &Entry, ui: &mut Ui, marks: &mut Marks) {
+/// create and change it. Returns how far the page has to scroll to follow a
+/// selection in the code.
+fn reference(state: &State, entry: &Entry, ui: &mut Ui, marks: &mut Marks) -> f32 {
+    let mut pull = 0.0;
     ui.card(|ui| {
         ui.label(entry.summary);
         ui.horizontal(|ui| {
             ui.spacing = 18.0;
-            ui.hyperlink("Read about it in the guide", &entry.guide_url());
-            ui.hyperlink("Open it on docs.rs", &entry.docs_url());
+            ui.hyperlink("Documentation", &entry.guide_url());
+            ui.hyperlink("API Reference", &entry.docs_url());
         });
     });
     ui.card(|ui| {
@@ -332,15 +432,17 @@ fn reference(state: &State, entry: &Entry, ui: &mut Ui, marks: &mut Marks) {
             marks.set("copy", copy.rect);
             if copy.clicked() {
                 ui.ctx.copy_text(state.code.text.as_str());
-                ui.ctx.toast(Some(Icon::Copy), "Code copied");
+                ui.ctx.toast(Some(Icon::Copy), "Copied");
             }
         });
-        state.code.show(ui);
+        let (moved, rect) = ui.scope(|ui| state.code.show(ui));
+        pull = moved;
+        marks.set("code", rect);
     });
     let about = entry.reference();
     if !about.create.is_empty() {
         ui.card(|ui| {
-            ui.subheading("Create it");
+            ui.subheading(&entry.creating());
             for (i, api) in about.create.iter().enumerate() {
                 if i > 0 {
                     ui.separator();
@@ -351,10 +453,11 @@ fn reference(state: &State, entry: &Entry, ui: &mut Ui, marks: &mut Marks) {
     }
     for (of, options) in &about.options {
         ui.card(|ui| {
-            ui.subheading(&format!("Options of {of}"));
+            ui.subheading(&format!("{of} modifiers"));
             table_of(ui, options);
         });
     }
+    pull
 }
 
 /// How to call something, and what it does.
@@ -413,10 +516,10 @@ fn table_of(ui: &mut Ui, options: &[(Api, &'static str)]) {
     line(
         ui,
         [
-            ("Option", head, faint),
+            ("Modifier", head, faint),
             ("Type", head, faint),
             ("Default", head, faint),
-            ("What it does", head, faint),
+            ("Description", head, faint),
         ],
     );
     for (api, default) in options {

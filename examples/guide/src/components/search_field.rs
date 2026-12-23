@@ -3,12 +3,16 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Search field", Group::Text, "Narrows a list while you type.", include_str!("search_field.rs"))
-        .example(Example::card("Filter", 320.0, filter, |_| "ma".to_string()))
-        .height(300.0)
-        .guide("Widgets")
-        .docs("ui/struct.Ui.html#method.search_field")
-        .function(crate_source!("text_edit"), "search_field")
+    Entry::new(
+        "Search field",
+        Group::Text,
+        "A text field for searching or filtering content.",
+        include_str!("search_field.rs"),
+    )
+    .example(Example::card("Filter", 320.0, filter, |_| "ma".to_string()))
+    .guide("Widgets")
+    .docs("ui/struct.Ui.html#method.search_field")
+    .function(crate_source!("text_edit"), "search_field")
 }
 
 const CITIES: [&str; 5] = ["Lima", "Madrid", "Manila", "Oslo", "Panama City"];

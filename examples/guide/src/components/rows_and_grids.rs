@@ -4,15 +4,16 @@ use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
     Entry::new(
-        "Rows and grids",
+        "Stacks and grids",
         Group::Layout,
-        "Places widgets side by side, in columns, or centered.",
+        "Containers that arrange views in rows, columns and grids.",
         include_str!("rows_and_grids.rs"),
     )
     .example(Example::card("Row", 360.0, row, |_| ()))
     .example(Example::card("Grid", 360.0, grid, |_| ()))
-    .example(Example::card("Aligned", 360.0, aligned, |_| ()))
+    .example(Example::card("Alignment", 360.0, aligned, |_| ()))
     .tile(Example::card("Grid", 360.0, grid, |_| ()))
+    .also(&["rows", "columns"])
     .guide("Layout")
     .docs("ui/struct.Ui.html")
     .function(crate_source!("../ui"), "horizontal")

@@ -3,11 +3,16 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Table", Group::Lists, "Rows of values under column titles.", include_str!("table.rs"))
-        .example(Example::card("Files", 420.0, files, |_| ()))
-        .guide("Widgets")
-        .docs("widgets/list/fn.table.html")
-        .function(crate_source!("list"), "table")
+    Entry::new(
+        "Table",
+        Group::Lists,
+        "A container that arranges data in rows and columns.",
+        include_str!("table.rs"),
+    )
+    .example(Example::card("Files", 420.0, files, |_| ()))
+    .guide("Widgets")
+    .docs("widgets/list/fn.table.html")
+    .function(crate_source!("list"), "table")
 }
 
 fn files(ui: &mut Ui, _: &mut ()) {

@@ -6,12 +6,14 @@ pub fn entry() -> Entry {
     Entry::new(
         "Scroll area",
         Group::Layout,
-        "Shows content that is larger than its place.",
+        "A scrollable view of content larger than its bounds.",
         include_str!("scroll_area.rs"),
     )
     .example(Example::whole("Vertical", vertical, |_| ()))
     .example(Example::whole("Horizontal", horizontal, |_| ()))
-    .example(Example::whole("Long lists", long_list, |_| ()))
+    .example(Example::whole("Virtualized list", long_list, |_| ()))
+    .height(220.0)
+    .also(&["scroll view"])
     .guide("Scrolling and long lists")
     .docs("widgets/scroll/struct.ScrollArea.html")
     .options(
@@ -19,9 +21,9 @@ pub fn entry() -> Entry {
         "ScrollArea",
         &[
             ("id", "\"scroll\""),
-            ("height", "the height left"),
-            ("width", "the width left"),
-            ("content_width", "the width of the area"),
+            ("height", "available height"),
+            ("width", "available width"),
+            ("content_width", "area width"),
             ("bar_inset", "4.0"),
             ("fade", "0.0, 0.0"),
             ("fade_sides", "0.0, 0.0"),

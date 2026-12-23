@@ -6,7 +6,7 @@ pub fn entry() -> Entry {
     Entry::new(
         "Date and time row",
         Group::Menus,
-        "A row of a form whose date and time open below it.",
+        "A form row for selecting a date and a time.",
         include_str!("date_time_row.rs"),
     )
     .example(Example::card("Event", 370.0, event, |_| Event {
@@ -15,15 +15,16 @@ pub fn entry() -> Entry {
     }))
     .tile_width(410.0)
     .height(420.0)
+    .also(&["picker"])
     .guide("Widgets")
     .docs("widgets/date_picker/struct.DateTimeRow.html")
     .options(
         crate_source!("date_picker"),
         "DateTimeRow",
         &[
-            ("date", "no date"),
-            ("time", "no time"),
-            ("today", "not marked"),
+            ("date", "none"),
+            ("time", "none"),
+            ("today", "none"),
             ("minute_step", "1"),
             ("tint", "theme.accent"),
         ],

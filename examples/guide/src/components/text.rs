@@ -3,30 +3,35 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Text", Group::Text, "Titles, body text and captions.", include_str!("text.rs"))
-        .example(Example::card("Styles", 380.0, styles, |_| ()))
-        .example(Example::card("Your own", 380.0, own, |_| ()))
-        .height(290.0)
-        .guide("Widgets")
-        .docs("text/struct.TextStyle.html")
-        .function(crate_source!("../ui"), "heading")
-        .function(crate_source!("../ui"), "subheading")
-        .function(crate_source!("../ui"), "strong")
-        .function(crate_source!("../ui"), "label")
-        .function(crate_source!("../ui"), "secondary")
-        .function(crate_source!("../ui"), "caption")
-        .function(crate_source!("../ui"), "styled_text")
-        .options(
-            crate_source!("../text"),
-            "TextStyle",
-            &[
-                ("truncate", "wraps"),
-                ("weight", "Weight::Regular"),
-                ("mono", "off"),
-                ("wrap", "the width left"),
-                ("align", "TextAlign::Start"),
-            ],
-        )
+    Entry::new(
+        "Text",
+        Group::Text,
+        "A view that displays one or more lines of read-only text.",
+        include_str!("text.rs"),
+    )
+    .example(Example::card("Styles", 380.0, styles, |_| ()))
+    .example(Example::card("Custom style", 380.0, own, |_| ()))
+    .also(&["label", "typography"])
+    .guide("Widgets")
+    .docs("text/struct.TextStyle.html")
+    .function(crate_source!("../ui"), "heading")
+    .function(crate_source!("../ui"), "subheading")
+    .function(crate_source!("../ui"), "strong")
+    .function(crate_source!("../ui"), "label")
+    .function(crate_source!("../ui"), "secondary")
+    .function(crate_source!("../ui"), "caption")
+    .function(crate_source!("../ui"), "styled_text")
+    .options(
+        crate_source!("../text"),
+        "TextStyle",
+        &[
+            ("truncate", "none"),
+            ("weight", "Weight::Regular"),
+            ("mono", "off"),
+            ("wrap", "available width"),
+            ("align", "TextAlign::Start"),
+        ],
+    )
 }
 
 fn styles(ui: &mut Ui, _: &mut ()) {

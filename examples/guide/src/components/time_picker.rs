@@ -6,11 +6,11 @@ pub fn entry() -> Entry {
     Entry::new(
         "Time picker",
         Group::Menus,
-        "Picks an hour and a minute on wheels.",
+        "A control for selecting an hour and a minute.",
         include_str!("time_picker.rs"),
     )
-    .example(Example::card("Time", 300.0, time, |_| Time::new(17, 5)))
-    .example(Example::card("Every 15 minutes", 300.0, quarters, |_| Time::new(9, 30)))
+    .example(Example::card("Basic", 300.0, time, |_| Time::new(17, 5)))
+    .example(Example::card("Minute interval", 300.0, quarters, |_| Time::new(9, 30)))
     .tile_width(440.0)
     .height(300.0)
     .guide("Widgets")

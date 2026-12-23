@@ -19,6 +19,7 @@ mod capture;
 mod catalog;
 mod code;
 mod components;
+mod select;
 mod source;
 mod stage;
 mod studio;
@@ -169,7 +170,7 @@ impl Guide {
 
     fn tabs(&mut self, ctx: &mut Context, screen: Rect) {
         const TABS: [(Icon, &str); 3] =
-            [(Icon::Grid, "Components"), (Icon::Palette, "Studio"), (Icon::Sliders, "Look")];
+            [(Icon::Grid, "Components"), (Icon::Palette, "Studio"), (Icon::Sliders, "Appearance")];
         let mut tab = match self.place {
             Place::Components(_) => 0,
             Place::Studio => 1,
@@ -195,7 +196,7 @@ impl Guide {
 
     fn look(&mut self, ctx: &mut Context, area: Rect) {
         region(ctx, "look", area.shrink2(vec2(16.0, 24.0)), |ui| {
-            page_title(ui, "Look");
+            page_title(ui, "Appearance");
             ui.card(|ui| self.backdrop.settings(ui));
         });
     }

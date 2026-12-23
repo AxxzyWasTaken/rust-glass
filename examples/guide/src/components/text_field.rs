@@ -6,13 +6,12 @@ pub fn entry() -> Entry {
     Entry::new(
         "Text field",
         Group::Text,
-        "Edits a line of text or a longer note.",
+        "A control for entering and editing text.",
         include_str!("text_field.rs"),
     )
-    .example(Example::card("One line", 340.0, one_line, |_| Account::default()))
-    .example(Example::card("Several lines", 340.0, notes, |_| {
-        "Glass bends the light at its edge.".to_string()
-    }))
+    .example(Example::card("Single line", 340.0, one_line, |_| Account::default()))
+    .example(Example::card("Multiline", 340.0, notes, |_| "Glass bends the light at its edge.".to_string()))
+    .also(&["input", "text area"])
     .guide("Widgets")
     .docs("widgets/text_edit/struct.TextEdit.html")
     .options(
@@ -20,12 +19,12 @@ pub fn entry() -> Entry {
         "TextEdit",
         &[
             ("frameless", "off"),
-            ("style", "the body size of the theme"),
+            ("style", "theme body size"),
             ("hint", "none"),
             ("icon", "none"),
             ("password", "off"),
             ("rows", "1"),
-            ("width", "the width left"),
+            ("width", "available width"),
             ("search", "off"),
         ],
     )

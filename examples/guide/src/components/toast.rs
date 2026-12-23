@@ -6,11 +6,12 @@ pub fn entry() -> Entry {
     Entry::new(
         "Toast",
         Group::Feedback,
-        "A short message that goes away on its own.",
+        "A brief message that disappears automatically.",
         include_str!("toast.rs"),
     )
     .example(Example::over("Messages", messages, |_| ()))
     .tile(Example::over("Shown", shown, |_| false))
+    .also(&["snackbar", "notification"])
     .guide("Menus, dialogs and windows")
     .docs("context/struct.Context.html#method.toast")
     .function(crate_source!("../context"), "toast")

@@ -6,16 +6,17 @@ pub fn entry() -> Entry {
     Entry::new(
         "Drag value",
         Group::Values,
-        "Changes an exact number by dragging it, for tools and inspectors.",
+        "A number field that changes its value when dragged.",
         include_str!("drag_value.rs"),
     )
     .example(Example::card("Size", 300.0, size, |_| Shape { width: 120.0, angle: 45.0 }))
+    .also(&["number field"])
     .guide("Widgets")
     .docs("widgets/slider/struct.DragValue.html")
     .options(
         crate_source!("slider"),
         "DragValue",
-        &[("speed", "0.1"), ("range", "any number"), ("decimals", "1"), ("suffix", "none")],
+        &[("speed", "0.1"), ("range", "unbounded"), ("decimals", "1"), ("suffix", "none")],
     )
 }
 

@@ -6,7 +6,7 @@ pub fn entry() -> Entry {
     Entry::new(
         "Drag and drop",
         Group::Lists,
-        "Moves something from one place to another.",
+        "Views that people can drag, and areas that accept what they drop.",
         include_str!("drag_and_drop.rs"),
     )
     .example(Example::card("Basket", 400.0, basket, |_| Fruit {

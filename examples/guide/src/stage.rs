@@ -7,7 +7,7 @@ use rust_glass::prelude::*;
 use crate::catalog::Scene;
 
 /// Space between an example and the edge of its stage.
-const PADDING: f32 = 20.0;
+pub const PADDING: f32 = 24.0;
 /// Corner radius of a stage at full size.
 pub const CORNER: f32 = 20.0;
 
@@ -40,10 +40,11 @@ pub fn ground(
     }
 }
 
-/// Runs `scene` in `area`, inside the layout `ui`.
-pub fn run(scene: &mut Scene, ui: &mut Ui, area: Rect) {
+/// Runs `scene` in `area`, inside the layout `ui`. Returns the size of what
+/// stands in the middle of it.
+pub fn run(scene: &mut Scene, ui: &mut Ui, area: Rect) -> Option<Vec2> {
     match scene {
-        Scene::Middle { width, card, run } => middle(ui, area, *width, *card, run),
+        Scene::Middle { width, card, run } => return Some(middle(ui, area, *width, *card, run)),
         Scene::Whole(run) => {
             let place = area.shrink(PADDING.min(area.width() * 0.05));
             ui.in_rect("whole", place, |ui| {
@@ -55,10 +56,11 @@ pub fn run(scene: &mut Scene, ui: &mut Ui, area: Rect) {
         }
         Scene::Window { run, .. } => run(ui.ctx, area),
     }
+    None
 }
 
 /// Puts content in the middle of `area` and scrolls it when it is taller.
-fn middle(ui: &mut Ui, area: Rect, width: f32, card: bool, run: &mut dyn FnMut(&mut Ui)) {
+fn middle(ui: &mut Ui, area: Rect, width: f32, card: bool, run: &mut dyn FnMut(&mut Ui)) -> Vec2 {
     let id = ui.make_id("size");
     let known: Option<Vec2> = ui.ctx.try_get(id);
     let size = known.unwrap_or_default();
@@ -85,6 +87,7 @@ fn middle(ui: &mut Ui, area: Rect, width: f32, card: bool, run: &mut dyn FnMut(&
     } else {
         ui.ctx.set(id, size);
     }
+    used
 }
 
 /// Draws `scene` as the content of a small window.

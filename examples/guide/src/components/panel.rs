@@ -6,12 +6,13 @@ pub fn entry() -> Entry {
     Entry::new(
         "Panel",
         Group::Layout,
-        "A glass surface at a fixed place, such as a sidebar.",
+        "A glass surface at a fixed position in the window.",
         include_str!("panel.rs"),
     )
     .example(Example::window("Sidebar", sidebar, |_| 0))
     .tile_width(420.0)
-    .height(300.0)
+    .height(260.0)
+    .also(&["sidebar"])
     .guide("Put things on screen")
     .docs("widgets/panel/struct.Panel.html")
     .options(
@@ -22,7 +23,7 @@ pub fn entry() -> Entry {
             ("material", "theme.thick"),
             ("padding", "14.0"),
             ("adaptive", "off"),
-            ("min_size", "from its content"),
+            ("min_size", "fits the content"),
             ("order", "Order::Bar"),
         ],
     )

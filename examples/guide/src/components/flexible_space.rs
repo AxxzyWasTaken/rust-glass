@@ -4,16 +4,17 @@ use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
     Entry::new(
-        "Flexible space",
+        "Spacer",
         Group::Layout,
-        "Takes what is left of a row or a column.",
+        "A flexible space that expands along the axis of its row or column.",
         include_str!("flexible_space.rs"),
     )
-    .example(Example::card("Spacer", 380.0, spacer, |_| ()))
+    .example(Example::card("Between items", 380.0, spacer, |_| ()))
     .example(Example::card("Fill", 380.0, fill, |_| String::new()))
+    .also(&["flexible space"])
     .guide("Layout")
     .docs("ui/struct.Fill.html")
-    .options(crate_source!("../ui"), "Fill", &[("min", "0.0"), ("max", "no limit")])
+    .options(crate_source!("../ui"), "Fill", &[("min", "0.0"), ("max", "unlimited")])
     .function(crate_source!("../ui"), "spacer")
 }
 

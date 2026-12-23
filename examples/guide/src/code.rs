@@ -1,11 +1,18 @@
-//! Rust code on a card: line numbers, colors, and a copy button.
+//! Rust code on a card: line numbers, colors, and text that can be selected.
 
 use rust_glass::accessibility::Role;
+use rust_glass::context::Cursor;
+use rust_glass::input::Key;
 use rust_glass::prelude::*;
+use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
+
+use crate::select::{Lines, Selection};
 
 /// Font size and line height of code, in points.
 const SIZE: f32 = 13.0;
 const LINE: f32 = 19.0;
+/// How fast a drag beyond the edge scrolls, per second and point beyond it.
+const PULL: f32 = 9.0;
 
 /// What a piece of code is, for its color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +59,7 @@ struct Token {
 pub struct Code {
     pub text: String,
     lines: Vec<Vec<Token>>,
+    starts: Lines,
     /// Characters of the longest line.
     columns: usize,
 }
@@ -75,12 +83,14 @@ impl Code {
             lines.pop();
         }
         let columns = text.lines().map(|l| l.chars().count()).max().unwrap_or(0);
-        Self { text, lines, columns }
+        let starts = Lines::new(&text);
+        Self { text, lines, starts, columns }
     }
 
     /// Shows the code as wide as the layout, with a scroll bar below lines
-    /// that are longer.
-    pub fn show(&self, ui: &mut Ui) {
+    /// that are longer. The text can be selected and copied. Returns how far
+    /// the page has to scroll to show where a selection goes.
+    pub fn show(&self, ui: &mut Ui) -> f32 {
         let style = TextStyle::new(SIZE).mono();
         // Every character of a monospaced font has the same width.
         let advance = ui.layout_text("0000000000", &style).size.x / 10.0;
@@ -101,12 +111,30 @@ impl Code {
             ui.painter().text(at, &number, faint);
         }
         let text = Rect { min: area.min + vec2(gutter, 0.0), max: area.max };
+        // Other code starts with nothing selected.
+        let id = ui.make_id(("text", &self.text));
+        let page = ui.clip;
+        let mut pull = Vec2::ZERO;
         ui.in_rect("lines", text, |ui| {
             ScrollArea::horizontal().id("code").bar_inset(1.0).fade_sides(0.0, 24.0).show(ui, |ui| {
                 let size = vec2(self.columns as f32 * advance + 24.0, height);
                 let rect = ui.allocate_min(size, vec2(0.0, height));
-                let top = area.min.y;
+                let whole = Rect { min: rect.min, max: vec2(rect.max.x.max(text.max.x), rect.max.y) };
+                let selection = self.select(ui, id, whole, advance, page, &mut pull);
+                let (accent, picked) = (ui.ctx.theme.accent, selection.range());
                 for i in visible(ui.clip) {
+                    let y = area.min.y + i as f32 * LINE;
+                    let (start, end) = self.starts.range(&self.text, i);
+                    if picked.start <= end && picked.end > start {
+                        let column = |byte| self.starts.place(&self.text, byte).1 as f32 * advance;
+                        // A line break shows as half a letter.
+                        let after = if picked.end > end { advance * 0.5 } else { 0.0 };
+                        let (from, to) =
+                            (column(picked.start.max(start)), column(picked.end.min(end)) + after);
+                        let line =
+                            Rect { min: vec2(rect.min.x + from, y), max: vec2(rect.min.x + to, y + LINE) };
+                        ui.painter().fill(line, 3.0, accent.alpha(0.30));
+                    }
                     for t in &self.lines[i] {
                         let x = rect.min.x + t.column as f32 * advance;
                         if x > ui.clip.max.x || t.text.trim().is_empty() {
@@ -114,14 +142,130 @@ impl Code {
                         }
                         let layout = ui.layout_text(&t.text, &style);
                         let color = t.kind.color(ui.surface);
-                        ui.painter().text(vec2(x, top + i as f32 * LINE), &layout, color);
+                        ui.painter().text(vec2(x, y), &layout, color);
                     }
                 }
             });
+            if pull.x != 0.0 {
+                let most = (self.columns as f32 * advance + 24.0 - text.width()).max(0.0);
+                let at = (scroll_offset(ui, "code").x + pull.x).clamp(0.0, most);
+                set_scroll_offset(ui, "code", vec2(at, 0.0));
+                ui.ctx.request_repaint();
+            }
         });
-        let id = ui.make_id("text");
         if let Some(node) = ui.access(id, Role::Label, area) {
             node.label("Code").value(&self.text);
+        }
+        ui.focusable(id);
+        ui.focus_ring(id, area.expand(2.0), 8.0);
+        pull.y
+    }
+
+    /// Follows the pointer and the keys, and returns what is selected. `rect`
+    /// is where the text is and `page` what is visible of the page around it.
+    fn select(
+        &self,
+        ui: &mut Ui,
+        id: Id,
+        rect: Rect,
+        advance: f32,
+        page: Rect,
+        pull: &mut Vec2,
+    ) -> Selection {
+        let mut selection: Selection = ui.ctx.get(id);
+        let r = ui.interact(id, rect, Sense::Click);
+        let menu = id.with("ctx");
+        let (text, lines) = (&self.text, &self.starts);
+        // A finger scrolls. It selects a word with two taps, and opens the
+        // menu when it rests.
+        let touch = ui.ctx.input.touch || ui.ctx.theme.idiom == Idiom::Touch;
+        if r.hovered {
+            ui.ctx.cursor = Cursor::Text;
+        }
+        if !r.focused && !r.pressed && !popup_shown(ui.ctx, menu) {
+            selection = Selection::default();
+        }
+        let view = ui.clip.intersect(page);
+        if let Some(p) = r.pointer {
+            let at = vec2((p.x - rect.min.x) / advance, (p.y - rect.min.y) / LINE);
+            if r.pressed {
+                ui.ctx.set_focus(Some(id));
+                if !touch || r.double_clicked {
+                    selection.press(text, lines, at, &ui.ctx.input, ui.ctx.time);
+                } else {
+                    selection.touch();
+                }
+            } else if r.held && !touch {
+                selection.drag(text, lines, at);
+                // Past an edge the text comes to the pointer.
+                let beyond = p - p.max(view.min).min(view.max);
+                *pull = beyond * PULL * ui.ctx.dt.min(0.05);
+                if beyond != Vec2::ZERO {
+                    ui.ctx.request_repaint();
+                }
+            } else if r.clicked && touch && !selection.doubled() {
+                selection = Selection::default();
+            }
+            if r.secondary_clicked {
+                ui.ctx.set_focus(Some(id));
+                if selection.is_empty() {
+                    selection.word_at(text, lines, at);
+                }
+            }
+        }
+        if r.focused {
+            self.keys(ui, &mut selection, rect, advance, view, pull);
+        }
+        let mut chosen = false;
+        context_menu(ui.ctx, &r, 200.0, |ui| {
+            if ui.add(MenuItem::new("Copy").icon(Icon::Copy).shortcut("Ctrl+C")).clicked() {
+                ui.ctx.copy_text(&text[selection.range()]);
+                chosen = true;
+            }
+            if ui.add(MenuItem::new("Select All").shortcut("Ctrl+A")).clicked() {
+                selection = Selection::all(text);
+                chosen = true;
+            }
+        });
+        if chosen {
+            ui.ctx.set_popup(menu, false);
+            ui.ctx.set_focus(Some(id));
+        }
+        // Only as far as there is text to show.
+        pull.y = pull.y.clamp((rect.min.y - page.min.y).min(0.0), (rect.max.y - page.max.y).max(0.0));
+        ui.ctx.set(id, selection);
+        selection
+    }
+
+    /// Ctrl+C, Ctrl+A, Escape, and Shift with the arrow keys.
+    fn keys(
+        &self,
+        ui: &mut Ui,
+        selection: &mut Selection,
+        rect: Rect,
+        advance: f32,
+        view: Rect,
+        pull: &mut Vec2,
+    ) {
+        for (key, held) in ui.ctx.input.keys.clone() {
+            match key {
+                Key::Char('c') if held.command && !selection.is_empty() => {
+                    ui.ctx.copy_text(&self.text[selection.range()]);
+                }
+                Key::Char('a') if held.command => *selection = Selection::all(&self.text),
+                Key::Escape if !selection.is_empty() => {
+                    ui.ctx.input.take_key(Key::Escape);
+                    *selection = Selection::default();
+                }
+                _ if selection.key(&self.text, &self.starts, key, held) => {
+                    // Keep the end that moves in view.
+                    let (line, column) = self.starts.place(&self.text, selection.head());
+                    let at = rect.min + vec2(column as f32 * advance, line as f32 * LINE);
+                    let (low, high) = (view.min + vec2(12.0, 12.0), view.max - vec2(36.0, LINE + 24.0));
+                    *pull = at - at.max(low).min(high.max(low));
+                }
+                _ => {}
+            }
         }
     }
 }

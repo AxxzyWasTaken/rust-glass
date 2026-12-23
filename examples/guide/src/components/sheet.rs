@@ -6,15 +6,16 @@ pub fn entry() -> Entry {
     Entry::new(
         "Sheet",
         Group::Presentations,
-        "A panel that rises from the bottom and can be flicked away.",
+        "A panel for a scoped task that slides over the current view.",
         include_str!("sheet.rs"),
     )
-    .example(Example::over("Details", details, |_| false))
-    .example(Example::window("Out of a button", from_button, |_| false))
-    .example(Example::window("Several heights", heights, |_| Places { open: true, stop: 0 }))
+    .example(Example::over("Basic", details, |_| false))
+    .example(Example::window("From a button", from_button, |_| false))
+    .example(Example::window("Detents", heights, |_| Places { open: true, stop: 0 }))
     .tile(Example::over("Open", details, |_| true))
     .tile_width(500.0)
     .height(340.0)
+    .also(&["bottom sheet", "drawer"])
     .guide("Menus, dialogs and windows")
     .docs("widgets/sheet/struct.Sheet.html")
     .options(
@@ -22,12 +23,12 @@ pub fn entry() -> Entry {
         "Sheet",
         &[
             ("size", "480.0, 360.0"),
-            ("within", "the window"),
+            ("within", "window"),
             ("gap", "14.0"),
             ("corner", "34.0"),
             ("opaque", "off"),
-            ("from", "the bottom edge"),
-            ("detents", "one size"),
+            ("from", "bottom edge"),
+            ("detents", "single size"),
             ("persistent", "off"),
         ],
     )

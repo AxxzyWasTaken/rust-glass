@@ -3,17 +3,23 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Toggle", Group::Selection, "Turns a setting on or off at once.", include_str!("toggle.rs"))
-        .example(Example::card("Switches", 300.0, switches, |_| Switches { wifi: true, plane: false }))
-        .example(Example::card("Tint and size", 300.0, styled, |_| [true, true]))
-        .guide("Widgets")
-        .docs("widgets/toggle/struct.Toggle.html")
-        .options(
-            crate_source!("toggle"),
-            "Toggle",
-            &[("label", "none"), ("tint", "Color::GREEN"), ("scale", "1.0")],
-        )
-        .function(crate_source!("toggle"), "toggle")
+    Entry::new(
+        "Toggle",
+        Group::Selection,
+        "A control that toggles between on and off states.",
+        include_str!("toggle.rs"),
+    )
+    .example(Example::card("Basic", 300.0, switches, |_| Switches { wifi: true, plane: false }))
+    .example(Example::card("Tint and size", 300.0, styled, |_| [true, true]))
+    .also(&["switch"])
+    .guide("Widgets")
+    .docs("widgets/toggle/struct.Toggle.html")
+    .options(
+        crate_source!("toggle"),
+        "Toggle",
+        &[("label", "none"), ("tint", "Color::GREEN"), ("scale", "1.0")],
+    )
+    .function(crate_source!("toggle"), "toggle")
 }
 
 struct Switches {

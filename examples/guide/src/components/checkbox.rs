@@ -6,7 +6,7 @@ pub fn entry() -> Entry {
     Entry::new(
         "Checkbox",
         Group::Selection,
-        "Marks an item, or agrees to something before it is sent.",
+        "A control that selects or deselects an option.",
         include_str!("checkbox.rs"),
     )
     .example(Example::card("List", 300.0, list, |_| [true, false, false]))

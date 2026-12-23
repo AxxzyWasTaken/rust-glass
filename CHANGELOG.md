@@ -6,6 +6,9 @@ All notable changes are listed here. Format: Keep a Changelog.
 
 ### Added
 - The guide app, `cargo run --release -p guide`: a tile for every component, drawn live, that opens on the component at full size with the code that draws it, a table of its options and switches for light and dark, desktop and touch, and enabled and disabled.
+- Guide app: the preview is as high as its component needs, which leaves more room for the code and the modifiers below it.
+- Guide app: code can be selected by letter, word and line with the mouse, with two taps of a finger and with Shift and the arrow keys, and copied with Ctrl+C or a context menu.
+- Guide app: groups, component names, descriptions and headings use the terms of SwiftUI and the Human Interface Guidelines, and the search also finds a component by its other names, such as switch or dropdown.
 - Glass Studio asks where to save an export and which file to load, with the file dialogs of the system. It accepts only `.rs` files with valid Rust and a theme in them, and says what is wrong with any other.
 - `Thumbnail` draws a whole window in miniature inside another layout, such as a page in an overview.
 - `Context::move_focus_to` moves the keyboard focus to a widget and scrolls it into view.

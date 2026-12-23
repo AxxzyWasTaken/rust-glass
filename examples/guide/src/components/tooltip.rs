@@ -6,10 +6,11 @@ pub fn entry() -> Entry {
     Entry::new(
         "Tooltip",
         Group::Presentations,
-        "Names a control while the pointer rests on it.",
+        "A short description that appears when the pointer rests on a control.",
         include_str!("tooltip.rs"),
     )
     .example(Example::over("On a button", on_button, |_| ()))
+    .also(&["help tag"])
     .guide("Menus, dialogs and windows")
     .docs("widgets/popup/fn.tooltip.html")
     .function(crate_source!("popup"), "on_hover_text")

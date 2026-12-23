@@ -6,12 +6,13 @@ pub fn entry() -> Entry {
     Entry::new(
         "Alert",
         Group::Presentations,
-        "Asks a question that has to be answered first.",
+        "A dialog that gives important information and asks for a response.",
         include_str!("alert.rs"),
     )
-    .example(Example::over("Question", question, |_| false))
+    .example(Example::over("Basic", question, |_| false))
     .tile(Example::over("Open", question, |_| true))
     .tile_width(380.0)
+    .also(&["dialog", "message box"])
     .guide("Menus, dialogs and windows")
     .docs("widgets/dialog/fn.alert.html")
     .function(crate_source!("dialog"), "alert")

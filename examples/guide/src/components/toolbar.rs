@@ -6,19 +6,19 @@ pub fn entry() -> Entry {
     Entry::new(
         "Toolbar",
         Group::Bars,
-        "The actions of a screen along its bottom edge.",
+        "A bar at the bottom of a screen with the actions for its content.",
         include_str!("toolbar.rs"),
     )
-    .example(Example::window("Search", search, |_| String::new()))
-    .example(Example::window("Spread out", spread, |_| ()))
+    .example(Example::window("Search field", search, |_| String::new()))
+    .example(Example::window("Spacing", spread, |_| ()))
     .tile_width(390.0)
-    .height(220.0)
+    .height(150.0)
     .guide("Bars")
     .docs("widgets/bars/struct.Toolbar.html")
     .options(
         crate_source!("bars"),
         "Toolbar",
-        &[("max_width", "the whole screen"), ("group", "each on its own"), ("search", "a plain button")],
+        &[("max_width", "screen width"), ("group", "ungrouped"), ("search", "none")],
     )
 }
 

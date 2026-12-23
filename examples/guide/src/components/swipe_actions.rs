@@ -6,7 +6,7 @@ pub fn entry() -> Entry {
     Entry::new(
         "Swipe actions",
         Group::Lists,
-        "Actions behind a row, uncovered by a sideways drag.",
+        "Actions that appear when a row is swiped to the side.",
         include_str!("swipe_actions.rs"),
     )
     .example(Example::card("Messages", 380.0, messages, |_| {

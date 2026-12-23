@@ -3,12 +3,18 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Spinner", Group::Feedback, "Work that takes an unknown time.", include_str!("spinner.rs"))
-        .example(Example::card("Loading", 260.0, loading, |_| ()))
-        .guide("Widgets")
-        .docs("widgets/progress/struct.Spinner.html")
-        .options(crate_source!("progress"), "Spinner", &[("size", "24.0")])
-        .function(crate_source!("progress"), "spinner")
+    Entry::new(
+        "Spinner",
+        Group::Feedback,
+        "A view that indicates an ongoing task of unknown duration.",
+        include_str!("spinner.rs"),
+    )
+    .example(Example::card("Loading", 260.0, loading, |_| ()))
+    .also(&["activity indicator", "progress indicator"])
+    .guide("Widgets")
+    .docs("widgets/progress/struct.Spinner.html")
+    .options(crate_source!("progress"), "Spinner", &[("size", "24.0")])
+    .function(crate_source!("progress"), "spinner")
 }
 
 fn loading(ui: &mut Ui, _: &mut ()) {

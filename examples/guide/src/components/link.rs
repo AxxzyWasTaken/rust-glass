@@ -3,8 +3,9 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Link", Group::Buttons, "Text that opens something.", include_str!("link.rs"))
+    Entry::new("Link", Group::Buttons, "A control that navigates to a URL.", include_str!("link.rs"))
         .example(Example::card("Links", 320.0, links, |_| ()))
+        .also(&["hyperlink"])
         .guide("Keyboard, clipboard and links")
         .docs("ui/struct.Ui.html#method.link")
         .function(crate_source!("button"), "link")

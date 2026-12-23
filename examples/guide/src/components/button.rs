@@ -3,11 +3,11 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Button", Group::Buttons, "Runs an action when it is clicked.", include_str!("button.rs"))
-        .example(Example::over("Kinds", kinds, |_| ()))
+    Entry::new("Button", Group::Buttons, "A control that initiates an action.", include_str!("button.rs"))
+        .example(Example::over("Styles", kinds, |_| ()))
         .example(Example::over("Sizes", sizes, |_| ()))
         .example(Example::over("Icons", icons, |_| false))
-        .example(Example::over("Tints", tints, |_| ()))
+        .example(Example::over("Tint", tints, |_| ()))
         .tile_width(360.0)
         .guide("Widgets")
         .docs("widgets/button/struct.Button.html")
@@ -28,7 +28,7 @@ pub fn entry() -> Entry {
                 ("min_width", "0.0"),
                 ("width", "fits the label"),
                 ("selected", "false"),
-                ("id", "from its place"),
+                ("id", "automatic"),
             ],
         )
         .function(crate_source!("button"), "button")

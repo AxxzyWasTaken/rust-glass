@@ -140,7 +140,7 @@ fn main() -> Result<(), String> {
 
 ## Guide app
 
-The guide app has a tile for every component, drawn live. Click one to use it at full size in light and dark, with desktop and touch behavior, next to the code that draws it and a table of its options.
+The guide app has a tile for every component, drawn live. Click one to use it at full size in light and dark, with desktop and touch behavior, above the code that draws it, which you can select and copy, and a table of its modifiers.
 
 Glass Studio, in the same app, edits every number of the glass materials and the theme live on real controls. It exports the result as a Rust file to drop into a project, and loads such a file back.
 

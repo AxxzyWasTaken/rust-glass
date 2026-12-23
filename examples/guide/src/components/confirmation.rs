@@ -4,15 +4,16 @@ use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
     Entry::new(
-        "Confirmation",
+        "Confirmation dialog",
         Group::Presentations,
-        "Asks before an action, next to the button that started it.",
+        "A set of choices that appears next to the control that asks for them.",
         include_str!("confirmation.rs"),
     )
     .example(Example::window("From a toolbar", from_toolbar, |_| ()))
     .tile(Example::window("Open", open, |_| ()))
     .tile_width(400.0)
-    .height(300.0)
+    .height(240.0)
+    .also(&["action sheet"])
     .guide("Menus, dialogs and windows")
     .docs("widgets/dialog/fn.confirmation.html")
     .function(crate_source!("dialog"), "confirmation")

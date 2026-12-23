@@ -6,13 +6,14 @@ pub fn entry() -> Entry {
     Entry::new(
         "Navigation bar",
         Group::Bars,
-        "The title of a screen, the way back and its actions.",
+        "A bar at the top of a screen with a title, a back button and actions.",
         include_str!("navigation_bar.rs"),
     )
     .example(Example::window("Large title", large_title, |_| ()).on_page())
     .example(Example::window("Grouped items", grouped, |_| ()))
     .tile_width(390.0)
-    .height(320.0)
+    .height(250.0)
+    .also(&["app bar"])
     .guide("Bars")
     .docs("widgets/bars/struct.NavigationBar.html")
     .options(
@@ -23,11 +24,11 @@ pub fn entry() -> Entry {
             ("title", "none"),
             ("subtitle", "none"),
             ("trailing", "none"),
-            ("group", "each on its own"),
+            ("group", "ungrouped"),
             ("large_title", "none"),
             ("scrolled", "false"),
             ("top_inset", "16.0"),
-            ("edge_color", "the page color of the theme"),
+            ("edge_color", "theme page color"),
             ("screen_corner", "0.0"),
         ],
     )

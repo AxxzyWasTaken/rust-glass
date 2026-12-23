@@ -6,7 +6,7 @@ pub fn entry() -> Entry {
     Entry::new(
         "Wheel picker",
         Group::Menus,
-        "Picks from lists that turn like wheels, one or more side by side.",
+        "A control for selecting values from one or more scrolling wheels.",
         include_str!("wheel_picker.rs"),
     )
     .example(Example::card("Timer", 320.0, timer, |_| Timer { minutes: 5, seconds: 30 }))
@@ -14,7 +14,7 @@ pub fn entry() -> Entry {
     .height(300.0)
     .guide("Widgets")
     .docs("widgets/wheel_picker/struct.WheelPicker.html")
-    .options(crate_source!("wheel_picker"), "WheelPicker", &[("column", "no columns")])
+    .options(crate_source!("wheel_picker"), "WheelPicker", &[("column", "none")])
     .options(crate_source!("wheel_picker"), "WheelColumn", &[("wraps", "off"), ("label", "none")])
 }
 

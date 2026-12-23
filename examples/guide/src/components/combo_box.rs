@@ -6,11 +6,11 @@ pub fn entry() -> Entry {
     Entry::new(
         "Combo box",
         Group::Menus,
-        "Picks one option from a longer list.",
+        "A control for selecting one option from a list that opens in a menu.",
         include_str!("combo_box.rs"),
     )
     .example(Example::over("Language", language, |_| 1))
-    .height(340.0)
+    .also(&["pop-up button", "select", "dropdown"])
     .guide("Widgets")
     .docs("widgets/menu/struct.ComboBox.html")
     .options(crate_source!("menu"), "ComboBox", &[("width", "180.0")])

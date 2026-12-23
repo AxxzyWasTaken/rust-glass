@@ -78,17 +78,16 @@ pub fn all() -> Vec<Entry> {
         checkbox::entry(),
         radio::entry(),
         segmented::entry(),
-        page_dots::entry(),
         slider::entry(),
         stepper::entry(),
         drag_value::entry(),
-        color_picker::entry(),
         text::entry(),
         text_field::entry(),
         search_field::entry(),
         menu_button::entry(),
         combo_box::entry(),
         context_menu::entry(),
+        color_picker::entry(),
         date_picker::entry(),
         time_picker::entry(),
         date_time_row::entry(),
@@ -96,9 +95,10 @@ pub fn all() -> Vec<Entry> {
         navigation_bar::entry(),
         toolbar::entry(),
         tab_bar::entry(),
+        page_dots::entry(),
+        navigation_list::entry(),
         section::entry(),
         settings_row::entry(),
-        navigation_list::entry(),
         table::entry(),
         disclosure::entry(),
         swipe_actions::entry(),
@@ -262,6 +262,9 @@ mod tests {
         assert_eq!(find("tab bar"), ["Tab bar"]);
         assert!(find("PICKER").contains(&"Color picker"));
         assert!(find("lists").contains(&"Table"));
+        // Other frameworks and the crate call some of them by another name.
+        assert_eq!(find("switch"), ["Toggle"]);
+        assert_eq!(find("PageDots"), ["Page control"]);
         assert_eq!(find("  ").len(), all().len());
         assert!(find("no such thing").is_empty());
     }

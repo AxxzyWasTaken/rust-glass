@@ -3,13 +3,19 @@ use rust_glass::prelude::*;
 use super::{Entry, Example, Group, crate_source};
 
 pub fn entry() -> Entry {
-    Entry::new("Card", Group::Layout, "A backing for content over a picture.", include_str!("card.rs"))
-        .example(Example::over("Card", card, |_| ()))
-        .example(Example::over("Glass panel", glass_panel, |_| ()))
-        .guide("Layout")
-        .docs("ui/struct.Ui.html#method.card")
-        .function(crate_source!("../ui"), "card")
-        .function(crate_source!("../ui"), "glass_panel")
+    Entry::new(
+        "Card",
+        Group::Layout,
+        "A container that sets its content apart from the background.",
+        include_str!("card.rs"),
+    )
+    .example(Example::over("Card", card, |_| ()))
+    .example(Example::over("Glass panel", glass_panel, |_| ()))
+    .also(&["group box"])
+    .guide("Layout")
+    .docs("ui/struct.Ui.html#method.card")
+    .function(crate_source!("../ui"), "card")
+    .function(crate_source!("../ui"), "glass_panel")
 }
 
 fn card(ui: &mut Ui, _: &mut ()) {
