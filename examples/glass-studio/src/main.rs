@@ -1,9 +1,9 @@
-//! The guide of rust-glass: every component drawn live, with the code that
-//! draws it, and Glass Studio to design a material.
+//! Glass Studio, the companion app of rust-glass: every component drawn live
+//! with the code that draws it, and a studio to design materials and a theme.
 //!
 //! ```text
-//! cargo run --release -p guide
-//! cargo run --release -p guide -- --capture captures/guide
+//! cargo run --release -p glass-studio
+//! cargo run --release -p glass-studio -- --capture captures/glass-studio
 //! ```
 //!
 //! `--capture DIR` renders the table, every component in light and dark, and
@@ -53,7 +53,7 @@ pub enum Place {
     Look,
 }
 
-pub struct Guide {
+pub struct GlassStudio {
     pub entries: Vec<Entry>,
     pub place: Place,
     /// The component that is open, over the table.
@@ -70,7 +70,7 @@ pub struct Guide {
     returning: Option<(usize, Id)>,
 }
 
-impl Guide {
+impl GlassStudio {
     fn new() -> Self {
         Self {
             entries: components::all(),
@@ -147,7 +147,7 @@ impl Guide {
             Place::Studio => items.len() - 1,
         };
         Panel::new("sidebar", rect).corner(26.0).padding(12.0).show(ctx, |ui| {
-            ui.padded(vec2(8.0, 4.0), |ui| ui.subheading("rust-glass guide"));
+            ui.padded(vec2(8.0, 4.0), |ui| ui.subheading("rust-glass"));
             ui.bottom(|ui| {
                 ui.spacing = 6.0;
                 ui.separator();
@@ -178,7 +178,7 @@ impl Guide {
         };
         let before = tab;
         let center = vec2(screen.center().x, screen.max.y - 46.0);
-        let id = Id::new("guide tabs");
+        let id = Id::new("page tabs");
         TabBar::new(&mut tab, &TABS).max_width(screen.width() - 24.0).show(ctx, id, center);
         if tab != before {
             self.go_to([Place::Components(None), Place::Studio, Place::Look][tab]);
@@ -211,7 +211,7 @@ impl Guide {
     }
 }
 
-impl App for Guide {
+impl App for GlassStudio {
     fn setup(&mut self, ctx: &mut Context) {
         self.load(ctx);
     }
@@ -280,10 +280,10 @@ fn main() {
     } else if let Some(file) = flag("--bench") {
         example_support::bench::run(&file, capture::interactions)
     } else if let Some(dir) = flag("--sizes") {
-        rig::sizes::<Guide>(&dir, &[(380, 620), (720, 620), (1000, 640)])
+        rig::sizes::<GlassStudio>(&dir, &[(380, 620), (720, 620), (1000, 640)])
     } else if let Some(dir) = flag("--exact") {
         studio::STILL_STATS.store(true, std::sync::atomic::Ordering::Relaxed);
-        rig::exact::<Guide>(&dir)
+        rig::exact::<GlassStudio>(&dir)
     } else if let Some(dir) = flag("--capture") {
         capture::pages(&dir)
     } else if let Some(dir) = flag("--preview") {
@@ -291,12 +291,12 @@ fn main() {
     } else {
         run(
             Options {
-                title: "rust-glass guide".into(),
+                title: "Glass Studio".into(),
                 size: (1180.0, 800.0),
                 min_size: Some((380.0, 620.0)),
                 ..Default::default()
             },
-            Guide::new(),
+            GlassStudio::new(),
         )
     });
 }

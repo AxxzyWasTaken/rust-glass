@@ -44,7 +44,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev mesa-vulkan-drivers
       - run: cargo test --workspace --locked
       - run: cargo run --release --locked -p showcase -- --capture captures
-      - run: cargo run --release --locked -p guide -- --capture captures/guide
+      - run: cargo run --release --locked -p glass-studio -- --capture captures/glass-studio
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: captures-${{ runner.os }}
@@ -64,7 +64,7 @@ jobs:
           git worktree add --detach ../base "$BEFORE"
           mkdir -p bench
           failed=0
-          for app in showcase guide; do
+          for app in showcase glass-studio; do
             if ! grep -qs -- '--bench' ../base/examples/$app/src/main.rs; then
               echo "::notice::The commit before this push has no frame budget of the $app to compare with."
               continue

@@ -2,7 +2,7 @@
 
 How to build an app with rust-glass. Every Rust block on this page is compiled by `cargo test`.
 
-To see each component live next to its code and its options, run the guide app from a clone of the [repository](https://github.com/MasterKPG/rust-glass): `cargo run --release -p guide`.
+To see each component live next to its code and its options, run Glass Studio from a clone of the [repository](https://github.com/MasterKPG/rust-glass): `cargo run --release -p glass-studio`.
 
 - [Set up a project](#set-up-a-project)
 - [The app loop](#the-app-loop)
@@ -821,7 +821,7 @@ Text uses the interface font of the platform. `ctx.text.add_font(bytes)` registe
 
 A `Material` holds every parameter of the glass. Presets: `REGULAR` for controls and bars, `CLEAR` for controls over photos and video, `THICK` for menus and panels, `LENS` for lifted thumbs, `BLOB` for the tab bar selection.
 
-Start from a preset and change what you need. Glass Studio in the guide app edits every number live and exports the result as Rust.
+Start from a preset and change what you need. The studio page of Glass Studio edits every number live and exports the result as Rust.
 
 ```rust
 use rust_glass::prelude::*;

@@ -11,7 +11,7 @@
 [![License][license-badge]][license-url]
 [![Tests][tests-badge]][tests-url]
 
-**[Guide][guide] · [API docs][docs-url] · [Roadmap][roadmap] · [Changelog][changelog]**
+**[Glass Studio](#glass-studio) · [Guide][guide] · [API docs][docs-url] · [Roadmap][roadmap] · [Changelog][changelog]**
 
 </div>
 
@@ -31,8 +31,6 @@ rust-glass is a UI framework that draws controls in the style of Apple's Liquid 
 
 **The project is early. Expect breaking changes between minor versions.**
 
-![Material lab with a clear lens over ribbons](https://raw.githubusercontent.com/MasterKPG/rust-glass/main/preview/lab-clear.jpg)
-
 The tab bar selection lifts into a clear blob while you drag it:
 
 ![Dragging the tab bar selection](https://raw.githubusercontent.com/MasterKPG/rust-glass/main/preview/tabs.gif)
@@ -50,6 +48,30 @@ The + button splits into drops that pull apart and fuse again:
 ![The + button splitting into drops](https://raw.githubusercontent.com/MasterKPG/rust-glass/main/preview/split.gif)
 
 More pictures are in the [preview folder](https://github.com/MasterKPG/rust-glass/tree/main/preview).
+
+## Glass Studio
+
+Glass Studio is the companion app of rust-glass. Try every component live, copy the code that draws it, and design your own glass.
+
+```bash
+git clone https://github.com/MasterKPG/rust-glass
+cd rust-glass
+cargo run --release -p glass-studio
+```
+
+It needs Rust 1.92 or newer.
+
+**Browse the components.** Every one has a tile that is drawn live, sorted into groups, with a search field above them.
+
+![The components of rust-glass as live tiles in Glass Studio](https://raw.githubusercontent.com/MasterKPG/rust-glass/main/preview/glass-studio.jpg)
+
+**Copy the code.** A tile opens on the component at full size, ready to use in light and dark, with desktop and touch behavior. Below it are the code that draws it, to select or copy, and a list of its modifiers.
+
+![A button in Glass Studio above the code that draws it](https://raw.githubusercontent.com/MasterKPG/rust-glass/main/preview/glass-studio-code.jpg)
+
+**Design the glass.** The studio page has a slider for every number of the glass materials and the settings of the theme, and shows each change on real controls. It exports the result as a Rust file for your project, and loads such a file back.
+
+![The studio page with a clear lens and the sliders of its material](https://raw.githubusercontent.com/MasterKPG/rust-glass/main/preview/lab-clear.jpg)
 
 ## Features
 
@@ -92,7 +114,7 @@ Measured with `--bench` on an Intel UHD integrated GPU (i5-1345U, Vulkan) at 177
 - [Theme](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#theme), [materials](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#materials) and [how the glass is drawn](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#how-the-glass-is-drawn)
 - [Your own widgets](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#custom-painting-and-your-own-widgets) and [animation](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#animation-and-repainting)
 - [Testing without a window](https://github.com/MasterKPG/rust-glass/blob/main/crates/rust-glass/GUIDE.md#testing-without-a-window)
-- The [guide app](#guide-app), with every component next to its code
+- [Glass Studio](#glass-studio), with every component next to its code
 - The [API reference](https://docs.rs/rust-glass) on docs.rs
 
 ## Install
@@ -137,20 +159,6 @@ fn main() -> Result<(), String> {
     run(Options::default(), Hello { volume: 0.3, wifi: true })
 }
 ```
-
-## Guide app
-
-The guide app has a tile for every component, drawn live. Click one to use it at full size in light and dark, with desktop and touch behavior, above the code that draws it, which you can select and copy, and a table of its modifiers.
-
-Glass Studio, in the same app, edits every number of the glass materials and the theme live on real controls. It exports the result as a Rust file to drop into a project, and loads such a file back.
-
-```bash
-git clone https://github.com/MasterKPG/rust-glass
-cd rust-glass
-cargo run --release -p guide
-```
-
-The guide app needs Rust 1.92 or newer.
 
 ## Showcase
 

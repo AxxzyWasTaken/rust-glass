@@ -106,11 +106,11 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [x] A test that compiles an exported file
 - [x] Four photo wallpapers from Unsplash in the example apps, in the style of the iOS 27 and macOS 27 abstract wallpapers
 
-### Guide app
-`examples/guide`, an app of its own: a table of every component, drawn live, with its name below. A click opens the component with the code that draws it. Glass Studio is part of it, and the showcase only shows the components at work.
+### Glass Studio: the component guide
+`examples/glass-studio`, an app of its own: a table of every component, drawn live, with its name below. A click opens the component with the code that draws it. The studio page is part of it, and the showcase only shows the components at work.
 
 #### 1. One file per example
-- [x] `examples/guide/src/components/`: one small file per component. The app runs the file and shows its text through `include_str!`, so the code on screen is the code that runs
+- [x] `examples/glass-studio/src/components/`: one small file per component. The app runs the file and shows its text through `include_str!`, so the code on screen is the code that runs
 - [x] An entry per component: name, group, one line on what it is for, the examples, and links to its section of the guide and to docs.rs
 - [x] A test that every widget in the prelude has an entry, so new components cannot be left out
 
@@ -133,7 +133,7 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 - [x] A capture of every component view in light and dark
 - [x] A section in the README and a line in the guide that point to the app
 - [x] A preview as high as its component, code that can be selected and copied in part, and the standard terms of UI frameworks
-- [ ] Pictures of the guide app in the README
+- [x] Pictures of Glass Studio in the README
 
 ### Motion
 - [ ] Check on the Windows desktop whether edges still look pixelated during morphs now that `Quality::Auto` ignores the clock up after idle; run with `RUST_GLASS_TRACE` to see the quality step of each frame

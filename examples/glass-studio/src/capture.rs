@@ -1,4 +1,4 @@
-//! Renders the guide without a window: the table, every component in light
+//! Renders the app without a window: the table, every component in light
 //! and dark, and the studio.
 
 use example_support::bench::{Sheet, click, interaction};
@@ -8,9 +8,9 @@ use rust_glass::input::{Event, Key};
 use rust_glass::prelude::*;
 
 use crate::catalog::Group;
-use crate::{Guide, Place};
+use crate::{GlassStudio, Place};
 
-type Rig = rig::Rig<Guide>;
+type Rig = rig::Rig<GlassStudio>;
 
 /// A page to render.
 #[derive(Clone, Copy)]
@@ -20,13 +20,13 @@ pub enum Page {
     Component(&'static str),
 }
 
-impl Guide {
+impl GlassStudio {
     fn find(&self, name: &str) -> usize {
         self.entries.iter().position(|e| e.name == name).expect("a component of that name")
     }
 }
 
-impl Pages for Guide {
+impl Pages for GlassStudio {
     type Page = Page;
     fn create() -> Self {
         Self::new()
@@ -150,9 +150,9 @@ pub fn pages(dir: &str) -> Result<(), String> {
         for (light, wallpaper) in [("light", PETALS), ("dark", RIBBONS)] {
             rig.open(Page::Component(name), wallpaper);
             for example in 0..examples {
-                let guide = &mut rig.app;
-                let open = guide.open.as_mut().expect("the component is open");
-                open.show_example(example, &guide.entries[entry], &guide.assets);
+                let app = &mut rig.app;
+                let open = app.open.as_mut().expect("the component is open");
+                open.show_example(example, &app.entries[entry], &app.assets);
                 rig.settle(1.5);
                 let file = name.to_lowercase().replace(' ', "_");
                 rig.save(&format!("{dir}/component_{entry:02}_{file}_{}_{light}.png", example + 1))?;
@@ -186,12 +186,12 @@ pub fn preview(dir: &str) -> Result<(), String> {
         rig.host.ctx.theme = theme.clone();
     }
     rig.open(Page::Place(Place::Components(None)), RIBBONS);
-    rig.save(&format!("{dir}/guide.png"))?;
+    rig.save(&format!("{dir}/glass-studio.png"))?;
     rig.open(Page::Component("Button"), RIBBONS);
-    rig.save(&format!("{dir}/guide-component.png"))
+    rig.save(&format!("{dir}/glass-studio-code.png"))
 }
 
-/// The interactions of the guide in the frame budget.
+/// The interactions of the app in the frame budget.
 pub fn interactions(sheet: &mut Sheet, rig: &mut Rig) {
     let table = Page::Place(Place::Components(None));
     rig.open(table, RIBBONS);

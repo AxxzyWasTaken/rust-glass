@@ -1,5 +1,5 @@
-//! The components of the guide, one file each: what it is, the examples that
-//! show it, and where to read more. The guide runs the examples and shows
+//! The components of the app, one file each: what it is, the examples that
+//! show it, and where to read more. The app runs the examples and shows
 //! their code from the same file.
 
 mod alert;
@@ -161,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn every_widget_of_the_prelude_is_in_the_guide() {
+    fn every_widget_of_the_prelude_has_an_entry() {
         let entries = all();
         let mut words = HashSet::new();
         for e in &entries {

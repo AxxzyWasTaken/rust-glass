@@ -1,5 +1,5 @@
 [package]
-name = "guide"
+name = "glass-studio"
 version.workspace = true
 edition.workspace = true
 # rfd needs it.
@@ -13,7 +13,7 @@ example-support = { path = "../support" }
 # The dialogs of the system for saving and opening a file.
 rfd = "0.18"
 pollster = "0.4"
-# Read the Rust files that Glass Studio loads, and the code the guide shows.
+# Read the Rust files that Glass Studio loads, and the code the app shows.
 syn = { version = "2", default-features = false, features = ["full", "parsing", "printing"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quote = { version = "1", default-features = false }

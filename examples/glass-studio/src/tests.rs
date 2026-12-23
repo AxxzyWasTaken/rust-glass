@@ -1,22 +1,22 @@
-//! Drives the guide with scripted input. No GPU needed.
+//! Drives the app with scripted input. No GPU needed.
 
 use rust_glass::context::HostCommand;
 use rust_glass::input::{Event, Key, Modifiers};
 use rust_glass::prelude::*;
 
-use crate::{Guide, Place};
+use crate::{GlassStudio, Place};
 
 struct Rig {
     ctx: Context,
-    guide: Guide,
+    app: GlassStudio,
     size: Vec2,
     time: f64,
 }
 
 impl Rig {
     fn new(size: Vec2) -> Self {
-        let mut rig = Self { ctx: Context::new(), guide: Guide::new(), size, time: 0.0 };
-        rig.guide.setup(&mut rig.ctx);
+        let mut rig = Self { ctx: Context::new(), app: GlassStudio::new(), size, time: 0.0 };
+        rig.app.setup(&mut rig.ctx);
         rig.idle(4);
         rig
     }
@@ -26,7 +26,7 @@ impl Rig {
         let mut events = events;
         for _ in 0..4 {
             self.ctx.begin_frame(self.size, 1.0, self.time, events);
-            self.guide.update(&mut self.ctx, &FrameInfo::default());
+            self.app.update(&mut self.ctx, &FrameInfo::default());
             self.ctx.end_frame();
             events = &[];
             if !self.ctx.wants_relayout() {
@@ -54,11 +54,11 @@ impl Rig {
     }
 
     fn mark(&self, name: &str) -> Rect {
-        self.guide.marks.rect(name)
+        self.app.marks.rect(name)
     }
 
     fn opened(&self) -> Option<&'static str> {
-        self.guide.open.as_ref().map(|o| self.guide.entries[o.entry].name)
+        self.app.open.as_ref().map(|o| self.app.entries[o.entry].name)
     }
 }
 
@@ -74,7 +74,7 @@ fn a_tile_opens_its_component_and_back_returns_to_the_same_place() {
         rig.frame(&[Event::Scroll(vec2(0.0, -500.0))]);
         rig.idle(60);
         let inside = |r: Rect| r.min.y > 60.0 && r.max.y < size.y - 100.0;
-        let name = rig.guide.entries.iter().map(|e| e.name).find(|n| inside(rig.mark(n))).unwrap();
+        let name = rig.app.entries.iter().map(|e| e.name).find(|n| inside(rig.mark(n))).unwrap();
         let before = rig.mark(name);
         rig.click(before.center());
         assert_eq!(rig.opened(), Some(name));
@@ -101,19 +101,19 @@ fn the_keyboard_reaches_every_tile() {
     rig.frame(&[Event::Modifiers(Modifiers::default())]);
     // From the search field to the first tile, then through all of them.
     rig.key(Key::Tab);
-    let count = rig.guide.entries.len();
+    let count = rig.app.entries.len();
     for _ in 1..count {
         rig.key(Key::Right);
     }
     rig.idle(30);
     rig.key(Key::Enter);
-    assert_eq!(rig.opened(), Some(rig.guide.entries[count - 1].name));
+    assert_eq!(rig.opened(), Some(rig.app.entries[count - 1].name));
     rig.idle(30);
     rig.key(Key::Escape);
     rig.idle(30);
 
     // Up and down keep the column.
-    rig.guide.go_to(Place::Components(None));
+    rig.app.go_to(Place::Components(None));
     rig.frame(&[Event::Modifiers(find), Event::Key(Key::Char('f'))]);
     rig.frame(&[Event::Modifiers(Modifiers::default())]);
     rig.key(Key::Tab);
@@ -123,7 +123,7 @@ fn the_keyboard_reaches_every_tile() {
     let below = rig.opened().unwrap();
     rig.key(Key::Escape);
     rig.idle(30);
-    let (first, second) = (rig.mark(rig.guide.entries[1].name), rig.mark(below));
+    let (first, second) = (rig.mark(rig.app.entries[1].name), rig.mark(below));
     assert!((first.min.x - second.min.x).abs() < 1.0 && second.min.y > first.max.y, "{below}");
 }
 
@@ -140,22 +140,22 @@ fn a_search_narrows_the_table() {
 #[test]
 fn the_neighbors_go_around() {
     let mut rig = Rig::new(WIDE);
-    rig.guide.open(0, None);
+    rig.app.open(0, None);
     rig.idle(20);
     let buttons = rig.mark("neighbors");
     rig.click(buttons.min + vec2(20.0, 18.0));
-    assert_eq!(rig.opened(), Some(rig.guide.entries.last().unwrap().name));
+    assert_eq!(rig.opened(), Some(rig.app.entries.last().unwrap().name));
     rig.idle(20);
     let buttons = rig.mark("neighbors");
     rig.click(vec2(buttons.max.x - 20.0, buttons.center().y));
-    assert_eq!(rig.opened(), Some(rig.guide.entries[0].name));
+    assert_eq!(rig.opened(), Some(rig.app.entries[0].name));
 }
 
 #[test]
 fn escape_leaves_a_text_field_before_the_page() {
     let mut rig = Rig::new(WIDE);
-    let entry = rig.guide.entries.iter().position(|e| e.name == "Search field").unwrap();
-    rig.guide.open(entry, None);
+    let entry = rig.app.entries.iter().position(|e| e.name == "Search field").unwrap();
+    rig.app.open(entry, None);
     rig.idle(30);
     let stage = rig.mark("stage");
     rig.click(vec2(stage.center().x, stage.min.y + 58.0));
@@ -173,8 +173,8 @@ fn the_stage_is_as_high_as_its_component_needs() {
     for size in [WIDE, PHONE] {
         let mut rig = Rig::new(size);
         let mut height = |name: &str| {
-            let entry = rig.guide.entries.iter().position(|e| e.name == name).unwrap();
-            rig.guide.open(entry, None);
+            let entry = rig.app.entries.iter().position(|e| e.name == name).unwrap();
+            rig.app.open(entry, None);
             rig.idle(30);
             rig.mark("stage").height()
         };
@@ -183,8 +183,8 @@ fn the_stage_is_as_high_as_its_component_needs() {
     }
     // Another example moves the page to its height without a jump.
     let mut rig = Rig::new(WIDE);
-    let entry = rig.guide.entries.iter().position(|e| e.name == "Text").unwrap();
-    rig.guide.open(entry, None);
+    let entry = rig.app.entries.iter().position(|e| e.name == "Text").unwrap();
+    rig.app.open(entry, None);
     rig.idle(30);
     let first = rig.mark("stage").height();
     let examples = rig.mark("examples");
@@ -204,11 +204,11 @@ fn the_stage_is_as_high_as_its_component_needs() {
 fn the_row_of_the_title_ends_in_the_page() {
     for width in [380.0, 720.0, 900.0, 1000.0, 1100.0, 1180.0, 1500.0] {
         let mut rig = Rig::new(vec2(width, 800.0));
-        for entry in 0..rig.guide.entries.len() {
-            rig.guide.open(entry, None);
+        for entry in 0..rig.app.entries.len() {
+            rig.app.open(entry, None);
             rig.idle(4);
             let (row, stage) = (rig.mark("neighbors"), rig.mark("stage"));
-            let name = rig.guide.entries[entry].name;
+            let name = rig.app.entries[entry].name;
             assert!(row.max.x <= stage.max.x + 0.5, "{name} at {width}: {row:?} past {stage:?}");
         }
     }
@@ -217,8 +217,8 @@ fn the_row_of_the_title_ends_in_the_page() {
 /// The component `name` with the code at `x`, `y` in letters and lines.
 fn code(name: &str, size: Vec2) -> (Rig, impl Fn(&Rig, f32, f32) -> Vec2) {
     let mut rig = Rig::new(size);
-    let entry = rig.guide.entries.iter().position(|e| e.name == name).unwrap();
-    rig.guide.open(entry, None);
+    let entry = rig.app.entries.iter().position(|e| e.name == name).unwrap();
+    rig.app.open(entry, None);
     rig.idle(40);
     let style = TextStyle::new(13.0).mono();
     let advance = rig.ctx.text.layout("0000000000", &style).size.x / 10.0;
@@ -253,7 +253,7 @@ impl Rig {
 #[test]
 fn part_of_the_code_can_be_copied() {
     let (mut rig, at) = code("Slider", WIDE);
-    let text = rig.guide.open.as_ref().unwrap().code().to_string();
+    let text = rig.app.open.as_ref().unwrap().code().to_string();
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines[0], "use rust_glass::prelude::*;");
     assert_eq!(rig.copied(), None);
@@ -281,7 +281,7 @@ fn part_of_the_code_can_be_copied() {
 #[test]
 fn a_drag_past_the_edge_scrolls_the_page() {
     let (mut rig, at) = code("Menu button", vec2(1180.0, 660.0));
-    let lines = rig.guide.open.as_ref().unwrap().code().lines().count() as f32;
+    let lines = rig.app.open.as_ref().unwrap().code().lines().count() as f32;
     let before = rig.mark("code").min.y;
     let from = at(&rig, 0.0, 0.5);
     rig.drag(from, vec2(from.x + 300.0, 700.0), 90);
@@ -325,13 +325,13 @@ fn a_finger_scrolls_the_code_and_selects_with_two_taps() {
 #[test]
 fn every_example_takes_any_click() {
     let mut rig = Rig::new(WIDE);
-    for entry in 0..rig.guide.entries.len() {
-        for example in 0..rig.guide.entries[entry].examples.len() {
+    for entry in 0..rig.app.entries.len() {
+        for example in 0..rig.app.entries[entry].examples.len() {
             for mode in 0..3 {
-                rig.guide.open(entry, None);
-                let guide = &mut rig.guide;
-                let open = guide.open.as_mut().unwrap();
-                open.show_example(example, &guide.entries[entry], &guide.assets);
+                rig.app.open(entry, None);
+                let app = &mut rig.app;
+                let open = app.open.as_mut().unwrap();
+                open.show_example(example, &app.entries[entry], &app.assets);
                 open.dark = Some(mode == 1);
                 open.touch = Some(mode == 1);
                 open.enabled = mode != 2;
@@ -346,8 +346,8 @@ fn every_example_takes_any_click() {
                     rig.click(at);
                     rig.frame(&[Event::Text("a".into())]);
                 }
-                assert_eq!(rig.opened(), Some(rig.guide.entries[entry].name));
-                assert_eq!(rig.guide.open.as_ref().unwrap().example, example);
+                assert_eq!(rig.opened(), Some(rig.app.entries[entry].name));
+                assert_eq!(rig.app.open.as_ref().unwrap().example, example);
             }
         }
     }
@@ -356,9 +356,9 @@ fn every_example_takes_any_click() {
 #[test]
 fn a_lost_gpu_keeps_the_open_component() {
     let mut rig = Rig::new(WIDE);
-    rig.guide.open(3, None);
+    rig.app.open(3, None);
     rig.idle(5);
-    rig.guide.images_lost(&mut rig.ctx);
+    rig.app.images_lost(&mut rig.ctx);
     rig.idle(5);
-    assert_eq!(rig.guide.open.as_ref().unwrap().entry, 3);
+    assert_eq!(rig.app.open.as_ref().unwrap().entry, 3);
 }

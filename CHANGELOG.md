@@ -5,10 +5,10 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
-- The guide app, `cargo run --release -p guide`: a tile for every component, drawn live, that opens on the component at full size with the code that draws it, a table of its options and switches for light and dark, desktop and touch, and enabled and disabled.
-- Guide app: the preview is as high as its component needs, which leaves more room for the code and the modifiers below it.
-- Guide app: code can be selected by letter, word and line with the mouse, with two taps of a finger and with Shift and the arrow keys, and copied with Ctrl+C or a context menu.
-- Guide app: groups, component names, descriptions and headings use the terms of SwiftUI and the Human Interface Guidelines, and the search also finds a component by its other names, such as switch or dropdown.
+- Glass Studio, the companion app, `cargo run --release -p glass-studio`: a tile for every component, drawn live, that opens on the component at full size with the code that draws it, a table of its options and switches for light and dark, desktop and touch, and enabled and disabled.
+- Glass Studio: the preview is as high as its component needs, which leaves more room for the code and the modifiers below it.
+- Glass Studio: code can be selected by letter, word and line with the mouse, with two taps of a finger and with Shift and the arrow keys, and copied with Ctrl+C or a context menu.
+- Glass Studio: groups, component names, descriptions and headings use the terms of SwiftUI and the Human Interface Guidelines, and the search also finds a component by its other names, such as switch or dropdown.
 - Glass Studio asks where to save an export and which file to load, with the file dialogs of the system. It accepts only `.rs` files with valid Rust and a theme in them, and says what is wrong with any other.
 - `Thumbnail` draws a whole window in miniature inside another layout, such as a page in an overview.
 - `Context::move_focus_to` moves the keyboard focus to a widget and scrolls it into view.
@@ -103,13 +103,14 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- The README features Glass Studio, with pictures of its components, their code and the studio page.
 - One motion system for every control: switches, sliders and the hue bar share their thumb springs, and alerts, windows and toasts share the springs they open and close with.
 - Button groups, steppers and bar groups light and swell as one piece of glass under a press, and split buttons, checkboxes, radio buttons and color wells answer a press the way buttons do.
 - The hue bar of the color picker is a slider: its thumb lifts and stretches, gives at the ends, and takes the arrow keys and screen readers.
 - A short flick down closes a sheet, a flick up keeps it open, and a slow pull still closes it past a quarter of its height.
 - The buttons of a minimized tab bar swell and light up under a press, and take the keyboard focus and screen readers.
 - The press light of a tab bar fades as fast as that of other glass, as measured on iOS 27 Weather.
-- Glass Studio moved from the showcase to the guide app. The wallpapers, the headless renders and the frame budget of both apps are in `examples/support`.
+- The studio page for materials and themes moved from the showcase to Glass Studio. The wallpapers, the headless renders and the frame budget of both apps are in `examples/support`.
 - Light glass over white is as bright as on iOS 27 Phone, with the soft shade inside its edge and the faint shadow below it. `Material::inner_shadow` sets the shade, and a gentle `Material::range_slope` gives bright content the contrast.
 - The held tab selection has the inner shade and the drop shadow of iOS 27, and tab icons have the size and weight of the App Store.
 - A thrown wheel slows down like a scroll view of iOS and clicks onto its row. Let go between two rows, it is drawn to the nearest one at once.

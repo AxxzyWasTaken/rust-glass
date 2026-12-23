@@ -1,4 +1,4 @@
-//! Reads the code the guide shows out of the source it was built from: the
+//! Reads the code the app shows out of the source it was built from: the
 //! examples, and the methods of the crate with their documentation. What is
 //! on screen is what was compiled.
 

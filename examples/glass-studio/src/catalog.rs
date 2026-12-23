@@ -1,4 +1,4 @@
-//! The entries of the guide: a component, the examples that show it, and
+//! The entries of the app: a component, the examples that show it, and
 //! where to read more.
 
 use std::any::type_name;
@@ -194,7 +194,7 @@ struct Options {
     defaults: &'static [(&'static str, &'static str)],
 }
 
-/// One component of the guide.
+/// One component of the app.
 pub struct Entry {
     pub name: &'static str,
     pub group: Group,
