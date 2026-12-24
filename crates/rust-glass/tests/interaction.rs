@@ -247,6 +247,29 @@ fn typing_selecting_and_replacing() {
 }
 
 #[test]
+fn super_key_select_copy_cut_and_paste_in_text_field() {
+    let mut rig = Rig::new();
+    let mut s = String::new();
+    let mut copied = Vec::new();
+    {
+        let mut ui = |ctx: &mut Context| {
+            page(ctx, |ui| {
+                ui.add(TextEdit::new(&mut s).width(300.0));
+            })
+        };
+        rig.idle(2, &mut ui);
+        rig.click(vec2(120.0, 66.0), &mut ui);
+        rig.frame(&[Event::Text("Wayland clip".into())], &mut ui);
+        let sup = Modifiers { super_key: true, ..Default::default() };
+        rig.frame(&[Event::Modifiers(sup), Event::Key(Key::Char('a')), Event::Key(Key::Char('x'))], &mut ui);
+        copied.append(&mut rig.ctx.host_commands);
+        rig.frame(&[Event::Modifiers(Modifiers::default()), Event::Paste("Pasted text".into())], &mut ui);
+    }
+    assert_eq!(s, "Pasted text");
+    assert!(format!("{copied:?}").contains("Wayland clip"));
+}
+
+#[test]
 fn menu_opens_picks_and_closes() {
     let mut rig = Rig::new();
     let mut sel = 0;

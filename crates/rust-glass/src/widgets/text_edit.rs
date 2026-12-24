@@ -290,17 +290,17 @@ impl Widget for TextEdit<'_> {
                         ui.ctx.set_focus(None);
                         r.focused = false;
                     }
-                    Key::Char('a') if m.command => {
+                    Key::Char('a') if m.command || m.super_key => {
                         e.anchor = 0;
                         e.cursor = self.text.len();
                     }
-                    Key::Char('z') if m.command => {
+                    Key::Char('z') if m.command || m.super_key => {
                         hist.step(m.shift, self.text, &mut e);
                     }
-                    Key::Char('y') if m.command && !cfg!(target_os = "macos") => {
+                    Key::Char('y') if (m.command || m.super_key) && !cfg!(target_os = "macos") => {
                         hist.step(true, self.text, &mut e);
                     }
-                    Key::Char(c @ ('c' | 'x')) if m.command && !self.password => {
+                    Key::Char(c @ ('c' | 'x')) if (m.command || m.super_key) && !self.password => {
                         let (a, b) = e.range();
                         if a != b {
                             ui.ctx.host_commands.push(HostCommand::Copy(self.text[a..b].to_string()));

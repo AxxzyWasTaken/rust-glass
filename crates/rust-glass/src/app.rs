@@ -242,6 +242,7 @@ struct Host<A: App> {
     last: Instant,
     info: FrameInfo,
     clipboard: Option<arboard::Clipboard>,
+    modifiers: Modifiers,
     redraw: bool,
     was_animating: bool,
     error: Option<String>,
@@ -271,6 +272,7 @@ pub fn run(options: Options, app: impl App + 'static) -> Result<(), String> {
         last: Instant::now(),
         info: FrameInfo::default(),
         clipboard: None,
+        modifiers: Modifiers::default(),
         redraw: true,
         was_animating: false,
         error: None,
@@ -486,12 +488,7 @@ impl<A: App> Host<A> {
         for c in std::mem::take(&mut self.ctx.host_commands) {
             match c {
                 HostCommand::Copy(s) => {
-                    if self.clipboard.is_none() {
-                        self.clipboard = arboard::Clipboard::new().ok();
-                    }
-                    if let Some(cb) = &mut self.clipboard {
-                        let _ = cb.set_text(s);
-                    }
+                    write_host_clipboard(&mut self.clipboard, s);
                 }
                 HostCommand::OpenUrl(u) => open_url(&u),
                 HostCommand::Close => el.exit(),
@@ -645,28 +642,30 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             }
             WindowEvent::ModifiersChanged(m) => {
                 let s = m.state();
-                self.events.push(Event::Modifiers(Modifiers {
+                let mods = Modifiers {
                     shift: s.shift_key(),
                     ctrl: s.control_key(),
                     alt: s.alt_key(),
+                    super_key: s.super_key(),
                     command: if cfg!(target_os = "macos") { s.super_key() } else { s.control_key() },
-                }));
+                };
+                self.modifiers = mods;
+                self.events.push(Event::Modifiers(mods));
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                let m = self.ctx.input.modifiers;
+                let m = self.modifiers;
                 if let Some(k) = self.key(&event.logical_key) {
-                    if k == Key::Char('v') && m.command {
-                        if self.clipboard.is_none() {
-                            self.clipboard = arboard::Clipboard::new().ok();
-                        }
-                        if let Some(t) = self.clipboard.as_mut().and_then(|c| c.get_text().ok()) {
+                    if k == Key::Char('v') && (m.command || m.super_key) && !m.alt {
+                        if let Some(t) = read_host_clipboard(&mut self.clipboard) {
                             self.events.push(Event::Paste(t));
                         }
+                        self.events.push(Event::Key(k));
                     } else {
                         self.events.push(Event::Key(k));
                     }
                 }
                 if !m.command
+                    && !m.super_key
                     && let Some(t) = &event.text
                     && !t.chars().all(char::is_control)
                 {
@@ -740,6 +739,184 @@ fn fit_on_screen(window: &Window) {
     let x = at.x + (area.width.saturating_sub(w) / 2) as i32;
     let y = at.y + (area.height.saturating_sub(h + reserve / 2) / 3) as i32;
     window.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
+}
+
+fn write_host_clipboard(clipboard: &mut Option<arboard::Clipboard>, text: String) {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        // On Wayland, prefer a single serialized `wl-copy` worker when `wl-copy` is installed
+        // so copied text persists after app exit and rapid copies never race out of order.
+        if has_wayland_wl_copy() && enqueue_unix_clipboard_copy(text.clone()) {
+            return;
+        }
+    }
+    if clipboard.is_none() {
+        *clipboard = arboard::Clipboard::new().ok();
+    }
+    let copied = clipboard.as_mut().is_some_and(|cb| cb.set_text(&text).is_ok());
+    if !copied {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let _ = enqueue_unix_clipboard_copy(text);
+        }
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn has_wayland_wl_copy() -> bool {
+    use std::process::{Command, Stdio};
+    use std::sync::OnceLock;
+
+    if !std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    static PRESENT: OnceLock<bool> = OnceLock::new();
+    *PRESENT.get_or_init(|| {
+        Command::new("wl-copy")
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
+fn read_host_clipboard(clipboard: &mut Option<arboard::Clipboard>) -> Option<String> {
+    if clipboard.is_none() {
+        *clipboard = arboard::Clipboard::new().ok();
+    }
+    if let Some(text) = clipboard.as_mut().and_then(|cb| cb.get_text().ok()) {
+        return Some(text);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        read_unix_clipboard_fallback()
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        None
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn enqueue_unix_clipboard_copy(text: String) -> bool {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::sync::{OnceLock, mpsc};
+
+    let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+    let has_x11 = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty());
+    if !has_wayland && !has_x11 {
+        return false;
+    }
+
+    static TX: OnceLock<Option<mpsc::Sender<String>>> = OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<String>();
+        let spawn = std::thread::Builder::new().name("glass-clip-copy".into()).spawn(move || {
+            while let Ok(mut latest) = rx.recv() {
+                // Coalesce burst copies so the newest text always wins in order.
+                while let Ok(newer) = rx.try_recv() {
+                    latest = newer;
+                }
+                let wl = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+                let candidates: &[(&str, &[&str])] = if wl {
+                    &[
+                        ("wl-copy", &[]),
+                        ("xclip", &["-selection", "clipboard"]),
+                        ("xsel", &["--clipboard", "--input"]),
+                    ]
+                } else {
+                    &[
+                        ("xclip", &["-selection", "clipboard"]),
+                        ("xsel", &["--clipboard", "--input"]),
+                    ]
+                };
+                for (prog, args) in candidates {
+                    let Ok(mut child) = Command::new(prog)
+                        .args(*args)
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()
+                    else {
+                        continue;
+                    };
+                    if let Some(mut stdin) = child.stdin.take() {
+                        let _ = stdin.write_all(latest.as_bytes());
+                    }
+                    if child.wait().is_ok_and(|s| s.success()) {
+                        break;
+                    }
+                }
+            }
+        });
+        spawn.ok().map(|_| tx)
+    });
+    tx.as_ref().is_some_and(|sender| sender.send(text).is_ok())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn read_unix_clipboard_fallback() -> Option<String> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc;
+
+    const MAX_CLIPBOARD_BYTES: usize = 4 * 1024 * 1024;
+    const PASTE_TIMEOUT: Duration = Duration::from_millis(500);
+
+    let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+    let has_x11 = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty());
+    if !has_wayland && !has_x11 {
+        return None;
+    }
+    let candidates: &[(&str, &[&str])] = if has_wayland {
+        &[
+            ("wl-paste", &["--no-newline"]),
+            ("xclip", &["-o", "-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--output"]),
+        ]
+    } else {
+        &[("xclip", &["-o", "-selection", "clipboard"]), ("xsel", &["--clipboard", "--output"])]
+    };
+    for (prog, args) in candidates {
+        let Ok(mut child) = Command::new(prog)
+            .args(*args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            continue;
+        };
+        let Some(stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            continue;
+        };
+        let (tx, rx) = mpsc::channel();
+        let _ = std::thread::Builder::new().name("glass-clip-paste".into()).spawn(move || {
+            let mut buf = Vec::new();
+            let ok = stdout.take((MAX_CLIPBOARD_BYTES + 1) as u64).read_to_end(&mut buf).is_ok();
+            let _ = tx.send((ok, buf));
+        });
+        match rx.recv_timeout(PASTE_TIMEOUT) {
+            Ok((true, buf)) if buf.len() <= MAX_CLIPBOARD_BYTES => {
+                if child.wait().is_ok_and(|s| s.success())
+                    && !buf.is_empty()
+                    && let Ok(text) = String::from_utf8(buf)
+                {
+                    return Some(text);
+                }
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+    None
 }
 
 fn open_url(u: &str) {

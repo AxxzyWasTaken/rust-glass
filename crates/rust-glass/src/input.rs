@@ -38,6 +38,8 @@ pub struct Modifiers {
     pub ctrl: bool,
     /// Alt, or Option on macOS.
     pub alt: bool,
+    /// Super (Command on macOS, Super/Meta on Linux, Windows key on Windows).
+    pub super_key: bool,
     /// The key for shortcuts: Command on macOS, Control elsewhere.
     pub command: bool,
 }
