@@ -408,7 +408,8 @@ impl Painter<'_> {
     }
 
     /// Draws the part `uv` (0 to 1 on both axes) of an image into `rect`,
-    /// multiplied by `tint`.
+    /// multiplied by `tint`. Inverted UV axes (for example
+    /// `Rect { min: vec2(1.0, 0.0), max: vec2(0.0, 1.0) }`) mirror the image.
     pub fn image(&mut self, rect: Rect, corner: impl Into<Corner>, image: ImageId, uv: Rect, tint: Color) {
         let mut s = self.base(rect, tint);
         self.round(&mut s, rect, corner.into());

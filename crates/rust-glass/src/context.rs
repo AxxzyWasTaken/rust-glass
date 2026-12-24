@@ -2,7 +2,7 @@
 //! measurements glass adapts to.
 
 use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use crate::accessibility::{Access, Action, LayerInfo, Node, Role};
@@ -240,11 +240,10 @@ impl std::fmt::Debug for Waker {
     }
 }
 
-pub(crate) struct ImageUpload {
-    pub id: ImageId,
-    pub w: u32,
-    pub h: u32,
-    pub rgba: Vec<u8>,
+pub(crate) enum ImageOp {
+    Add { id: ImageId, w: u32, h: u32, rgba: Vec<u8>, mipmaps: bool },
+    Update { id: ImageId, w: u32, h: u32, rgba: Vec<u8> },
+    Remove(ImageId),
 }
 
 /// The state of one window. Every widget reads and writes it.
@@ -280,8 +279,8 @@ pub struct Context {
     pub cursor: Cursor,
     /// Requests to the window host, handled after the frame.
     pub host_commands: Vec<HostCommand>,
-    pub(crate) uploads: Vec<ImageUpload>,
-    pub(crate) removed_images: Vec<ImageId>,
+    pub(crate) image_ops: Vec<ImageOp>,
+    live_images: HashSet<u32>,
     /// Caret of the focused text field, where an input method shows its
     /// candidates. The field sets it every frame it has focus.
     pub ime_area: Option<Rect>,
@@ -368,8 +367,8 @@ impl Context {
             quality: crate::Quality::Auto,
             cursor: Cursor::Default,
             host_commands: Vec::new(),
-            uploads: Vec::new(),
-            removed_images: Vec::new(),
+            image_ops: Vec::new(),
+            live_images: HashSet::new(),
             ime_area: None,
             next_image: 1,
             states: HashMap::new(),
@@ -1255,14 +1254,82 @@ impl Context {
     pub fn add_image(&mut self, width: u32, height: u32, rgba: Vec<u8>) -> ImageId {
         let id = ImageId(self.next_image);
         self.next_image += 1;
-        self.uploads.push(ImageUpload { id, w: width, h: height, rgba });
+        self.live_images.insert(id.0);
+        self.image_ops.push(ImageOp::Add { id, w: width, h: height, rgba, mipmaps: true });
         id
     }
 
-    /// Frees an image added with [`Self::add_image`]. Drawing it afterwards shows
-    /// nothing.
+    /// Adds a streaming image of `width` by `height` pixels in RGBA order, 8 bits
+    /// per channel, backed by a single-mip (`mip_level_count = 1`) GPU texture
+    /// with no CPU mipmap generation. Pair with [`Self::update_image`] for
+    /// zero-reallocation per-frame video updates.
+    pub fn add_streaming_image(&mut self, width: u32, height: u32, rgba: &[u8]) -> ImageId {
+        assert!(width > 0 && height > 0, "image dimensions must be non-zero");
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|n| n.checked_mul(4))
+            .expect("image dimensions overflow");
+        assert_eq!(rgba.len(), expected, "image data does not match its size");
+        let id = ImageId(self.next_image);
+        self.next_image += 1;
+        self.live_images.insert(id.0);
+        self.image_ops.push(ImageOp::Add {
+            id,
+            w: width,
+            h: height,
+            rgba: rgba.to_vec(),
+            mipmaps: false,
+        });
+        id
+    }
+
+    /// Updates the RGBA8 pixels of an existing image in-place when `width` and
+    /// `height` match (zero GPU texture/bind-group reallocation and no CPU
+    /// mipmap generation). If the dimensions changed, the underlying GPU texture
+    /// and bind group are replaced in-place while keeping the same [`ImageId`].
+    ///
+    /// Returns `false` if `id` is unknown or has been removed with
+    /// [`Self::remove_image`].
+    pub fn update_image(&mut self, id: ImageId, width: u32, height: u32, rgba: &[u8]) -> bool {
+        if !self.live_images.contains(&id.0) {
+            return false;
+        }
+        assert!(width > 0 && height > 0, "image dimensions must be non-zero");
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|n| n.checked_mul(4))
+            .expect("image dimensions overflow");
+        assert_eq!(rgba.len(), expected, "image data does not match its size");
+        self.image_ops.push(ImageOp::Update { id, w: width, h: height, rgba: rgba.to_vec() });
+        true
+    }
+
+    /// Frees an image added with [`Self::add_image`] or
+    /// [`Self::add_streaming_image`]. Drawing it afterwards shows nothing.
     pub fn remove_image(&mut self, id: ImageId) {
-        self.removed_images.push(id);
+        self.live_images.remove(&id.0);
+        self.image_ops.push(ImageOp::Remove(id));
+    }
+
+    pub(crate) fn apply_image_ops(&mut self, renderer: &mut crate::gpu::Renderer) {
+        for op in self.image_ops.drain(..) {
+            match op {
+                ImageOp::Add { id, w, h, rgba, mipmaps } => {
+                    let got = if mipmaps {
+                        renderer.add_image(w, h, &rgba)
+                    } else {
+                        renderer.add_streaming_image(w, h, &rgba)
+                    };
+                    debug_assert_eq!(got, id);
+                }
+                ImageOp::Update { id, w, h, rgba } => {
+                    renderer.update_image(id, w, h, &rgba);
+                }
+                ImageOp::Remove(id) => {
+                    renderer.remove_image(id);
+                }
+            }
+        }
     }
 
     /// Hides the window. The app keeps running; [`Self::show_window`] brings
@@ -1426,5 +1493,61 @@ mod tests {
         }
         assert_eq!(shown, large);
         assert!(!c.is_morphing(key));
+    }
+
+    #[test]
+    fn streaming_image_lifecycle_and_invalid_ids() {
+        let mut c = Context::new();
+        let px_a = [255u8, 0, 0, 255].repeat(4); // 2x2
+        let px_b = [0u8, 255, 0, 255].repeat(4); // 2x2
+        let px_big = [0u8, 0, 255, 255].repeat(12); // 4x3
+
+        // Invalid / reserved ids return false without queueing anything.
+        assert!(!c.update_image(ImageId(0), 2, 2, &px_a));
+        assert!(!c.update_image(ImageId(42), 2, 2, &px_a));
+        assert!(c.image_ops.is_empty());
+
+        // Add streaming image (no mipmaps).
+        let id = c.add_streaming_image(2, 2, &px_a);
+        assert_ne!(id, ImageId(0));
+        assert_eq!(c.image_ops.len(), 1);
+        assert!(matches!(
+            c.image_ops[0],
+            ImageOp::Add { id: got, w: 2, h: 2, mipmaps: false, .. } if got == id
+        ));
+
+        // Same-size in-place update succeeds.
+        assert!(c.update_image(id, 2, 2, &px_b));
+        assert!(matches!(
+            c.image_ops[1],
+            ImageOp::Update { id: got, w: 2, h: 2, .. } if got == id
+        ));
+
+        // Resize update succeeds and keeps the same ImageId.
+        assert!(c.update_image(id, 4, 3, &px_big));
+        assert!(matches!(
+            c.image_ops[2],
+            ImageOp::Update { id: got, w: 4, h: 3, .. } if got == id
+        ));
+
+        // Remove cleans up live tracking; subsequent updates return false.
+        c.remove_image(id);
+        assert!(matches!(c.image_ops[3], ImageOp::Remove(got) if got == id));
+        assert!(!c.update_image(id, 4, 3, &px_big));
+        assert_eq!(c.image_ops.len(), 4);
+    }
+
+    #[test]
+    fn painter_image_preserves_mirrored_uv() {
+        let mut c = Context::new();
+        let id = c.add_streaming_image(2, 2, &[255; 16]);
+        let flipped = Rect { min: vec2(1.0, 0.0), max: vec2(0.0, 1.0) };
+        frame(&mut c, &[], |c| {
+            let layer = c.layer(Id::new("img"), Order::Content);
+            c.painter(layer, Rect::EVERYTHING)
+                .image(rect(10.0, 20.0, 100.0, 50.0), 8.0, id, flipped, Color::WHITE);
+        });
+        assert_eq!(c.paint.data.shapes.len(), 1);
+        assert_eq!(c.paint.data.shapes[0].uv, [1.0, 0.0, 0.0, 1.0]);
     }
 }

@@ -392,13 +392,7 @@ impl<A: App> Host<A> {
         let ui_ms = (ui_done - now).as_secs_f32() * 1000.0;
         self.info.ui_ms = smooth(self.info.ui_ms, ui_ms);
 
-        for u in self.ctx.uploads.drain(..) {
-            let id = live.renderer.add_image(u.w, u.h, &u.rgba);
-            debug_assert_eq!(id, u.id);
-        }
-        for id in self.ctx.removed_images.drain(..) {
-            live.renderer.remove_image(id);
-        }
+        self.ctx.apply_image_ops(&mut live.renderer);
         live.renderer.upload_atlas(&mut self.ctx.text);
 
         use wgpu::CurrentSurfaceTexture as C;

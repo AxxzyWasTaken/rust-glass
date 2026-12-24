@@ -432,7 +432,13 @@ impl Damage {
 
     /// Returns what to draw again, or `None` when nothing changed. The first
     /// frame, and any after [`Self::valid`] was cleared, is drawn in full.
-    fn find(&mut self, data: &DrawData, plan: &Plan, screen: Px) -> Option<Found> {
+    fn find(
+        &mut self,
+        data: &DrawData,
+        plan: &Plan,
+        screen: Px,
+        image_gen: impl Fn(ImageId) -> u64,
+    ) -> Option<Found> {
         let (w, h) = ((screen.x1 / DAMAGE_TILE).ceil() as usize, (screen.y1 / DAMAGE_TILE).ceil() as usize);
         if (w, h) != (self.w, self.h) {
             (self.w, self.h) = (w, h);
@@ -489,11 +495,13 @@ impl Damage {
             for item in &pass.items {
                 match *item {
                     Item::Shapes { start, end, image } => {
+                        let generation = if image.0 == 0 { 0 } else { image_gen(image) };
+                        let img_seed = (image.0 as u64) ^ generation.rotate_left(17);
                         for s in &plan.shapes[start as usize..end as usize] {
                             let r = shape_extent(s).intersect(&Px::new(s.clip)).intersect(&screen);
                             if !r.empty() {
                                 let item = hash_bytes(
-                                    mask(&self.masks, s.mask) ^ image.0 as u64,
+                                    mask(&self.masks, s.mask) ^ img_seed,
                                     bytemuck::bytes_of(s),
                                 );
                                 self.mark(&r, item);
@@ -746,6 +754,15 @@ impl Growable {
     }
 }
 
+struct ImageEntry {
+    texture: wgpu::Texture,
+    group: wgpu::BindGroup,
+    width: u32,
+    height: u32,
+    mip_levels: u32,
+    generation: u64,
+}
+
 pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -774,8 +791,10 @@ pub struct Renderer {
     sprites: wgpu::Texture,
     atlas_layout: wgpu::BindGroupLayout,
     atlas_group: wgpu::BindGroup,
-    images: HashMap<u32, (wgpu::Texture, wgpu::BindGroup)>,
+    images: HashMap<u32, ImageEntry>,
     next_image: u32,
+    #[cfg(test)]
+    image_allocs: std::cell::Cell<u64>,
     targets: Option<Targets>,
     probes: wgpu::Buffer,
     stats: wgpu::Buffer,
@@ -1082,6 +1101,8 @@ impl Renderer {
             atlas_group,
             images: HashMap::new(),
             next_image: 0,
+            #[cfg(test)]
+            image_allocs: std::cell::Cell::new(0),
             targets: None,
             probes,
             stats,
@@ -1147,12 +1168,17 @@ impl Renderer {
         device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
     }
 
-    /// Upload an RGBA8 image (not premultiplied).
-    pub fn add_image(&mut self, w: u32, h: u32, rgba: &[u8]) -> ImageId {
-        assert_eq!(rgba.len(), (w * h * 4) as usize, "image data does not match its size");
-        let levels = 32 - w.max(h).max(1).leading_zeros();
+    fn create_image_entry(&self, w: u32, h: u32, rgba: &[u8], mipmaps: bool) -> ImageEntry {
+        assert!(w > 0 && h > 0, "image dimensions must be non-zero");
+        let expected = (w as usize)
+            .checked_mul(h as usize)
+            .and_then(|n| n.checked_mul(4))
+            .expect("image dimensions overflow");
+        assert_eq!(rgba.len(), expected, "image data does not match its size");
+        let levels = if mipmaps { 32 - w.max(h).max(1).leading_zeros() } else { 1 };
+        let label = if mipmaps { "image" } else { "streaming_image" };
         let t = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("image"),
+            label: Some(label),
             size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
             mip_level_count: levels,
             sample_count: 1,
@@ -1161,33 +1187,83 @@ impl Renderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        self.write_texture(&t, 0, 0, 0, w, h, 4, rgba);
-        // Smaller versions, so scaled down images stay smooth.
-        let (mut lw, mut lh) = (w, h);
-        let mut level: Vec<u8> = Vec::new();
-        for m in 1..levels {
-            let src: &[u8] = if m == 1 { rgba } else { &level };
-            let (nw, nh, next) = halve(src, lw, lh);
-            self.write_texture(&t, m, 0, 0, nw, nh, 4, &next);
-            (lw, lh, level) = (nw, nh, next);
+        Self::write_texture_with(&self.queue, &t, 0, 0, 0, w, h, 4, rgba);
+        if mipmaps {
+            // Smaller versions, so scaled down images stay smooth.
+            let (mut lw, mut lh) = (w, h);
+            let mut level: Vec<u8> = Vec::new();
+            for m in 1..levels {
+                let src: &[u8] = if m == 1 { rgba } else { &level };
+                let (nw, nh, next) = halve(src, lw, lh);
+                Self::write_texture_with(&self.queue, &t, m, 0, 0, nw, nh, 4, &next);
+                (lw, lh, level) = (nw, nh, next);
+            }
         }
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("image"),
+            label: Some(label),
             layout: &self.image_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: wgpu::BindingResource::TextureView(&t.create_view(&Default::default())),
             }],
         });
+        #[cfg(test)]
+        self.image_allocs.set(self.image_allocs.get() + 1);
+        ImageEntry { texture: t, group, width: w, height: h, mip_levels: levels, generation: 0 }
+    }
+
+    /// Upload an RGBA8 image (not premultiplied).
+    pub fn add_image(&mut self, w: u32, h: u32, rgba: &[u8]) -> ImageId {
+        let entry = self.create_image_entry(w, h, rgba, true);
         let id = self.next_image;
         self.next_image += 1;
-        self.images.insert(id, (t, group));
+        self.images.insert(id, entry);
         ImageId(id)
     }
 
+    /// Upload an RGBA8 streaming image (`mip_level_count = 1`, no CPU mipmaps)
+    /// for zero-reallocation per-frame updates via [`Self::update_image`].
+    pub fn add_streaming_image(&mut self, w: u32, h: u32, rgba: &[u8]) -> ImageId {
+        let entry = self.create_image_entry(w, h, rgba, false);
+        let id = self.next_image;
+        self.next_image += 1;
+        self.images.insert(id, entry);
+        ImageId(id)
+    }
+
+    /// Updates an existing image's RGBA8 pixels in-place when its dimensions
+    /// match (zero texture/bind-group reallocation and no CPU mipmaps). If the
+    /// dimensions changed (or the existing image had multiple mip levels), the
+    /// texture and bind group are replaced in-place while keeping the same
+    /// [`ImageId`]. Returns `false` if `id` does not exist or is `ImageId(0)`.
+    pub fn update_image(&mut self, id: ImageId, w: u32, h: u32, rgba: &[u8]) -> bool {
+        if id.0 == 0 {
+            return false;
+        }
+        let Some(entry) = self.images.get_mut(&id.0) else {
+            return false;
+        };
+        assert!(w > 0 && h > 0, "image dimensions must be non-zero");
+        let expected = (w as usize)
+            .checked_mul(h as usize)
+            .and_then(|n| n.checked_mul(4))
+            .expect("image dimensions overflow");
+        assert_eq!(rgba.len(), expected, "image data does not match its size");
+        let next_gen = entry.generation.wrapping_add(1);
+        if entry.width == w && entry.height == h && entry.mip_levels == 1 {
+            Self::write_texture_with(&self.queue, &entry.texture, 0, 0, 0, w, h, 4, rgba);
+            entry.generation = next_gen;
+        } else {
+            let mut replacement = self.create_image_entry(w, h, rgba, false);
+            replacement.generation = next_gen;
+            self.images.insert(id.0, replacement);
+        }
+        true
+    }
+
     pub fn remove_image(&mut self, id: ImageId) {
-        if id.0 != 0 {
-            self.images.remove(&id.0);
+        if id.0 != 0 && self.images.remove(&id.0).is_some() {
+            self.damage.valid = false;
         }
     }
 
@@ -1203,7 +1279,22 @@ impl Renderer {
         bpp: u32,
         data: &[u8],
     ) {
-        self.queue.write_texture(
+        Self::write_texture_with(&self.queue, t, mip, x, y, w, h, bpp, data);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_texture_with(
+        queue: &wgpu::Queue,
+        t: &wgpu::Texture,
+        mip: u32,
+        x: u32,
+        y: u32,
+        w: u32,
+        h: u32,
+        bpp: u32,
+        data: &[u8],
+    ) {
+        queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: t,
                 mip_level: mip,
@@ -1592,7 +1683,10 @@ impl Renderer {
         if self.full_redraw {
             self.damage.valid = false;
         }
-        let area = match self.damage.find(data, &plan, screen) {
+        let images = &self.images;
+        let area = match self.damage.find(data, &plan, screen, |id| {
+            images.get(&id.0).map_or(0, |e| e.generation)
+        }) {
             Some(f) => f.area,
             None => Px { x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 },
         };
@@ -1913,13 +2007,13 @@ impl Renderer {
             rp.set_scissor_rect(scissor.0, scissor.1, scissor.2, scissor.3);
             let mut mode = 0;
             if let (0, Some(c)) = (pi, clear)
-                && let Some((_, g)) = self.images.get(&0)
+                && let Some(entry) = self.images.get(&0)
             {
                 mode = 1;
                 rp.set_pipeline(&self.shape_pipe);
                 rp.set_bind_group(0, &self.shape_group, &[]);
                 rp.set_bind_group(1, &self.atlas_group, &[]);
-                rp.set_bind_group(2, g, &[]);
+                rp.set_bind_group(2, &entry.group, &[]);
                 rp.draw(0..4, c..c + 1);
             }
             for item in &p.items {
@@ -1932,8 +2026,8 @@ impl Renderer {
                             rp.set_bind_group(1, &self.atlas_group, &[]);
                         }
                         let img = self.images.get(&image.0).or_else(|| self.images.get(&0));
-                        if let Some((_, g)) = img {
-                            rp.set_bind_group(2, g, &[]);
+                        if let Some(entry) = img {
+                            rp.set_bind_group(2, &entry.group, &[]);
                             rp.draw(0..4, start..end);
                         }
                     }
@@ -2227,7 +2321,7 @@ mod tests {
         };
         let mut damage = Damage::default();
         let mut find = |d: &DrawData| {
-            let found = damage.find(d, &Renderer::plan(d, screen, &mut Grid::default()), screen);
+            let found = damage.find(d, &Renderer::plan(d, screen, &mut Grid::default()), screen, |_| 0);
             found.map(|f| Seen { area: f.area, dirty: damage.dirty.clone() })
         };
         // The first frame is drawn in full.
@@ -2261,7 +2355,7 @@ mod tests {
         };
         let mut damage = Damage::default();
         let mut find = |d: &DrawData| {
-            let found = damage.find(d, &Renderer::plan(d, screen, &mut Grid::default()), screen);
+            let found = damage.find(d, &Renderer::plan(d, screen, &mut Grid::default()), screen, |_| 0);
             found.map(|f| Seen { area: f.area, dirty: damage.dirty.clone() })
         };
         find(&frame(0.0));
@@ -2299,5 +2393,90 @@ mod tests {
         let p = plan(&d);
         assert_eq!(p.passes.len(), 3);
         assert!(matches!(p.passes[2].items[..], [Item::Glass(1)]));
+    }
+
+    #[test]
+    fn damage_invalidates_only_updated_image_tiles() {
+        let screen = Px { x0: 0.0, y0: 0.0, x1: 1024.0, y1: 512.0 };
+        let mut d = DrawData { ppp: 1.0, ..Default::default() };
+        let mut s: ShapeInst = Zeroable::zeroed();
+        s.rect = [100.0, 100.0, 200.0, 180.0];
+        s.clip = [0.0, 0.0, 1024.0, 512.0];
+        s.color = [1.0; 4];
+        s.kind = 3;
+        d.shapes.push(s);
+        d.cmds.push(Cmd::Shapes { start: 0, end: 1, image: ImageId(7) });
+        let plan = Renderer::plan(&d, screen, &mut Grid::default());
+        let mut damage = Damage::default();
+
+        // First frame draws the full screen.
+        let first = damage.find(&d, &plan, screen, |_| 0).unwrap();
+        assert_eq!(first.area.area(), screen.area());
+        // Same generation: no damage.
+        assert!(damage.find(&d, &plan, screen, |_| 0).is_none());
+        // Bumping generation for ImageId(7) dirties only the image's tiles.
+        let updated = damage.find(&d, &plan, screen, |id| if id == ImageId(7) { 1 } else { 0 }).unwrap();
+        assert!(updated.area.x0 <= 100.0 && updated.area.x1 >= 200.0 && updated.area.x1 < 400.0);
+        assert!(updated.area.y0 <= 100.0 && updated.area.y1 >= 180.0 && updated.area.y1 < 350.0);
+        // Next frame at the same generation: no damage again.
+        assert!(damage.find(&d, &plan, screen, |id| if id == ImageId(7) { 1 } else { 0 }).is_none());
+    }
+
+    #[test]
+    fn renderer_streaming_image_update_resize_and_remove() {
+        let Ok(gpu) = Gpu::new(Gpu::instance(), None, true) else {
+            return;
+        };
+        let mut renderer = Renderer::new(&gpu, wgpu::TextureFormat::Rgba8Unorm);
+
+        let frame0 = [255u8, 0, 0, 255].repeat(16); // 4x4
+        let frame1 = [0u8, 255, 0, 255].repeat(16); // 4x4
+        let frame2 = [0u8, 0, 255, 255].repeat(48); // 8x6
+
+        // Reserved and unknown ids fail cleanly.
+        assert!(!renderer.update_image(ImageId(0), 4, 4, &frame0));
+        assert!(!renderer.update_image(ImageId(99), 4, 4, &frame0));
+
+        // Initial streaming texture: 1 mip level, Rgba8Unorm, COPY_DST | TEXTURE_BINDING.
+        let allocs_before = renderer.image_allocs.get();
+        let id = renderer.add_streaming_image(4, 4, &frame0);
+        assert_eq!(renderer.image_allocs.get(), allocs_before + 1);
+        {
+            let entry = renderer.images.get(&id.0).expect("streaming image inserted");
+            assert_eq!(entry.width, 4);
+            assert_eq!(entry.height, 4);
+            assert_eq!(entry.mip_levels, 1);
+            assert_eq!(entry.generation, 0);
+            assert_eq!(entry.texture.mip_level_count(), 1);
+            assert_eq!(entry.texture.format(), wgpu::TextureFormat::Rgba8Unorm);
+            assert_eq!(entry.texture.size(), wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 });
+        }
+
+        // Same-size update reuses the exact same wgpu::Texture in-place (zero allocations).
+        assert!(renderer.update_image(id, 4, 4, &frame1));
+        assert_eq!(renderer.image_allocs.get(), allocs_before + 1);
+        {
+            let entry = renderer.images.get(&id.0).expect("streaming image still present");
+            assert_eq!(entry.mip_levels, 1);
+            assert_eq!(entry.generation, 1);
+        }
+
+        // Resize replaces the underlying texture + BindGroup while keeping the same ImageId.
+        assert!(renderer.update_image(id, 8, 6, &frame2));
+        assert_eq!(renderer.image_allocs.get(), allocs_before + 2);
+        {
+            let entry = renderer.images.get(&id.0).expect("resized image still present");
+            assert_eq!(entry.width, 8);
+            assert_eq!(entry.height, 6);
+            assert_eq!(entry.mip_levels, 1);
+            assert_eq!(entry.generation, 2);
+            assert_eq!(entry.texture.mip_level_count(), 1);
+            assert_eq!(entry.texture.size(), wgpu::Extent3d { width: 8, height: 6, depth_or_array_layers: 1 });
+        }
+
+        // Removal frees the entry and subsequent updates return false.
+        renderer.remove_image(id);
+        assert!(!renderer.images.contains_key(&id.0));
+        assert!(!renderer.update_image(id, 8, 6, &frame2));
     }
 }
