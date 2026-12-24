@@ -450,9 +450,9 @@ impl TextEngine {
         let full = self.shape(text, st);
         let Some(max) = st.truncate else { return full };
         // A widget as wide as its text loses up to a pixel when its edges snap
-        // to the pixel grid.
-        let max = max + (1.0 / self.ppp).max(0.5) + 0.01;
-        if full.size.x <= max {
+        // to the pixel grid. Only whole text gets that pixel; what is cut
+        // stays within the width.
+        if full.size.x <= max + (1.0 / self.ppp).max(0.5) + 0.01 {
             return full;
         }
         // Cut between what reads as one letter, never inside an emoji or
@@ -678,6 +678,19 @@ mod tests {
             }
             // A pixel is all it gives.
             assert!(t.layout("Passport", &style.truncate(label - 3.0)).size.x < label);
+        }
+    }
+
+    #[test]
+    fn cut_text_stays_within_its_width() {
+        let mut t = TextEngine::new();
+        let style = TextStyle::new(15.0);
+        let text = "A rather long line of text";
+        // An ellipsis on its own may be wider than the narrowest ones.
+        for width in 20..150 {
+            let width = width as f32;
+            let size = t.layout(text, &style.truncate(width)).size.x;
+            assert!(size <= width, "{size} in {width}");
         }
     }
 

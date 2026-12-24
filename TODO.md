@@ -18,8 +18,6 @@ Done:
 - [x] Context menus on a secondary click, and on a long press of a touch screen or with the touch idiom
 - [x] Alert buttons in the order of the platform
 - [x] 44 point targets with the touch idiom
-- [ ] Desktop sizes measured from macOS 27
-- [ ] Desktop form of the navigation bar and toolbar
 
 #### 2. Glass container
 Several shapes that merge and split as one surface, with ids that morph between states.
@@ -39,63 +37,80 @@ Several shapes that merge and split as one surface, with ids that morph between 
 - [x] Flexible spacers, minimum and maximum sizes, items that share what is left of a row (`Fill`, `Ui::spacer`)
 - [x] Concentric corners: `Ui::concentric` and `Ui::container_shape`
 - [x] Concentric corners per corner: `Corner::Each`, a radius for each corner in the glass and shape shaders
-- [ ] Use `Ui::concentric` in sheets, alerts and windows once their insets are measured
 - [x] Widgets take at most the width offered, rows wrap, text truncates, settings rows stack, containers clip
 - [x] Overflow menu in the navigation bar and toolbar, toolbar search that becomes a button
 - [x] Toolbar spacers: `BarItem::Spacer`, as in the Select mode of iOS 27 Mail
 - [x] Window minimum size taken from the minimum size of the content: `Ui::minimum`, `Context::min_window_size`, and `Options::min_size` as an option
-- [ ] Sidebar that hides itself when the window gets narrow, with a button to show it
-- [ ] Sidebar that runs edge to edge in the window, with a floating style as an option
-- [ ] Split view and inspector column
 - [x] Sheet that stops at several sizes: `Sheet::detents`, measured on iOS 27 Maps
 
 #### 4. Presentations that grow out of their control
 Menus already flow out of their control through `popup_from`; the rest moves onto it.
 - [x] Sheets that grow out of their button: `Sheet::from` with `BarResponse::source`, measured on the New Message sheet of iOS 27 Mail
 - [x] Confirmation dialog that grows out of its button: `confirmation`, measured on the delete confirmation of iOS 27 Photos
-- [ ] Popover
 - [x] Context menu with a preview of its target: `ContextMenu::preview`, measured on iOS 27 Photos at 120 fps
 - [x] Menu sections, a palette row and chevron items: `MenuPalette`, `MenuItem::chevron`
 - [x] Submenus that lift out of their row: `MenuItem::submenu`, measured on iOS 27 Safari
 - [x] Check marks at the start of menu rows, measured on iOS 27 Calendar and Safari
-- [ ] Inline pickers in menus
 
 #### 5. Bars driven by scrolling
 `ScrollArea` publishes its offset and speed, and bars read them.
 - [x] Large title and spinner when the list is pulled down: `ScrollArea::refresh`, touch dragging, measured on iOS 27 Mail
 - [x] Tab bar that minimizes on scroll, with the mini player as bottom accessory: `TabBar::accessory` and `TabBar::minimize_on_scroll`, measured on iOS 27 Music at 240 fps
-- [ ] Desktop toolbar over scrolling content
 
 #### Components on the primitives
 - [x] Date and time pickers: calendar, month and year wheels, clock wheels and a row that opens them, measured on iOS 27 Calendar
-- [ ] Date and time pickers: the macOS form, months that slide, names in other languages, 12 hour time
+- [x] Date and time pickers: names in other languages, the first day of the week and 12 hour time, `Theme::dates`
 - [x] Page dots: `PageDots`, measured on iOS 27 Weather
 - [x] Wheel picker, with the glide and the snap measured on iOS 27 Calendar: `a_thrown_wheel_stops_without_shaking`
 - [x] Slider with tick marks: `Slider::ticks`, measured on iOS 27 Settings
 - [x] Swipe actions: `SwipeActions`, measured on iOS 27 Mail
-- [ ] Edit mode in lists
-- [ ] Table with sortable and resizable columns, and an outline list with disclosure rows
-- [ ] Token field
-- [ ] Badges on tab bar items, sidebar rows and buttons
-- [ ] Inactive windows: how glass and controls change when the window loses focus
 - [x] Glass follows the appearance over any backdrop, checked on iOS 27 Music, Photos and Safari
 - [x] Edge, shadow and color of `THICK` measured on menus, sheets and dialogs of iOS 27
-- [ ] Check `CLEAR` against the footage: clear glass over photos
 
 #### References
 The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR`, track the scroll of a recording with frame matching, and replay it with `--offsets FILE` to compare frame by frame.
 - [x] Batch 2 iPhone recordings: pickers, page control, swipe actions, submenus, slider ticks, sheet sizes (2026-12-22)
-- [ ] Recordings of tab bar badges and the iPad sidebar
-- [ ] macOS 27 recordings at 60 fps and full size screenshots: toolbars, sidebar, split views, sheets, alerts, popovers, menus, pickers, tables, scrolling under the toolbar, inactive windows
 
 ## Next
+### v0.6: desktop forms
+The desktop forms of macOS 27 and the components that are left. Each one is measured on a recording first.
+
+#### Recordings
+- [ ] macOS 27 recordings at 60 fps and full size screenshots: toolbars, sidebar, split views, sheets, alerts, popovers, menus, pickers, tables, scrolling under the toolbar, inactive windows
+- [ ] iOS 27 recordings: tab bar badges, the iPad sidebar, edit mode in lists, clear glass over photos, a segmented control on glass, a menu from a long control, a press on a minimized tab bar, a held switch
+
+#### macOS 27
+- [ ] Desktop sizes measured from macOS 27
+- [ ] Desktop form of the navigation bar and toolbar
+- [ ] Desktop toolbar over scrolling content
+- [ ] Sidebar that runs edge to edge in the window, with a floating style as an option
+- [ ] Sidebar that hides itself when the window gets narrow, with a button to show it
+- [ ] Split view and inspector column
+- [ ] Popover
+- [ ] Inline pickers in menus
+- [ ] Date and time pickers: the macOS form, months that slide
+- [ ] Table with sortable and resizable columns, and an outline list with disclosure rows
+- [ ] Token field
+- [ ] Inactive windows: how glass and controls change when the window loses focus
+- [ ] Use `Ui::concentric` in sheets, alerts and windows once their insets are measured
+
+#### iOS 27
+- [ ] Badges on tab bar items, sidebar rows and buttons
+- [ ] Edit mode in lists
+- [ ] Check `CLEAR` against the footage: clear glass over photos
+- [ ] Segmented control on glass, as in the navigation bar of iOS 27 Calendar: dark selection that lifts into the tab bar blob while the bar lights up
+- [ ] The reference only shows menus from round buttons: check a menu from a long control (a pill like the color well) against iOS footage, especially whether it closes through a drop as it opens
+- [ ] Check a press on the round buttons of a minimized tab bar, and a held switch, against iOS 27 footage
+- [ ] Per-corner give for a landing drop: iOS menus land lopsided for a frame or two, ours stay symmetric
+
+### Reach and speed
 - [ ] Web build of the showcase on a static page (GitHub Pages). wgpu runs on wasm32 through WebGPU (WebGL2 with the `webgl` feature) and winit draws into a canvas. To do in rust-glass: async adapter and device setup instead of `pollster`, `web-time` instead of `std::time::Instant`, no clipboard, trace file or AccessKit adapter on the web, a bundled font since the browser has no system fonts, then a wasm-bindgen build with an `index.html`
 - [ ] Try the accessibility tree with VoiceOver on macOS (needs a Mac)
 - [ ] Try the accessibility tree with Orca on Linux (needs a Linux desktop)
-- [ ] Touch gestures with momentum
+- [x] Touch scrolling with momentum, in scroll areas and wheel pickers
 - [ ] The first frames of a full page blur cost about 24 ms on Intel UHD while the GPU clocks up from idle (album view). The sharp copy is gone and the inside is drawn at half resolution; what is left is the clock
-- [ ] At 4K on Intel UHD a render pass over the scene costs about 7 ms even when it draws nothing (Vulkan and DirectX 12 alike), likely the driver resolving a compressed target at the low clock of the bench. Try fewer scene passes, or a scene texture without compression
-- [ ] Check after a few pushes that the frame budget on the macOS runner stays steady now that times compare against the slowest run of the commit before
+- [ ] At 4K on Intel UHD a render pass over the scene costs about 7 ms even when it draws nothing (Vulkan and DirectX 12 alike). Try fewer scene passes. A scene texture that also allows storage use measures the same (2026-12-24)
+- [x] The frame budget on the macOS runner stays steady: -2.0 to +4.2 percent over three pushes (2026-12-24)
 
 ### Glass Studio: export settings as Rust
 - [x] Glass Studio in place of the Material Lab: a slider for every `Material` field of the four theme materials, and the theme settings (glass tint, accent, dark mode, contrast, reduce transparency and motion)
@@ -138,27 +153,23 @@ The iOS 27 recordings are in `references/videos/v0.5/`. Render with `--phone DIR
 ### Motion
 - [ ] Check on the Windows desktop whether edges still look pixelated during morphs now that `Quality::Auto` ignores the clock up after idle; run with `RUST_GLASS_TRACE` to see the quality step of each frame
 - [ ] Sheets and alerts could open on `Liquid` too, and the split button could use it for its drops
-- [ ] The reference only shows menus from round buttons: check a menu from a long control (a pill like the color well) against iOS footage, especially whether it closes through a drop as it opens
-- [ ] Check a press on the round buttons of a minimized tab bar, and a held switch, against iOS 27 footage
-- [ ] Arrow keys for the color area of the color picker
-- [ ] Per-corner give for a landing drop: iOS menus land lopsided for a frame or two, ours stay symmetric
 - [ ] The album and `Context::morph` could squeeze and stretch with their change of speed like thumbs
 
 ### Keyboard
 - [x] Arrow keys, Home, End and type to select in menus and combo boxes, with focus on the first item when a menu opens from the keyboard
 - [x] Default button in alerts that Enter presses
+- [x] Arrow keys for the color area of the color picker (2026-12-24)
 
 ### Look
 - [x] Soft bright lip along the top of the held tab selection over white (2026-12-21)
 - [x] Held tab selection at the size of iOS 27, 105 by 71 points, compared at the true scale of the clip (2026-12-21)
 - [x] Light tab bar over white: outline, inner shade and shadow measured on iOS 27 Phone and App Store, pinned at five screen scales (2026-12-23)
 - [x] Held slider thumb matched to iOS 27 Settings: no rainbow, hollow shadow, size and track (2026-12-22)
-- [ ] Segmented control on glass, as in the navigation bar of iOS 27 Calendar: dark selection that lifts into the tab bar blob while the bar lights up
 - [x] Tinted light glass and large light panels matched to iOS 27 (2026-12-22)
 
 ### Speed
 - [x] Bench repeats each page and interaction and keeps the fastest pass (2026-12-21)
-- [ ] Several damage rectangles instead of one, for two things that animate far apart. Partial frames now match full redraws, so each area can be checked with `--exact`
+- [x] Up to four damage rectangles instead of one, for things that animate far apart, checked with `--exact` (2026-12-24)
 
 ## Backlog
 - [ ] Drag and drop between windows and to other apps

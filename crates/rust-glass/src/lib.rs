@@ -82,7 +82,7 @@ pub mod prelude {
     pub use crate::widgets::collapsing::Collapsing;
     pub use crate::widgets::color_picker::ColorPicker;
     pub use crate::widgets::container::GlassContainer;
-    pub use crate::widgets::date_picker::{Date, DatePicker, DateTimeRow, Time, TimePicker};
+    pub use crate::widgets::date_picker::{Date, DatePicker, DateStyle, DateTimeRow, Time, TimePicker};
     pub use crate::widgets::dialog::{Action, alert, confirmation, modal};
     pub use crate::widgets::image::Image;
     pub use crate::widgets::list::{SettingsRow, nav_list, section, table};

@@ -35,29 +35,32 @@ Goal: a steady frame rate on integrated GPUs at 4K, with no loss in how glass lo
 - Renderer and widget state reuse their memory from frame to frame. What still allocates per frame is mostly inside wgpu, and the count is part of the frame budget
 - Springs that stop when the change is no longer visible, so the window goes idle sooner
 
-### v0.5: Components
-Goal: the controls a desktop app needs, with the look, motion and morphs of macOS 27 Liquid Glass and the window behavior of the platform it runs on, built on a few shared primitives. Each component has one API with a desktop form from macOS 27 and a touch form from iOS 27, and its other styles are options.
-- Platform and idiom: desktop and touch sizes and behavior, and the conventions of Windows, macOS and Linux
+### v0.5: Components and Glass Studio
+Goal: the controls an app needs, with the look, motion and morphs of Liquid Glass and the window behavior of the platform it runs on, built on a few shared primitives, and an app to see and tune them.
+- Platform and idiom: desktop and touch behavior, and the conventions of Windows, macOS and Linux
 - Glass containers whose shapes merge, split and morph by id
 - Layout: flexible and fixed spacers, size limits and concentric corners
-- Presentations that grow out of their control: sheets, popovers, confirmation dialogs, context menus with a preview, menu sections and submenus
+- Presentations that grow out of their control: sheets, confirmation dialogs, context menus with a preview, menu sections and submenus
 - Bars driven by scrolling: large titles, a tab bar that minimizes, the scroll edge effect
-- On top of these: grouped toolbars with an overflow menu, a sidebar that is part of the window, split view and inspector, sheet detents, date, time and wheel pickers, tables with sortable columns, swipe actions, and inactive window states
-- The transparency setting of iOS 27, from ultra clear to fully tinted, already exists as `Theme::glass_tint`
+- On top of these: grouped toolbars with an overflow menu, sheet detents, date, time and wheel pickers, and swipe actions
+- The transparency setting of iOS 27, from ultra clear to fully tinted, as `Theme::glass_tint`
+- Glass Studio: every component in a table, each opening on a live version with the code that draws it, and a slider for every material and theme setting, with export to a Rust file and back
 
-### v0.6: Glass Studio and the component guide (built)
-Goal: tune the look in a window and take it into code.
-- The Material Lab grows into Glass Studio: a slider for every material and theme setting, with a live preview on real controls
-- Export as a Rust file with `material()` and `theme()` functions, or copy it to the clipboard
-- Save it where you choose, and load an exported file back to keep tuning
-- A component guide next to it: every component in a table, each opening on a live version with the code that draws it
+### v0.6: Desktop forms
+Goal: the desktop form of macOS 27 for every component. Each component keeps one API with a desktop form from macOS 27 and a touch form from iOS 27, and its other styles are options. The forms are measured on recordings of macOS 27 and iOS 27.
+- Desktop sizes, and the desktop form of the navigation bar, toolbar and pickers
+- A sidebar that is part of the window, split view and inspector
+- Popovers, and pickers inside menus
+- Tables with sortable columns, outline lists and token fields
+- Inactive window states
+- Badges, edit mode in lists, and a segmented control on glass
 
 ### v0.7: Reach
 Goal: usable outside its own window.
 - Renderer usable inside an existing wgpu app
 - egui integration with the same look (below)
 - Web build through WebGPU (WebGL2 as a fallback), and the showcase on a static page on GitHub Pages so users can try it in the browser. The work is in rust-glass: async GPU setup, a clock that works in the browser, no clipboard, trace file or AccessKit adapter on the web, and a bundled font
-- Touch gestures with momentum, and tilt from device sensors
+- Touch gestures beyond scrolling, and tilt from device sensors
 - Screen readers checked with VoiceOver and Orca
 
 ### v1.0: Stable
@@ -66,11 +69,11 @@ Goal: the first stable version, with an API that keeps working across minor rele
 - Open contributions: a CONTRIBUTING guide, issue and pull request templates, and review of outside pull requests
 
 ### v2.0: Phones and tablets
-Goal: apps on Android, then iOS, once the desktop and web versions are steady. Components bring their touch form from v0.5. Until then rust-glass targets desktops and the browser.
+Goal: apps on Android, then iOS, once the desktop and web versions are steady. Components bring their touch form from v0.5 and v0.6. Until then rust-glass targets desktops and the browser.
 - Android entry point and iOS packaging, and the drawing surface dropped and rebuilt when the app is suspended and resumed
-- Touch scrolling with momentum, and gestures
+- Touch gestures beyond scrolling
 - Safe areas and the status bar
-- The on-screen keyboard: bars and search fields that ride up with it.
+- The on-screen keyboard: bars and search fields that ride up with it
 
 ## egui integration
 egui draws everything in one render pass. Glass has to sample what is already drawn below it, so glass widgets cannot simply be dropped into that pass. The plan keeps egui for layout, input and its own widgets, and lets rust-glass render the frame:

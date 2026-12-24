@@ -457,6 +457,78 @@ fn hash_bytes(h: u64, bytes: &[u8]) -> u64 {
 }
 
 const DAMAGE_TILE: f32 = 32.0;
+/// Most areas a frame is drawn again in.
+const MAX_AREAS: usize = 4;
+/// Two areas become one when that draws at most this much more than both.
+const JOIN: f32 = 1.25;
+
+/// The parts of the window to draw again, so two things that move far apart
+/// do not redraw everything between them. The areas are whole capture blocks
+/// and at least one block apart, so what is captured in one never reaches
+/// into another.
+#[derive(Clone, Copy, Debug, Default)]
+struct Areas {
+    list: [Option<Px>; MAX_AREAS],
+}
+
+impl Areas {
+    fn one(area: Px) -> Self {
+        let mut areas = Self::default();
+        areas.add(area);
+        areas
+    }
+    fn iter(&self) -> impl Iterator<Item = &Px> {
+        self.list.iter().flatten()
+    }
+    fn is_empty(&self) -> bool {
+        self.iter().next().is_none()
+    }
+    fn area(&self) -> f32 {
+        self.iter().map(Px::area).sum()
+    }
+    /// The rectangle around all of them.
+    fn bounds(&self) -> Px {
+        self.iter().fold(Px::NONE, |a, b| a.union(b))
+    }
+
+    /// Adds `r`, which is not empty, grown to whole blocks.
+    fn add(&mut self, r: Px) {
+        let mut r = r.align(PAD as f32);
+        loop {
+            // What it touches or nearly fills up together with it.
+            let near = |o: &Px| {
+                o.grow(PAD as f32).intersects(&r) || o.union(&r).area() <= JOIN * (o.area() + r.area())
+            };
+            if let Some(slot) = self.list.iter_mut().find(|s| s.as_ref().is_some_and(near)) {
+                r = r.union(&slot.take().unwrap());
+                continue;
+            }
+            if let Some(free) = self.list.iter_mut().find(|s| s.is_none()) {
+                *free = Some(r);
+                return;
+            }
+            // No room: join the one that wastes the least.
+            let waste = |o: &Px| o.union(&r).area() - o.area() - r.area();
+            let least = (0..MAX_AREAS)
+                .min_by(|&a, &b| {
+                    let of = |i: usize| self.list[i].as_ref().map_or(f32::MAX, waste);
+                    of(a).total_cmp(&of(b))
+                })
+                .unwrap_or(0);
+            if let Some(o) = self.list[least].take() {
+                r = r.union(&o);
+            }
+        }
+    }
+
+    /// Cuts the areas off at the edges of the window.
+    fn within(mut self, screen: &Px) -> Self {
+        for a in &mut self.list {
+            *a = a.map(|a| a.intersect(screen)).filter(|a| !a.empty());
+        }
+        self
+    }
+}
 
 /// Finds the part of the window that changed since the last frame, and the
 /// glass that has to read its backdrop again.
@@ -485,12 +557,6 @@ struct Damage {
     dirty: Vec<bool>,
     looks: Vec<u64>,
     moved: Vec<Px>,
-}
-
-/// The result of [`Damage::find`].
-struct Found {
-    /// The area to draw again, aligned to whole capture blocks.
-    area: Px,
 }
 
 impl Damage {
@@ -522,9 +588,9 @@ impl Damage {
         h
     }
 
-    /// Returns what to draw again, or `None` when nothing changed. The first
-    /// frame, and any after [`Self::valid`] was cleared, is drawn in full.
-    fn find(&mut self, data: &DrawData, plan: &Plan, screen: Px) -> Option<Found> {
+    /// Returns what to draw again, which is empty when nothing changed. The
+    /// first frame, and any after [`Self::valid`] was cleared, is drawn in full.
+    fn find(&mut self, data: &DrawData, plan: &Plan, screen: Px) -> Areas {
         let (w, h) = ((screen.x1 / DAMAGE_TILE).ceil() as usize, (screen.y1 / DAMAGE_TILE).ceil() as usize);
         if (w, h) != (self.w, self.h) {
             (self.w, self.h) = (w, h);
@@ -606,32 +672,38 @@ impl Damage {
         if !self.valid {
             self.valid = true;
             self.dirty = dirty;
-            return Some(Found { area: screen });
+            return Areas::one(screen).within(&screen);
         }
-        let mut area = Px::NONE;
-        for y in 0..h {
-            for x in 0..w {
-                if self.tiles[y * w + x] != self.prev[y * w + x] {
-                    let (fx, fy) = (x as f32 * DAMAGE_TILE, y as f32 * DAMAGE_TILE);
-                    area = area.union(&Px { x0: fx, y0: fy, x1: fx + DAMAGE_TILE, y1: fy + DAMAGE_TILE });
-                }
-            }
-        }
-        // Glass that reads again needs everything it reads drawn this frame.
+        let mut areas = Areas::default();
+        // Glass that reads again needs everything it reads drawn this frame,
+        // in one area.
         let mut i = 0;
         for pass in &plan.passes {
             for u in &pass.glass {
                 if dirty[i] {
-                    area = area.union(&u.reads).union(&u.drawn);
+                    areas.add(u.reads.union(&u.drawn));
                 }
                 i += 1;
             }
         }
         self.dirty = dirty;
-        if area.empty() {
-            return None;
+        // The changed tiles, a run in a row at a time.
+        for y in 0..h {
+            let changed = |x: usize| self.tiles[y * w + x] != self.prev[y * w + x];
+            let mut x = 0;
+            while x < w {
+                let start = x;
+                while x < w && changed(x) {
+                    x += 1;
+                }
+                if x > start {
+                    let (y0, y1) = (y as f32 * DAMAGE_TILE, (y + 1) as f32 * DAMAGE_TILE);
+                    areas.add(Px { x0: start as f32 * DAMAGE_TILE, y0, x1: x as f32 * DAMAGE_TILE, y1 });
+                }
+                x += 1;
+            }
         }
-        Some(Found { area: area.align(PAD as f32).intersect(&screen) })
+        areas.within(&screen)
     }
 }
 
@@ -1780,15 +1852,14 @@ impl Renderer {
         if self.full_redraw {
             self.damage.valid = false;
         }
-        let area = match self.damage.find(data, &plan, screen) {
-            Some(f) => f.area,
-            None => Px { x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 },
-        };
+        let areas = self.damage.find(data, &plan, screen);
+        // Around all areas. Everything drawn is cut to each area in turn.
+        let area = areas.bounds();
         let dirty = std::mem::take(&mut self.damage.dirty);
         let mut sc = std::mem::take(&mut self.scratch);
-        let nothing = area.empty();
+        let nothing = areas.is_empty();
         let whole =
-            !nothing && area.x0 <= 0.0 && area.y0 <= 0.0 && area.x1 >= screen.x1 && area.y1 >= screen.y1;
+            areas.iter().any(|a| a.x0 <= 0.0 && a.y0 <= 0.0 && a.x1 >= screen.x1 && a.y1 >= screen.y1);
         // A part of the window is cleared by a rectangle in the clear color,
         // drawn first in the first pass.
         let clear = (!whole && !nothing).then(|| {
@@ -1874,7 +1945,8 @@ impl Renderer {
                 if !again || nothing {
                     continue;
                 }
-                add_capture(caps, Capture { rect: u.reads.intersect(&area), first: u.first.min(u.lod) });
+                // All it reads is in one of the areas.
+                add_capture(caps, Capture { rect: u.reads, first: u.first.min(u.lod) });
                 lod = lod.max(u.lod);
                 if u.probe != u32::MAX {
                     probe_list.push(u.probe);
@@ -1953,15 +2025,15 @@ impl Renderer {
             gpu_ms: self.frame_stats.gpu_ms,
             gpu_ms_last: self.frame_stats.gpu_ms_last,
             captured_px: 0,
-            redrawn_px: if nothing { 0 } else { area.area() as u64 },
+            redrawn_px: areas.area() as u64,
             quality: Quality::from_step(self.quality_step()),
         };
-        // Everything is drawn inside the changed area only.
-        let scissor = {
-            let x0 = (area.x0.max(0.0) as u32).min(t.tex.0);
-            let y0 = (area.y0.max(0.0) as u32).min(t.tex.1);
-            let x1 = (area.x1.max(0.0).ceil() as u32).min(t.tex.0);
-            let y1 = (area.y1.max(0.0).ceil() as u32).min(t.tex.1);
+        // Everything is drawn inside the changed areas only.
+        let scissor = |a: &Px| {
+            let x0 = (a.x0.max(0.0) as u32).min(t.tex.0);
+            let y0 = (a.y0.max(0.0) as u32).min(t.tex.1);
+            let x1 = (a.x1.max(0.0).ceil() as u32).min(t.tex.0);
+            let y1 = (a.y1.max(0.0).ceil() as u32).min(t.tex.1);
             (x0, y0, x1.saturating_sub(x0).max(1), y1.saturating_sub(y0).max(1))
         };
 
@@ -2046,11 +2118,7 @@ impl Renderer {
             let halves = level.is_some() && p.glass.iter().any(|u| half_shapes[u.index as usize] != u32::MAX);
             if halves {
                 let (hw, hh) = (t.tex.0 / 2, t.tex.1 / 2);
-                let x0 = ((area.x0 - 6.0).max(0.0) as u32 / 2).min(hw);
-                let y0 = ((area.y0 - 6.0).max(0.0) as u32 / 2).min(hh);
-                let x1 = ((area.x1 + 6.0).max(0.0) as u32).div_ceil(2).min(hw);
-                let y1 = ((area.y1 + 6.0).max(0.0) as u32).div_ceil(2).min(hh);
-                if x1 > x0 && y1 > y0 {
+                if hw > 0 && hh > 0 {
                     let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("half"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2061,15 +2129,24 @@ impl Renderer {
                         })],
                         ..Default::default()
                     });
-                    rp.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
                     rp.set_pipeline(&self.half_pipe);
                     rp.set_bind_group(0, &self.glass_group, &[]);
                     if let Some(lv) = level {
                         rp.set_bind_group(1, &lv.glass_group, &[]);
                     }
-                    for u in &p.glass {
-                        if half_shapes[u.index as usize] != u32::MAX {
-                            rp.draw(0..4, u.index..u.index + 1);
+                    for a in areas.iter() {
+                        let x0 = ((a.x0 - 6.0).max(0.0) as u32 / 2).min(hw);
+                        let y0 = ((a.y0 - 6.0).max(0.0) as u32 / 2).min(hh);
+                        let x1 = ((a.x1 + 6.0).max(0.0) as u32).div_ceil(2).min(hw);
+                        let y1 = ((a.y1 + 6.0).max(0.0) as u32).div_ceil(2).min(hh);
+                        if x1 <= x0 || y1 <= y0 {
+                            continue;
+                        }
+                        rp.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
+                        for u in &p.glass {
+                            if half_shapes[u.index as usize] != u32::MAX && u.drawn.intersects(a) {
+                                rp.draw(0..4, u.index..u.index + 1);
+                            }
                         }
                     }
                 }
@@ -2098,58 +2175,61 @@ impl Renderer {
                 },
                 ..Default::default()
             });
-            rp.set_scissor_rect(scissor.0, scissor.1, scissor.2, scissor.3);
             let mut mode = 0;
-            if let (0, Some(c)) = (pi, clear)
-                && let Some((_, g)) = self.images.get(&0)
-            {
-                mode = 1;
-                rp.set_pipeline(&self.shape_pipe);
-                rp.set_bind_group(0, &self.shape_group, &[]);
-                rp.set_bind_group(1, &self.atlas_group, &[]);
-                rp.set_bind_group(2, g, &[]);
-                rp.draw(0..4, c..c + 1);
-            }
-            for item in &p.items {
-                match *item {
-                    Item::Shapes { start, end, image } => {
-                        if mode != 1 {
-                            mode = 1;
-                            rp.set_pipeline(&self.shape_pipe);
-                            rp.set_bind_group(0, &self.shape_group, &[]);
-                            rp.set_bind_group(1, &self.atlas_group, &[]);
-                        }
-                        let img = self.images.get(&image.0).or_else(|| self.images.get(&NO_IMAGE.0));
-                        if let Some((_, g)) = img {
-                            rp.set_bind_group(2, g, &[]);
-                            rp.draw(0..4, start..end);
-                        }
-                    }
-                    Item::Glass(index) => {
-                        let g = &data.glasses[index as usize];
-                        let vis = Px::new(g.bounds).intersect(&Px::new(g.clip)).intersect(&area);
-                        let Some(lv) = level else { continue };
-                        if vis.empty() {
-                            continue;
-                        }
-                        let half = half_shapes[index as usize];
-                        if half != u32::MAX {
+            for area in areas.iter() {
+                let (sx, sy, sw, sh) = scissor(area);
+                rp.set_scissor_rect(sx, sy, sw, sh);
+                if let (0, Some(c)) = (pi, clear)
+                    && let Some((_, g)) = self.images.get(&0)
+                {
+                    mode = 1;
+                    rp.set_pipeline(&self.shape_pipe);
+                    rp.set_bind_group(0, &self.shape_group, &[]);
+                    rp.set_bind_group(1, &self.atlas_group, &[]);
+                    rp.set_bind_group(2, g, &[]);
+                    rp.draw(0..4, c..c + 1);
+                }
+                for item in &p.items {
+                    match *item {
+                        Item::Shapes { start, end, image } => {
                             if mode != 1 {
+                                mode = 1;
                                 rp.set_pipeline(&self.shape_pipe);
                                 rp.set_bind_group(0, &self.shape_group, &[]);
                                 rp.set_bind_group(1, &self.atlas_group, &[]);
                             }
-                            rp.set_bind_group(2, &t.half_group, &[]);
-                            rp.draw(0..4, half..half + 1);
-                            mode = 1;
+                            let img = self.images.get(&image.0).or_else(|| self.images.get(&NO_IMAGE.0));
+                            if let Some((_, g)) = img {
+                                rp.set_bind_group(2, g, &[]);
+                                rp.draw(0..4, start..end);
+                            }
                         }
-                        if mode != 2 {
-                            mode = 2;
-                            rp.set_pipeline(&self.glass_pipe);
-                            rp.set_bind_group(0, &self.glass_group, &[]);
-                            rp.set_bind_group(1, &lv.glass_group, &[]);
+                        Item::Glass(index) => {
+                            let g = &data.glasses[index as usize];
+                            let vis = Px::new(g.bounds).intersect(&Px::new(g.clip)).intersect(area);
+                            let Some(lv) = level else { continue };
+                            if vis.empty() {
+                                continue;
+                            }
+                            let half = half_shapes[index as usize];
+                            if half != u32::MAX {
+                                if mode != 1 {
+                                    rp.set_pipeline(&self.shape_pipe);
+                                    rp.set_bind_group(0, &self.shape_group, &[]);
+                                    rp.set_bind_group(1, &self.atlas_group, &[]);
+                                }
+                                rp.set_bind_group(2, &t.half_group, &[]);
+                                rp.draw(0..4, half..half + 1);
+                                mode = 1;
+                            }
+                            if mode != 2 {
+                                mode = 2;
+                                rp.set_pipeline(&self.glass_pipe);
+                                rp.set_bind_group(0, &self.glass_group, &[]);
+                                rp.set_bind_group(1, &lv.glass_group, &[]);
+                            }
+                            rp.draw(0..10, index..index + 1);
                         }
-                        rp.draw(0..10, index..index + 1);
                     }
                 }
             }
@@ -2207,7 +2287,7 @@ impl Renderer {
             arm(&r.buffer, &r.state);
         }
         if timed && let Some(tm) = &mut self.timing {
-            tm.large = area.area() >= screen.area() * 0.25;
+            tm.large = areas.area() >= screen.area() * 0.25;
             arm(&tm.read, &tm.state);
         }
         self.frame_stats = fs;
@@ -2454,7 +2534,7 @@ mod tests {
         let mut damage = Damage::default();
         let mut find = |d: &DrawData| {
             let found = damage.find(d, &Renderer::plan(d, screen, &mut Grid::default()), screen);
-            found.map(|f| Seen { area: f.area, dirty: damage.dirty.clone() })
+            (!found.is_empty()).then(|| Seen { area: found.bounds(), dirty: damage.dirty.clone() })
         };
         // The first frame is drawn in full.
         let first = find(&frame(100.0)).unwrap();
@@ -2475,6 +2555,54 @@ mod tests {
     }
 
     #[test]
+    fn changes_far_apart_are_drawn_on_their_own() {
+        let screen = Px { x0: 0.0, y0: 0.0, x1: 2048.0, y1: 512.0 };
+        let frame = |by: f32| {
+            let mut d = DrawData { ppp: 1.0, ..Default::default() };
+            shape_at(&mut d, 100.0 + by, 10.0);
+            shape_at(&mut d, 1800.0 + by, 10.0);
+            d
+        };
+        let mut damage = Damage::default();
+        let mut find =
+            |d: &DrawData| damage.find(d, &Renderer::plan(d, screen, &mut Grid::default()), screen);
+        find(&frame(0.0));
+        let areas = find(&frame(5.0));
+        assert_eq!(areas.iter().count(), 2, "{areas:?}");
+        assert!(areas.area() < areas.bounds().area() * 0.2);
+    }
+
+    #[test]
+    fn areas_stay_apart_and_cover_everything() {
+        // A fixed run of numbers that looks random.
+        let mut seed = 7u32;
+        let mut next = |n: u32| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            ((seed >> 16) % n) as f32
+        };
+        let screen = Px { x0: 0.0, y0: 0.0, x1: 1984.0, y1: 1216.0 };
+        for _ in 0..300 {
+            let mut areas = Areas::default();
+            let mut added = Vec::new();
+            for _ in 0..12 {
+                let (x0, y0) = (next(1900), next(1100));
+                let r = Px { x0, y0, x1: x0 + 1.0 + next(300), y1: y0 + 1.0 + next(200) }.intersect(&screen);
+                areas.add(r);
+                added.push(r);
+            }
+            let areas = areas.within(&screen);
+            for r in &added {
+                let holds = |a: &Px| a.union(r).area() == a.area();
+                assert!(areas.iter().any(holds), "{r:?} is in none of {areas:?}");
+            }
+            let list: Vec<&Px> = areas.iter().collect();
+            for (i, a) in list.iter().enumerate() {
+                assert!(list[i + 1..].iter().all(|b| !a.grow(PAD as f32).intersects(b)), "{areas:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_label_on_glass_does_not_make_it_read_again() {
         let screen = Px { x0: 0.0, y0: 0.0, x1: 1024.0, y1: 512.0 };
         // Glass with a label drawn over it, in a later pass.
@@ -2488,7 +2616,7 @@ mod tests {
         let mut damage = Damage::default();
         let mut find = |d: &DrawData| {
             let found = damage.find(d, &Renderer::plan(d, screen, &mut Grid::default()), screen);
-            found.map(|f| Seen { area: f.area, dirty: damage.dirty.clone() })
+            (!found.is_empty()).then(|| Seen { area: found.bounds(), dirty: damage.dirty.clone() })
         };
         find(&frame(0.0));
         let changed = find(&frame(1.0)).unwrap();

@@ -4,6 +4,7 @@ use crate::color::Color;
 use crate::material::Material;
 use crate::platform::{ButtonOrder, Idiom, Platform};
 use crate::text::{TextStyle, Weight};
+use crate::widgets::date_picker::DateStyle;
 
 /// Appearance and accessibility settings. Change them through
 /// [`Context::theme`](crate::Context::theme) at any time.
@@ -36,6 +37,9 @@ pub struct Theme {
     pub button_order: ButtonOrder,
     /// How long a press is held before it opens a context menu, in seconds.
     pub long_press: f32,
+    /// Names of the months and days, the first day of the week and the clock
+    /// of the date and time pickers.
+    pub dates: DateStyle,
 
     /// Material of controls and bars.
     pub regular: Material,
@@ -116,6 +120,7 @@ impl Default for Theme {
             idiom: Idiom::current(),
             button_order: Platform::current().button_order(),
             long_press: Theme::DEFAULT_LONG_PRESS,
+            dates: DateStyle::DEFAULT,
             regular: Material::REGULAR,
             clear: Material::CLEAR,
             thick: Material::THICK,

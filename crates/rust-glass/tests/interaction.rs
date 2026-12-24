@@ -2615,3 +2615,80 @@ fn a_new_width_moves_no_thumb() {
         assert!(!rig.ctx.wants_repaint(), "the {name} trails behind its new width");
     }
 }
+
+#[test]
+fn a_rising_sheet_caught_on_its_way_stays_under_the_finger() {
+    let mut rig = Rig::new();
+    let (mut open, top) = (true, Cell::new(0.0));
+    let mut draw = |ctx: &mut Context| {
+        sheet(ctx, Id::new("sheet"), &mut open, 400.0, 400.0, |ui| top.set(ui.clip.min.y));
+    };
+    rig.idle(9, &mut draw);
+    let caught = top.get();
+    assert!(caught > 250.0 && caught < 550.0, "it is on its way: {caught}");
+    let grip = vec2(400.0, caught + 12.0);
+    rig.frame(&[Event::PointerMoved(grip), Event::PointerDown], &mut draw);
+    let mut last = top.get();
+    // The finger moves up a point per frame, and the sheet with it.
+    for i in 1..=30 {
+        rig.frame(&[Event::PointerMoved(grip - vec2(0.0, i as f32))], &mut draw);
+        assert!((top.get() - last).abs() < 25.0, "from {last} to {}", top.get());
+        last = top.get();
+    }
+    assert!((last - (caught - 30.0)).abs() < 30.0, "{last}, caught at {caught}");
+    // Let go it goes on to its place, although it is far below it.
+    rig.frame(&[Event::PointerUp], &mut draw);
+    rig.idle(90, &mut draw);
+    assert!((top.get() - 186.0).abs() < 1.0, "{}", top.get());
+    assert!(open);
+}
+
+#[test]
+fn the_color_area_takes_the_arrow_keys() {
+    let mut rig = Rig::new();
+    let color = Cell::new(Color::from_hsv(0.6, 0.5, 0.5));
+    let mut draw = |ctx: &mut Context| {
+        page(ctx, |ui| {
+            let mut c = color.get();
+            ui.color_picker(&mut c);
+            color.set(c);
+        })
+    };
+    rig.idle(2, &mut draw);
+    // To the swatch, into the picker, and to the color area.
+    press(&mut rig, &[Key::Tab, Key::Enter], &mut draw);
+    rig.idle(60, &mut draw);
+    press(&mut rig, &[Key::Tab], &mut draw);
+    press(&mut rig, &[Key::Right, Key::Right, Key::Up], &mut draw);
+    let (h, s, v) = color.get().to_hsv();
+    assert!((h - 0.6).abs() < 0.01 && (s - 0.55).abs() < 0.01 && (v - 0.525).abs() < 0.01, "{h} {s} {v}");
+    // Black keeps the saturation for the way back.
+    press(&mut rig, &[Key::Down; 30], &mut draw);
+    assert_eq!(color.get().to_hex(), 0);
+    press(&mut rig, &[Key::Up; 4], &mut draw);
+    let (h, s, v) = color.get().to_hsv();
+    assert!((h - 0.6).abs() < 0.01 && (s - 0.55).abs() < 0.01 && (v - 0.1).abs() < 0.01, "{h} {s} {v}");
+}
+
+#[test]
+fn a_twelve_hour_clock_has_a_wheel_for_the_half_of_the_day() {
+    let mut rig = Rig::new();
+    rig.ctx.theme.dates.twelve_hour = true;
+    let time = Cell::new(Time::new(17, 5));
+    let mut draw = |ctx: &mut Context| {
+        region(ctx, "clock", rect(50.0, 50.0, 320.0, 300.0), |ui| {
+            let mut t = time.get();
+            ui.add(TimePicker::new(&mut t));
+            time.set(t);
+        })
+    };
+    rig.idle(3, &mut draw);
+    assert_eq!(time.get(), Time::new(17, 5));
+    // The hour keeps its half of the day, and the last wheel changes it.
+    press(&mut rig, &[Key::Tab, Key::Down], &mut draw);
+    rig.idle(90, &mut draw);
+    assert_eq!(time.get(), Time::new(18, 5));
+    press(&mut rig, &[Key::Tab, Key::Tab, Key::Up], &mut draw);
+    rig.idle(90, &mut draw);
+    assert_eq!(time.get(), Time::new(6, 5));
+}

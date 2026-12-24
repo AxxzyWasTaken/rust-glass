@@ -283,7 +283,9 @@ fn a_drag_past_the_edge_scrolls_the_page() {
     let (mut rig, at) = code("Menu button", vec2(1180.0, 660.0));
     let lines = rig.app.open.as_ref().unwrap().code().lines().count() as f32;
     let before = rig.mark("code").min.y;
-    let from = at(&rig, 0.0, 0.5);
+    // Inside the first letter: on the edge of the text, rounding decides
+    // whether the press hits it, and that depends on the font.
+    let from = at(&rig, 0.2, 0.5);
     rig.drag(from, vec2(from.x + 300.0, 700.0), 90);
     assert!(rig.mark("code").min.y < before - 40.0, "it scrolled");
     let copied = rig.copied().unwrap();

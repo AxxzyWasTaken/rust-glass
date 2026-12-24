@@ -82,11 +82,12 @@ It needs Rust 1.92 or newer.
 - Small glass that measures what is behind it and turns light or dark
 - The iOS 27 transparency setting, from clear to tinted, and settings for reduced transparency, reduced motion and increased contrast
 - Desktop and touch idioms from one API: 44 point touch targets and long press with the touch idiom, dialog buttons in the order of the platform
-- Draws only the part of the window that changed; an idle window uses no CPU
+- Draws only the parts of the window that changed; an idle window uses no CPU
 - Large blurred glass drawn at half resolution, and glass quality that steps down by itself when the GPU cannot keep up
 - A frame budget checked in CI on every push to the development branch
 - Keyboard focus and screen readers through [AccessKit](https://accesskit.dev)
 - Text fields with undo, redo and input methods
+- Date and time pickers with names in any language, a week that starts on any day, and 24 or 12 hours
 - Drag and drop, and reorderable lists
 - Lists of any length that only lay out the visible rows
 - A window minimum size worked out from the content, so nothing is pushed out of its panel

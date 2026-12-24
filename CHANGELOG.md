@@ -5,6 +5,8 @@ All notable changes are listed here. Format: Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `Theme::dates` and `DateStyle` set how the date and time pickers write: the names of the months and days, the first day of the week, and a 12 hour clock with a wheel for the half of the day.
+- The color area of the color picker takes the keyboard focus, the arrow keys and screen readers.
 - Glass Studio, the companion app, `cargo run --release -p glass-studio`: a tile for every component, drawn live, that opens on the component at full size with the code that draws it, a table of its options and switches for light and dark, desktop and touch, and enabled and disabled.
 - Glass Studio: the preview is as high as its component needs, which leaves more room for the code and the modifiers below it.
 - Glass Studio: code can be selected by letter, word and line with the mouse, with two taps of a finger and with Shift and the arrow keys, and copied with Ctrl+C or a context menu.
@@ -103,6 +105,7 @@ All notable changes are listed here. Format: Keep a Changelog.
 - `--preview` in the showcase also renders a menu that grows out of its button and flows back, for the README.
 
 ### Changed
+- Changes far apart are drawn again in up to four areas instead of one rectangle around all of them. The picture is the same, pixel for pixel. Two small things that move in opposite corners take 0.3 ms instead of 3.2 ms on Intel UHD.
 - The README features Glass Studio, with pictures of its components, their code and the studio page.
 - One motion system for every control: switches, sliders and the hue bar share their thumb springs, and alerts, windows and toasts share the springs they open and close with.
 - Button groups, steppers and bar groups light and swell as one piece of glass under a press, and split buttons, checkboxes, radio buttons and color wells answer a press the way buttons do.
@@ -169,6 +172,9 @@ All notable changes are listed here. Format: Keep a Changelog.
 - Breaking: `Corner` has new variants, `Corner::Exact` and `Corner::Each`, so a `match` on it needs arms for them.
 
 ### Fixed
+- Text cut off with an ellipsis stays within its width. It could be up to a pixel wider.
+- A sheet caught while it rises stays under the finger. It jumped to its full height.
+- The color picker keeps the saturation of a color that is dragged to black.
 - A tab picked while the tab bar is minimized is already selected when the bar expands. The same holds for every control and animated value that changes while it is out of sight.
 - Thumbs of sliders, segmented controls and tab bars stay in place when the control changes its width.
 - A switch dragged to the other side and back keeps its value.

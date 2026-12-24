@@ -134,7 +134,10 @@ fn opaque_color(dark: bool) -> Color {
 struct State {
     /// How far a rising sheet is below its place, 0 to 1.
     y: Spring,
+    /// How far the finger holds the sheet below its place, and how much of
+    /// that it was pulled since the press.
     drag: f32,
+    pull: f32,
     init: bool,
     /// The shape of a sheet that grows out of a control.
     center: Spring2d,
@@ -143,9 +146,10 @@ struct State {
     /// It is shown, or on its way back into its control.
     live: bool,
     born: u64,
-    /// How far a sheet with stops reaches up, and how far it did when the
-    /// drag began.
+    /// How far a sheet with stops reaches up.
     reach: Spring,
+    /// Where the sheet was when the drag began: how far it reached up, or for
+    /// one without stops how far below its place it was.
     grab: f32,
 }
 
@@ -288,7 +292,8 @@ impl<'a> Sheet<'a> {
 
     /// Reads the grip at the top of a sheet that moves down at `speed` points
     /// per second. Let go, a sheet goes on the way it is flicked, and one that
-    /// is held still closes past a little over a quarter of its height.
+    /// is held still closes past a little over a quarter of its height. A sheet
+    /// caught `below` its place, on its way up, stays under the finger.
     #[allow(clippy::too_many_arguments)]
     fn grip(
         &self,
@@ -298,6 +303,7 @@ impl<'a> Sheet<'a> {
         layer: usize,
         rect: Rect,
         area: Rect,
+        below: f32,
         speed: f32,
     ) {
         let id = self.id;
@@ -308,16 +314,20 @@ impl<'a> Sheet<'a> {
         ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
         let grip = Rect::from_min_size(rect.min, vec2(rect.width(), 34.0));
         let gr = ctx.interact(id.with("grip"), grip, Rect::EVERYTHING, layer, Sense::Drag);
+        if gr.pressed {
+            s.grab = below.max(0.0);
+        }
         if gr.held {
-            let d = ctx.pointer_or(Vec2::ZERO).y - ctx.input.press_origin.y;
+            s.pull = ctx.pointer_or(Vec2::ZERO).y - ctx.input.press_origin.y;
+            let d = s.grab + s.pull;
             s.drag = if d < 0.0 { rubber_band(d, 24.0) } else { d };
         }
-        let far = s.drag > rect.height() * 0.28;
-        if gr.released && s.drag > 0.0 && (speed > FLICK || (far && speed > -FLICK)) {
+        let far = s.pull > rect.height() * 0.28;
+        if gr.released && s.pull > 0.0 && (speed > FLICK || (far && speed > -FLICK)) {
             *open = false;
         }
         if !gr.held {
-            s.drag = 0.0;
+            (s.drag, s.pull) = (0.0, 0.0);
         }
         if dim.clicked {
             *open = false;
@@ -346,8 +356,8 @@ impl<'a> Sheet<'a> {
         }
         let k = (1.0 - s.y.value).clamp(0.0, 1.0);
         let r = rest.translate(vec2(0.0, s.y.value * travel));
-        let speed = s.y.velocity * travel;
-        self.grip(ctx, &mut s, open, layer, r, area, speed);
+        let (below, speed) = (s.y.value * travel, s.y.velocity * travel);
+        self.grip(ctx, &mut s, open, layer, r, area, below, speed);
         // The sheet stretches a little when pulled up.
         let stretch = (-s.y.value * travel).max(0.0);
         let body = Rect { min: r.min, max: vec2(r.max.x, r.max.y + stretch) };
@@ -370,10 +380,12 @@ impl<'a> Sheet<'a> {
         ui.surface = surface;
         ui.clip = body;
         f(&mut ui);
-        // The content comes into focus as the sheet arrives, but stays sharp
-        // while the sheet is dragged.
-        if s.drag == 0.0 {
-            let blur = BLUR_WHILE_FORMING * (1.0 - smoothstep(0.5, 1.0, k));
+        // The content comes into focus as the sheet arrives, but stays as it
+        // is while the sheet is dragged: sharp, unless it was caught on its
+        // way.
+        let formed = if s.drag == 0.0 { k } else { 1.0 - (s.grab / travel).clamp(0.0, 1.0) };
+        if formed < 1.0 {
+            let blur = BLUR_WHILE_FORMING * (1.0 - smoothstep(0.5, 1.0, formed));
             let corner = Corner::Radius((self.corner - 2.0).max(0.0));
             forming_blur(&mut ctx.painter(layer, area), body.shrink(2.0), corner, blur, k);
         }
@@ -585,7 +597,7 @@ impl<'a> Sheet<'a> {
         let layer = ctx.layer(id, Order::Modal);
         if *open {
             let speed = s.center.y.velocity;
-            self.grip(ctx, &mut s, open, layer, shape, area, speed);
+            self.grip(ctx, &mut s, open, layer, shape, area, 0.0, speed);
         }
 
         // The glass of the control turns into the sheet: its shape, corners,

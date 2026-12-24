@@ -57,31 +57,55 @@ impl Widget for ColorPicker<'_> {
         };
 
         #[derive(Clone, Copy, Default)]
-        struct Hue {
+        struct Hsv {
             h: f32,
+            s: f32,
+            v: f32,
             hex: u32,
         }
-        let mut hs: Hue = ui.ctx.get(r.id);
+        let mut hs: Hsv = ui.ctx.get(r.id);
         if hs.hex != self.color.to_hex() {
-            let (h, s, _) = self.color.to_hsv();
-            // Keep the hue when the color has none.
+            let (h, s, v) = self.color.to_hsv();
+            // Gray has no hue and black no saturation: keep the last ones.
             if s > 0.01 {
                 hs.h = h;
             }
+            if v > 0.01 {
+                hs.s = s;
+            }
+            hs.v = v;
         }
         let before = self.color.to_hex();
         let color = &mut *self.color;
         popup_from(ui.ctx, r.id, from, 244.0, |ui| {
-            let (_, mut s, mut v) = color.to_hsv();
+            let old = (hs.h, hs.s, hs.v);
             let pad = ui.allocate_response_min(vec2(212.0, 140.0), vec2(212.0, 140.0), Sense::Drag);
+            ui.focusable(pad.id);
             if pad.held
                 && let Some(p) = pad.pointer
             {
-                s = ((p.x - pad.rect.min.x) / pad.rect.width()).clamp(0.0, 1.0);
-                v = 1.0 - ((p.y - pad.rect.min.y) / pad.rect.height()).clamp(0.0, 1.0);
+                hs.s = ((p.x - pad.rect.min.x) / pad.rect.width()).clamp(0.0, 1.0);
+                hs.v = 1.0 - ((p.y - pad.rect.min.y) / pad.rect.height()).clamp(0.0, 1.0);
+            }
+            if pad.focused {
+                // The arrow keys move the dot, in steps as large as those of
+                // a slider.
+                let input = &mut ui.ctx.input;
+                let mut step = |more, less| input.take_key(more) as i32 - input.take_key(less) as i32;
+                let (x, y) = (step(Key::Right, Key::Left), step(Key::Up, Key::Down));
+                hs.s = (hs.s + x as f32 / 40.0).clamp(0.0, 1.0);
+                hs.v = (hs.v + y as f32 / 40.0).clamp(0.0, 1.0);
+            }
+            if let Some(v) = ui.ctx.take_access_number(pad.id) {
+                hs.s = (v as f32 / 100.0).clamp(0.0, 1.0);
+            }
+            if let Some(n) = ui.access(pad.id, Role::Slider, pad.rect) {
+                let (s, v) = (hs.s * 100.0, hs.v * 100.0);
+                n.label("Saturation and brightness").value(format!("{s:.0}%, {v:.0}%"));
+                n.numeric(s as f64, 0.0, 100.0, Some(2.5));
             }
             let base = Color::from_hsv(hs.h, 1.0, 1.0);
-            let dot = pad.rect.min + vec2(s * pad.rect.width(), (1.0 - v) * pad.rect.height());
+            let dot = pad.rect.min + vec2(hs.s * pad.rect.width(), (1.0 - hs.v) * pad.rect.height());
             let lift = ui.ctx.animate_bool(pad.id, pad.held, Tuning::PRESS);
             let lens = ui.ctx.theme.lens;
             let mut p = ui.painter();
@@ -91,6 +115,7 @@ impl Widget for ColorPicker<'_> {
             let d = Rect::from_center_size(dot, Vec2::splat(20.0 + 14.0 * lift));
             p.stroke(d, Corner::Capsule, 2.0, Color::white(0.95));
             p.glass(&Glass::new(d, Corner::Capsule, lens));
+            ui.focus_ring(pad.id, pad.rect, 17.5);
 
             // The hue is a slider: the same thumb, drag and keys.
             let bar = ui.allocate_response_min(vec2(212.0, 22.0), vec2(212.0, 22.0), Sense::Drag);
@@ -99,7 +124,6 @@ impl Widget for ColorPicker<'_> {
             let (lo, hi) = (8.0, bar.rect.width() - 8.0);
             let mut thumb = load_thumb(ui.ctx, bar.id, (lo, hi), 0);
             let drag = drag_target(ui.ctx, bar.id, &bar, ox, thumb.pos.value, lo, hi, 5.0);
-            let old = hs.h;
             if let Some(x) = drag.target {
                 hs.h = ((x - lo) / (hi - lo)).clamp(0.0, 0.999);
             }
@@ -140,8 +164,8 @@ impl Widget for ColorPicker<'_> {
             });
             p.glass(&Glass::new(knob, Corner::Capsule, lens));
             ui.focus_ring(bar.id, knob, Corner::Capsule);
-            if pad.held || hs.h != old {
-                *color = Color::from_hsv(hs.h, s, v);
+            if (hs.h, hs.s, hs.v) != old {
+                *color = Color::from_hsv(hs.h, hs.s, hs.v);
             }
             let hex = format!("#{:06X}", color.to_hex());
             ui.caption(&hex);

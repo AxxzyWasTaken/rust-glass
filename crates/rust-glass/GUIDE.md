@@ -800,6 +800,7 @@ fn configure(ctx: &mut Context) {
 | `idiom` | `Idiom::current()` | `Desktop` for a pointer, `Touch` for fingers: every control reacts within 44 points and any long press opens a context menu. |
 | `button_order` | from the platform | `PrimaryFirst` on Windows, `PrimaryLast` on macOS and Linux. |
 | `long_press` | `0.5` | Seconds a press is held before it opens a context menu. |
+| `dates` | `DateStyle::DEFAULT` | Names of the months and days, the first day of the week, and the 24 or 12 hour clock of the date and time pickers. |
 | `regular`, `clear`, `thick`, `lens`, `blob`, `blob_labels` | presets | Materials used by the widgets. |
 | `control_height`, `spacing` | `36`, `10` | Sizes in points. |
 | `body_size`, `caption_size`, `title_size` | `14`, `12`, `24` | Font sizes. |
@@ -812,6 +813,17 @@ use rust_glass::prelude::*;
 fn preview(ctx: &mut Context) {
     ctx.theme.set_platform(Platform::Windows);
     ctx.theme.idiom = Idiom::Touch;
+}
+```
+
+The date and time pickers write dates in English, with weeks from Monday and 24 hours. `theme.dates` changes that for all of them, and its `months`, `short_months` and `weekdays` take names in any language:
+
+```rust
+use rust_glass::prelude::*;
+
+fn american(ctx: &mut Context) {
+    ctx.theme.dates = DateStyle { first_weekday: 6, twelve_hour: true, ..DateStyle::DEFAULT };
+    assert_eq!(ctx.theme.dates.time(Time::new(17, 5)), "5:05 PM");
 }
 ```
 
@@ -897,7 +909,7 @@ Glass keeps its identity from frame to frame through the id its widget gives it.
 4. Blur mixes two levels of the scaled copies, so its radius can animate smoothly. Large blurred glass draws its inside at half resolution.
 5. Rim light, edge, glow and shadow come from the same distance.
 6. Draws that do not overlap share a pass, so a page with dozens of glass elements needs only a few passes.
-7. Only the part of the window that changed is drawn again. The backdrops of every pass are kept for the next frame.
+7. Only the parts of the window that changed are drawn again, in up to four areas. The backdrops of every pass are kept for the next frame.
 
 ## Custom painting and your own widgets
 
@@ -1074,7 +1086,7 @@ The state of widgets that are not drawn is kept for five minutes and 1200 frames
 
 ## Keyboard, clipboard and links
 
-Tab and Shift+Tab move the focus, and scroll areas scroll to show the focused widget. Space and Enter press, arrow keys move sliders, segments and tabs.
+Tab and Shift+Tab move the focus, and scroll areas scroll to show the focused widget. Space and Enter press, arrow keys move sliders, segments, tabs and the color area of a color picker.
 
 Up or Down opens a focused menu button. In a menu, a combo box or a confirmation, the arrow keys, Home and End move between the rows, and typing goes to the row that starts with it. The focus stays in the popup and returns to its button when it closes. In an alert, Enter presses the primary button.
 

@@ -2,7 +2,7 @@
 # version, commits it, publishes to crates.io and creates a GitHub release.
 #
 # crates.io trusts this workflow by its file name (Trusted Publishing), so no
-# token is stored. See the Releases section of the README.
+# token is stored.
 name: Release
 
 on:
